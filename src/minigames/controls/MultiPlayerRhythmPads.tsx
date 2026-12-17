@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import type { MinigameParticipant, RhythmLane } from '../core/types';
+import type { CornerScoreInfo } from './MultiPlayerJoysticks';
 
 interface MultiPlayerRhythmPadsProps {
   humanPlayers: MinigameParticipant[];
+  scoreByPlayerId?: Record<string, CornerScoreInfo>;
   onTapLane: (playerId: string, lane: RhythmLane) => void;
 }
 
@@ -44,12 +46,16 @@ function PlayerRhythmCluster({
   keyMap,
   keyHint,
   compact,
+  podSize = 'large',
+  scoreInfo,
   onTapLane,
 }: {
   player: MinigameParticipant;
   keyMap: Record<string, RhythmLane>;
   keyHint: string;
   compact: boolean;
+  podSize?: 'large' | 'small';
+  scoreInfo?: CornerScoreInfo;
   onTapLane: (playerId: string, lane: RhythmLane) => void;
 }) {
   const [activeLane, setActiveLane] = useState<RhythmLane | null>(null);
@@ -117,17 +123,27 @@ function PlayerRhythmCluster({
 
   return (
     <div
-      className="pointer-events-auto game-panel rounded-2xl p-2 flex flex-col gap-1.5 select-none"
-      style={{ boxShadow: `0 10px 24px rgba(15,23,42,0.18), inset 0 2.5px 0 ${player.colorHex}` }}
+      className={`pointer-events-auto game-panel rounded-2xl p-2 flex flex-col gap-1.5 select-none ${
+        scoreInfo?.eliminated ? 'opacity-50' : ''
+      } ${scoreInfo?.active ? 'ring-2 ring-[#FFB800]' : ''}`}
+      style={{ boxShadow: `0 10px 24px rgba(15,23,42,0.18), inset 0 3px 0 ${player.colorHex}` }}
     >
-      <div className="flex items-center justify-between gap-1 px-0.5 text-[10px] font-extrabold text-[#172554]">
+      <div className="flex items-center justify-between gap-1.5 px-0.5 text-[13px] font-extrabold text-[#172554]">
         <span className="flex items-center gap-1 truncate max-w-[78px]">
-          <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: player.colorHex }} />
+          <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: player.colorHex }} />
           P{player.slotIndex + 1}
         </span>
-        <span className="hidden lg:inline text-slate-400">{keyHint}</span>
+        {scoreInfo && (
+          <span className="font-display text-base leading-none tabular-nums">
+            {Math.round(scoreInfo.score)}
+          </span>
+        )}
+        {scoreInfo?.combo !== undefined && scoreInfo.combo >= 3 && (
+          <span className="text-[11px] font-extrabold text-[#A855F7]">x{scoreInfo.combo}</span>
+        )}
+        <span className="hidden lg:inline text-[11px] text-slate-400">{keyHint}</span>
       </div>
-      <div className="grid grid-cols-4 gap-1.5">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
         {PAD_ITEMS.map((pad) => {
           const isPressed = activeLane === pad.lane;
           return (
@@ -145,7 +161,9 @@ function PlayerRhythmCluster({
                   : `0 3px 0 ${pad.border}, inset 0 1px 0 rgba(255,255,255,0.42)`,
                 transform: isPressed ? 'translateY(2px)' : 'translateY(0)',
               }}
-              className="w-10 h-11 sm:w-11 sm:h-12 rounded-xl border border-white/80 text-white flex items-center justify-center touch-none cursor-pointer transition-transform duration-75"
+              className={`${
+                podSize === 'large' ? 'w-14 h-14' : 'w-11 h-11'
+              } sm:w-11 sm:h-12 rounded-xl border border-white/80 text-white flex items-center justify-center touch-none cursor-pointer transition-transform duration-75`}
               aria-label={`${player.name} ${pad.label}`}
             >
               <svg
@@ -166,14 +184,15 @@ function PlayerRhythmCluster({
 // Pad corner follows the player's slot (P1 bottom-left, P2 bottom-right,
 // P3 top-left, P4 top-right), matching the joystick layout and spawn corners.
 const SLOT_CORNER_CLASS = [
-  'fixed left-2 bottom-2 sm:left-4 sm:bottom-4 pb-safe pl-safe z-20 pointer-events-none select-none',
-  'fixed right-2 bottom-2 sm:right-4 sm:bottom-4 pb-safe pr-safe z-20 pointer-events-none select-none',
-  'fixed left-2 top-14 sm:left-4 sm:top-16 pt-safe pl-safe z-20 pointer-events-none select-none',
-  'fixed right-2 top-14 sm:right-4 sm:top-16 pt-safe pr-safe z-20 pointer-events-none select-none',
+  'fixed left-[max(0.5rem,env(safe-area-inset-left))] bottom-[max(0.5rem,env(safe-area-inset-bottom))] sm:left-4 sm:bottom-4 z-20 pointer-events-none select-none',
+  'fixed right-[max(0.5rem,env(safe-area-inset-right))] bottom-[max(0.5rem,env(safe-area-inset-bottom))] sm:right-4 sm:bottom-4 z-20 pointer-events-none select-none',
+  'fixed left-[max(0.5rem,env(safe-area-inset-left))] top-[calc(env(safe-area-inset-top)+7rem)] sm:left-4 sm:top-20 z-20 pointer-events-none select-none',
+  'fixed right-[max(0.5rem,env(safe-area-inset-right))] top-[calc(env(safe-area-inset-top)+7rem)] sm:right-4 sm:top-20 z-20 pointer-events-none select-none',
 ];
 
 export function MultiPlayerRhythmPads({
   humanPlayers,
+  scoreByPlayerId,
   onTapLane,
 }: MultiPlayerRhythmPadsProps) {
   if (humanPlayers.length === 0) return null;
@@ -201,6 +220,8 @@ export function MultiPlayerRhythmPads({
               keyMap={RHYTHM_KEY_MAPS[slot]}
               keyHint={KEY_HINTS[slot]}
               compact={true}
+              podSize={humanPlayers.length <= 2 ? 'large' : 'small'}
+              scoreInfo={scoreByPlayerId?.[player.playerId]}
               onTapLane={onTapLane}
             />
           </div>
