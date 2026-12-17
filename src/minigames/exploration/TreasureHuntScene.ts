@@ -108,11 +108,13 @@ export function createTreasureHuntScene(options: {
     mounds.push(mound);
   }
 
-  const spawnCoords: [number, number, number][] = [
-    [-2.4, 0.05, -2.4],
-    [2.4, 0.05, -2.4],
+    // Spawn corners match joystick corners (camera looks from +Z, so
+  // screen bottom = +Z): P1 bottom-left, P2 bottom-right, P3 top-left, P4 top-right.
+const spawnCoords: [number, number, number][] = [
     [-2.4, 0.05, 2.4],
     [2.4, 0.05, 2.4],
+    [-2.4, 0.05, -2.4],
+    [2.4, 0.05, -2.4],
   ];
   const actors = arena.spawnActors(participants, spawnCoords, 0.9);
 

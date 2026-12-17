@@ -79,6 +79,9 @@ export class BoardPreviewScene {
     const roomEnv = new RoomEnvironment();
     const envTarget = pmremGenerator.fromScene(roomEnv, 0.04);
     this.scene.environment = envTarget.texture;
+    // RoomEnvironment at full strength washes out the candy colors;
+    // keep it as a soft fill so the sun/hemi lights shape the scene.
+    this.scene.environmentIntensity = 0.55;
     roomEnv.dispose();
     pmremGenerator.dispose();
 

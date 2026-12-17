@@ -305,6 +305,16 @@ function PlayerControlPod({
   );
 }
 
+// Joystick corner follows the player's slot, matching where their character
+// spawns on screen: P1 bottom-left, P2 bottom-right, P3 top-left, P4 top-right.
+// (Indexing by human order instead would misplace pods when AI fills a slot.)
+const SLOT_CORNER_CLASS = [
+  'fixed left-2 bottom-2 sm:left-4 sm:bottom-4 pb-safe pl-safe z-20 pointer-events-none select-none',
+  'fixed right-2 bottom-2 sm:right-4 sm:bottom-4 pb-safe pr-safe z-20 pointer-events-none select-none',
+  'fixed left-2 top-14 sm:left-4 sm:top-16 pt-safe pl-safe z-20 pointer-events-none select-none',
+  'fixed right-2 top-14 sm:right-4 sm:top-16 pt-safe pr-safe z-20 pointer-events-none select-none',
+];
+
 export function MultiPlayerJoysticks({
   humanPlayers,
   actionLabel = '跳躍',
@@ -324,83 +334,23 @@ export function MultiPlayerJoysticks({
     );
   }
 
-  if (humanPlayers.length === 2) {
-    return (
-      <>
-        <div className="fixed left-2 bottom-2 sm:left-4 sm:bottom-4 pb-safe pl-safe z-20 pointer-events-none select-none">
-          <PlayerControlPod
-            player={humanPlayers[0]}
-            bindings={MULTI_BINDINGS[0]}
-            actionLabel={actionLabel}
-            compact={true}
-            onInputChange={onInputChange}
-          />
-        </div>
-        <div className="fixed right-2 bottom-2 sm:right-4 sm:bottom-4 pb-safe pr-safe z-20 pointer-events-none select-none">
-          <PlayerControlPod
-            player={humanPlayers[1]}
-            bindings={MULTI_BINDINGS[1]}
-            actionLabel={actionLabel}
-            compact={true}
-            mirrorRight={true}
-            onInputChange={onInputChange}
-          />
-        </div>
-      </>
-    );
-  }
-
   return (
     <>
-      {/* Bottom-Left Corner: P1 */}
-      <div className="fixed left-2 bottom-2 sm:left-4 sm:bottom-4 pb-safe pl-safe z-20 pointer-events-none select-none">
-        <PlayerControlPod
-          player={humanPlayers[0]}
-          bindings={MULTI_BINDINGS[0]}
-          actionLabel={actionLabel}
-          compact={true}
-          onInputChange={onInputChange}
-        />
-      </div>
-
-      {/* Bottom-Right Corner: P2 */}
-      <div className="fixed right-2 bottom-2 sm:right-4 sm:bottom-4 pb-safe pr-safe z-20 pointer-events-none select-none">
-        <PlayerControlPod
-          player={humanPlayers[1]}
-          bindings={MULTI_BINDINGS[1]}
-          actionLabel={actionLabel}
-          compact={true}
-          mirrorRight={true}
-          onInputChange={onInputChange}
-        />
-      </div>
-
-      {/* Top-Left Corner: P3 */}
-      {humanPlayers[2] && (
-        <div className="fixed left-2 top-14 sm:left-4 sm:top-16 pt-safe pl-safe z-20 pointer-events-none select-none">
-          <PlayerControlPod
-            player={humanPlayers[2]}
-            bindings={MULTI_BINDINGS[2]}
-            actionLabel={actionLabel}
-            compact={true}
-            onInputChange={onInputChange}
-          />
-        </div>
-      )}
-
-      {/* Top-Right Corner: P4 */}
-      {humanPlayers[3] && (
-        <div className="fixed right-2 top-14 sm:right-4 sm:top-16 pt-safe pr-safe z-20 pointer-events-none select-none">
-          <PlayerControlPod
-            player={humanPlayers[3]}
-            bindings={MULTI_BINDINGS[3]}
-            actionLabel={actionLabel}
-            compact={true}
-            mirrorRight={true}
-            onInputChange={onInputChange}
-          />
-        </div>
-      )}
+      {humanPlayers.map((player) => {
+        const slot = Math.min(Math.max(player.slotIndex, 0), 3);
+        return (
+          <div key={player.playerId} className={SLOT_CORNER_CLASS[slot]}>
+            <PlayerControlPod
+              player={player}
+              bindings={MULTI_BINDINGS[slot]}
+              actionLabel={actionLabel}
+              compact={true}
+              mirrorRight={slot % 2 === 1}
+              onInputChange={onInputChange}
+            />
+          </div>
+        );
+      })}
     </>
   );
 }
