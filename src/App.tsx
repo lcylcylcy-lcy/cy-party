@@ -1,0 +1,2465 @@
+import { Eye, EyeOff } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { audioManager } from './audio/AudioManager';
+import type { MusicSceneKey } from './audio/BGMManager';
+import { BoardRegistry } from './board/BoardRegistry';
+import type { BranchPreviewOption } from './board/types';
+import { GameCore } from './core/GameCore';
+import { MatchEngine, type MatchState } from './core/MatchEngine';
+import type {
+  CharacterAnimationId,
+  GameRecordEntry,
+  GameSettings,
+  ScreenId,
+} from './core/types';
+import { GameFlowManager } from './flow/GameFlowManager';
+import { ItemSystem } from './items/ItemSystem';
+import type { PartyGameRules } from './match/MatchData';
+import type {
+  MinigameControlInput,
+  MinigameFlowPhase,
+  MinigameHandoffRequest,
+  MinigameId,
+  MinigameLiveHudState,
+  MinigameParticipant,
+  MinigameSceneHandle,
+  MinigameSessionResult,
+  RhythmLane,
+} from './minigames/core/types';
+import { MinigameManager } from './minigames/manager/MinigameManager';
+import { MinigameSystem } from './minigames/MinigameSystem';
+import { MinigameFlowOverlay } from './minigames/results/MinigameFlowOverlay';
+import { PartyModeManager } from './party/PartyModeManager';
+import { AiController } from './players/AiController';
+import {
+  MAX_PLAYERS,
+  MIN_PLAYERS,
+  createPlayerSlot,
+  getCharacterPreset,
+  getColorOption,
+  pickNextUnusedCharacter,
+  pickNextUnusedColor,
+} from './players/PlayerManager';
+import type { AiDifficulty, PlayerConfig, PlayerControlType, PlayerCosmetics } from './players/types';
+import {
+  BoardProgressionService,
+  type PlayerProgressionData,
+} from './progression/BoardProgressionService';
+import { BoardGameScene, type BoardCameraMode } from './scene/BoardGameScene';
+import { BoardPreviewScene } from './scene/BoardPreviewScene';
+import { SceneManager } from './scene/SceneManager';
+import { StorageService } from './storage/StorageService';
+import {
+  BoardEffectsOverlay,
+  type CoinBurstEvent,
+  type ItemBurstEvent,
+  type RankChangeBannerEvent,
+  type StarBurstEvent,
+  type TurnBannerEvent,
+} from './ui/BoardEffectsOverlay';
+import { BoardHud } from './ui/BoardHud';
+import { BoardModals } from './ui/BoardModals';
+import { BoardSelectScreen } from './ui/BoardSelectScreen';
+import { LogoCrownStarIcon3D, SoundSpeakerIcon3D } from './ui/GameIcons';
+import { MainMenu } from './ui/MainMenu';
+import { MenuSubModal } from './ui/MenuSubModal';
+import { OrientationHint } from './ui/OrientationHint';
+import { type PartySetupStep, PlayerSetupScreen } from './ui/PlayerSetupScreen';
+import { WardrobeScreen } from './ui/WardrobeScreen';
+
+export default function App() {
+  const canvasMountRef = useRef<HTMLDivElement | null>(null);
+  const sceneManagerRef = useRef<SceneManager | null>(null);
+  const boardSceneRef = useRef<BoardGameScene | null>(null);
+  const boardPreviewSceneRef = useRef<BoardPreviewScene | null>(null);
+  const gameCoreRef = useRef<GameCore | null>(null);
+
+  const [settings, setSettings] = useState<GameSettings>(() => StorageService.loadSettings());
+  const [players, setPlayers] = useState<PlayerConfig[]>(() => StorageService.loadPlayers());
+  const [records, setRecords] = useState<GameRecordEntry[]>(() => StorageService.loadRecords());
+  const [screen, setScreen] = useState<ScreenId>('main-menu');
+  const [activeAnimation, setActiveAnimation] = useState<CharacterAnimationId>('idle');
+  const [selectedSlotIndex, setSelectedSlotIndex] = useState<number>(0);
+  const [partyRules, setPartyRules] = useState<PartyGameRules>(() => StorageService.loadPartyRules());
+  const partyRulesRef = useRef<PartyGameRules>(partyRules);
+  partyRulesRef.current = partyRules;
+  const [progression, setProgression] = useState<PlayerProgressionData>(() =>
+    BoardProgressionService.loadProgression(records),
+  );
+  const progressionRef = useRef<PlayerProgressionData>(progression);
+  progressionRef.current = progression;
+  const [inspectedBoardId, setInspectedBoardId] = useState<string>(() => partyRules.boardId);
+  const [partySetupStep, setPartySetupStep] = useState<PartySetupStep>('players');
+
+  const [zenMode, setZenMode] = useState<boolean>(false);
+  const [contextLost, setContextLost] = useState<boolean>(false);
+
+  // Active Board Match state & GameFlowManager
+  const [match, setMatch] = useState<MatchState | null>(null);
+  const matchRef = useRef<MatchState | null>(null);
+  const flowManagerRef = useRef<GameFlowManager>(new GameFlowManager('MENU'));
+  const boardSessionIdRef = useRef<number>(0);
+  const timersRef = useRef<number[]>([]);
+  const recordSavedForSessionRef = useRef<number>(0);
+
+  const [itemBagOpen, setItemBagOpen] = useState<boolean>(false);
+  const diceStoppingRef = useRef<boolean>(false);
+  const [stopButtonLocked, setStopButtonLocked] = useState<boolean>(false);
+  const [isRitualBusy, setIsRitualBusy] = useState<boolean>(false);
+  const isRitualBusyRef = useRef<boolean>(false);
+  const [duelRolling, setDuelRolling] = useState<boolean>(false);
+  const podiumInitializedRef = useRef<string | null>(null);
+  const [turnOrderStoppingIds, setTurnOrderStoppingIds] = useState<string[]>([]);
+  const orderAiTriggeredRef = useRef<Set<string>>(new Set());
+
+  // Visual FX states for Board Gameplay
+  const fxIdRef = useRef<number>(0);
+  const [turnBanner, setTurnBanner] = useState<TurnBannerEvent | null>(null);
+  const [coinBurst, setCoinBurst] = useState<CoinBurstEvent | null>(null);
+  const [starBurst, setStarBurst] = useState<StarBurstEvent | null>(null);
+  const [itemBurst, setItemBurst] = useState<ItemBurstEvent | null>(null);
+  const [rankChangeBanner, setRankChangeBanner] = useState<RankChangeBannerEvent | null>(null);
+
+  // Active Minigame Flow state (Round-end or Practice from Menu)
+  interface ActiveMinigameSession {
+    runKey: number;
+    minigameId: MinigameId;
+    phase: MinigameFlowPhase;
+    practiceMode: boolean;
+    participants: MinigameParticipant[];
+    rouletteHighlightId: MinigameId;
+    countdownValue: number;
+    handoffRequest: MinigameHandoffRequest | null;
+    result: MinigameSessionResult | null;
+  }
+
+  const [minigameSession, setMinigameSession] = useState<ActiveMinigameSession | null>(null);
+  const minigameSessionRef = useRef<ActiveMinigameSession | null>(null);
+  const minigameHandleRef = useRef<MinigameSceneHandle | null>(null);
+  const minigameMountedKeyRef = useRef<number>(0);
+  const minigameRunCounterRef = useRef<number>(0);
+  const [minigameHudState, setMinigameHudState] = useState<MinigameLiveHudState>({
+    timeRemainingSec: 22,
+    scores: {},
+  });
+
+  const updateMinigameSession = useCallback(
+    (
+      updater:
+        | ActiveMinigameSession
+        | null
+        | ((prev: ActiveMinigameSession | null) => ActiveMinigameSession | null),
+    ) => {
+      setMinigameSession((prev) => {
+        const next = typeof updater === 'function' ? updater(prev) : updater;
+        minigameSessionRef.current = next;
+        return next;
+      });
+    },
+    [],
+  );
+
+  const triggerTurnBanner = useCallback((state: MatchState) => {
+    const player = MatchEngine.getCurrentPlayer(state);
+    if (!player) return;
+    fxIdRef.current += 1;
+    const id = fxIdRef.current;
+    setTurnBanner({
+      id,
+      playerName: player.config.name,
+      colorHex: player.config.colorHex,
+      hatId: player.config.cosmeticIds.hatId,
+      slotNumber: state.currentPlayerIndex + 1,
+      isAi: player.config.controlType === 'ai',
+      round: state.currentRound,
+      totalRounds: state.totalRounds,
+    });
+    window.setTimeout(() => {
+      setTurnBanner((prev) => (prev?.id === id ? null : prev));
+    }, 1550);
+  }, []);
+
+  const triggerCoinBurst = useCallback((delta: number, label = '金幣') => {
+    if (delta === 0) return;
+    fxIdRef.current += 1;
+    const id = fxIdRef.current;
+    setCoinBurst({ id, delta, label });
+    window.setTimeout(() => {
+      setCoinBurst((prev) => (prev?.id === id ? null : prev));
+    }, 1300);
+  }, []);
+
+  const triggerStarBurst = useCallback((playerName: string, colorHex: string) => {
+    fxIdRef.current += 1;
+    const id = fxIdRef.current;
+    setStarBurst({ id, playerName, colorHex });
+    window.setTimeout(() => {
+      setStarBurst((prev) => (prev?.id === id ? null : prev));
+    }, 1800);
+  }, []);
+
+  const triggerItemBurst = useCallback((itemId: string, actionLabel: string) => {
+    const def = ItemSystem.getById(itemId);
+    if (!def) return;
+    fxIdRef.current += 1;
+    const id = fxIdRef.current;
+    setItemBurst({ id, itemId, actionLabel, itemName: def.name });
+    window.setTimeout(() => {
+      setItemBurst((prev) => (prev?.id === id ? null : prev));
+    }, 1600);
+  }, []);
+
+  const triggerRankChangeBanner = useCallback((state: MatchState) => {
+    const climber = state.lastRankChanges.find((c) => c.rankChange > 0);
+    if (!climber) return;
+    fxIdRef.current += 1;
+    const id = fxIdRef.current;
+    setRankChangeBanner({
+      id,
+      playerName: climber.playerName,
+      colorHex: climber.colorHex,
+      previousRank: climber.previousRank,
+      newRank: climber.newRank,
+    });
+    window.setTimeout(() => {
+      setRankChangeBanner((prev) => (prev?.id === id ? null : prev));
+    }, 2200);
+  }, []);
+
+  const applyPartyCamera = useCallback(
+    (
+      boardScene: BoardGameScene | null,
+      playerId: string | null,
+      stage: 'turn-start' | 'dice' | 'moving' | 'event' | 'overview',
+    ) => {
+      if (!boardScene) return;
+      const modeMap: Record<typeof stage, BoardCameraMode> = {
+        'turn-start': 'turn-focus',
+        dice: 'dice-closeup',
+        moving: 'follow-player',
+        event: 'event-focus',
+        overview: 'overview',
+      };
+      const targetMode = modeMap[stage];
+      boardScene.setCameraMode(targetMode, targetMode === 'overview' ? null : playerId);
+    },
+    [],
+  );
+
+  const clearScheduledTimers = useCallback(() => {
+    timersRef.current.forEach((id) => window.clearTimeout(id));
+    timersRef.current = [];
+  }, []);
+
+  const scheduleBoardTimer = useCallback((sessionId: number, fn: () => void, ms: number) => {
+    const id = window.setTimeout(() => {
+      if (boardSessionIdRef.current !== sessionId) return;
+      fn();
+    }, ms);
+    timersRef.current.push(id);
+  }, []);
+
+  const updateMatch = useCallback((next: MatchState | null) => {
+    matchRef.current = next;
+    setMatch(next);
+  }, []);
+
+  const syncBoardSceneVisuals = useCallback((state: MatchState) => {
+    const bs = boardSceneRef.current;
+    if (!bs) return;
+    bs.setRoundTheme(state.currentRound, state.totalRounds);
+    const boostedIds = state.activeChains.flatMap((c) => c.affectedTileIds);
+    bs.refreshBoardTiles(state.board.tiles, state.blockedTileIds, boostedIds);
+    bs.setDynamicMechanicState(state.blockedTileIds, state.currentRound);
+  }, []);
+
+  // Sync audio & haptics manager with full settings
+  useEffect(() => {
+    audioManager.configure(settings);
+  }, [settings]);
+
+  // Dynamic per-scene / per-board / per-minigame crossfading BGM lifecycle
+  useEffect(() => {
+    if (minigameSession) {
+      if (minigameSession.phase === 'result') {
+        audioManager.setSceneMusic('ceremony');
+        return;
+      }
+      if (
+        minigameSession.phase === 'cover-intro' ||
+        minigameSession.phase === 'countdown' ||
+        minigameSession.phase === 'handoff' ||
+        minigameSession.phase === 'playing'
+      ) {
+        const def = MinigameSystem.getById(minigameSession.minigameId);
+        let mgKey: MusicSceneKey = 'minigame-action';
+        if (def.category === 'racing') mgKey = 'minigame-racing';
+        else if (def.category === 'survival' || def.category === 'brawl') mgKey = 'minigame-survival';
+        else if (def.category === 'memory') mgKey = 'minigame-memory';
+        else if (def.category === 'cooperative') mgKey = 'minigame-coop';
+        audioManager.setSceneMusic(mgKey);
+        return;
+      }
+    }
+
+    if (screen === 'board-game' && match) {
+      if (match.phase === 'final-preparation') {
+        audioManager.setSceneMusic('ceremony');
+      } else if (match.phase === 'match-finished') {
+        audioManager.setSceneMusic('champion');
+      } else {
+        audioManager.setSceneMusic('board', match.board.id);
+      }
+      return;
+    }
+
+    if (screen === 'wardrobe') {
+      audioManager.setSceneMusic('wardrobe');
+    } else if (screen === 'board-select') {
+      audioManager.setSceneMusic('board-select');
+    } else if (screen === 'player-setup') {
+      audioManager.setSceneMusic('player-setup');
+    } else {
+      audioManager.setSceneMusic('main-menu');
+    }
+  }, [screen, match?.board.id, match?.phase, minigameSession?.phase, minigameSession?.minigameId]);
+
+  // Keep GameFlowManager synchronized with active screen / match / minigame phases
+  useEffect(() => {
+    const derived = GameFlowManager.deriveFlowState({
+      screen,
+      matchPhase: match?.phase ?? null,
+      minigamePhase: minigameSession?.phase ?? null,
+    });
+    flowManagerRef.current.forceSync(derived, 'state-sync');
+  }, [screen, match?.phase, minigameSession?.phase]);
+
+  // Helper to preview a given player's outfit & highlight on PartyStageScene
+  const previewPlayerOnStage = useCallback((player: PlayerConfig) => {
+    const outfitColor = getColorOption(player.cosmeticIds.outfitColorId ?? player.colorId);
+    sceneManagerRef.current?.setHighlightColor(player.colorHex);
+    sceneManagerRef.current?.setPlayerOutfit(player.cosmeticIds, outfitColor.hex);
+  }, []);
+
+  const is3dMinigameMounted = Boolean(
+    minigameSession &&
+      (minigameSession.phase === 'countdown' ||
+        minigameSession.phase === 'handoff' ||
+        minigameSession.phase === 'playing' ||
+        minigameSession.phase === 'result'),
+  );
+
+  // Manage single active WebGLRenderer: PartyStageScene OR BoardPreviewScene OR BoardGameScene OR Active 3D Minigame
+  useEffect(() => {
+    const container = canvasMountRef.current;
+    if (!container) return;
+
+    if (is3dMinigameMounted && minigameSession) {
+      if (boardSceneRef.current) {
+        boardSceneRef.current.dispose();
+        boardSceneRef.current = null;
+      }
+      if (boardPreviewSceneRef.current) {
+        boardPreviewSceneRef.current.dispose();
+        boardPreviewSceneRef.current = null;
+      }
+      if (sceneManagerRef.current) {
+        sceneManagerRef.current.unmount();
+        sceneManagerRef.current = null;
+      }
+
+      if (minigameMountedKeyRef.current !== minigameSession.runKey) {
+        minigameHandleRef.current?.dispose();
+        minigameHandleRef.current = null;
+
+        const entry = MinigameManager.getEntry(minigameSession.minigameId);
+        if (entry) {
+          minigameMountedKeyRef.current = minigameSession.runKey;
+          const initialScores: Record<string, number> = {};
+          minigameSession.participants.forEach((p) => {
+            initialScores[p.playerId] = 0;
+          });
+          setMinigameHudState({
+            timeRemainingSec: entry.definition.durationSeconds,
+            scores: initialScores,
+          });
+
+          const handle = entry.createScene({
+            container,
+            participants: minigameSession.participants,
+            settings,
+            callbacks: {
+              onHudUpdate: (hud) => {
+                setMinigameHudState(hud);
+              },
+              onRequestHandoff: (req) => {
+                audioManager.play('tap');
+                updateMinigameSession((prev) =>
+                  prev ? { ...prev, phase: 'handoff', handoffRequest: req } : null,
+                );
+              },
+              onFinish: (scores) => {
+                const activeSession = minigameSessionRef.current;
+                if (!activeSession) return;
+                const result = MinigameManager.computeSessionResult(
+                  activeSession.minigameId,
+                  scores,
+                  matchRef.current?.rules.minigameRewardTier ?? partyRulesRef.current.minigameRewardTier,
+                );
+                audioManager.play('win');
+                audioManager.haptic('medium');
+                if (activeSession.practiceMode) {
+                  const humanWon = activeSession.participants.some(
+                    (p) => p.controlType === 'human' && result.winnerIds.includes(p.playerId),
+                  );
+                  if (humanWon) {
+                    const progRes = BoardProgressionService.recordPracticeMinigameWin(
+                      activeSession.minigameId,
+                      progressionRef.current,
+                    );
+                    setProgression(progRes.nextProgression);
+                  }
+                } else if (matchRef.current?.phase === 'minigame-intermission') {
+                  const updatedMatch = MatchEngine.applyMinigameSessionResult(
+                    matchRef.current,
+                    result,
+                  );
+                  updateMatch(updatedMatch);
+                }
+                updateMinigameSession((prev) =>
+                  prev ? { ...prev, phase: 'result', result } : null,
+                );
+              },
+            },
+          });
+          minigameHandleRef.current = handle;
+        }
+      }
+      return;
+    }
+
+    // Dispose any prior minigame WebGL renderer before restoring active scene
+    if (minigameHandleRef.current) {
+      minigameHandleRef.current.dispose();
+      minigameHandleRef.current = null;
+      minigameMountedKeyRef.current = 0;
+    }
+
+    if (screen === 'board-select') {
+      if (boardSceneRef.current) {
+        boardSceneRef.current.dispose();
+        boardSceneRef.current = null;
+      }
+      if (sceneManagerRef.current) {
+        sceneManagerRef.current.unmount();
+        sceneManagerRef.current = null;
+      }
+
+      const previewBoard = BoardRegistry.getBoard(inspectedBoardId);
+      if (!boardPreviewSceneRef.current) {
+        boardPreviewSceneRef.current = new BoardPreviewScene({
+          container,
+          board: previewBoard,
+          settings,
+        });
+      } else {
+        boardPreviewSceneRef.current.switchBoard(previewBoard);
+      }
+      return;
+    }
+
+    if (boardPreviewSceneRef.current) {
+      boardPreviewSceneRef.current.dispose();
+      boardPreviewSceneRef.current = null;
+    }
+
+    if (screen !== 'board-game') {
+      if (boardSceneRef.current) {
+        boardSceneRef.current.dispose();
+        boardSceneRef.current = null;
+      }
+
+      if (!sceneManagerRef.current) {
+        const core = gameCoreRef.current ?? new GameCore(settings);
+        gameCoreRef.current = core;
+        const manager = new SceneManager();
+        sceneManagerRef.current = manager;
+
+        manager.mount(container, settings, {
+          onContextLost: () => setContextLost(true),
+          onContextRestored: () => setContextLost(false),
+        });
+
+        const activePlayer = players[selectedSlotIndex] ?? players[0];
+        if (activePlayer) {
+          const outfitColor = getColorOption(
+            activePlayer.cosmeticIds.outfitColorId ?? activePlayer.colorId,
+          );
+          manager.setHighlightColor(activePlayer.colorHex);
+          manager.setPlayerOutfit(activePlayer.cosmeticIds, outfitColor.hex);
+        }
+      }
+      sceneManagerRef.current.setScreen(screen);
+    } else {
+      // Entering board-game: cleanly dispose PartyStageScene before creating BoardGameScene
+      if (sceneManagerRef.current) {
+        sceneManagerRef.current.unmount();
+        sceneManagerRef.current = null;
+      }
+
+      const activeMatch = matchRef.current;
+      if (activeMatch && !boardSceneRef.current) {
+        const initialTilePositions: Record<string, string> = {};
+        activeMatch.players.forEach((p) => {
+          initialTilePositions[p.config.id] = p.currentTileId;
+        });
+
+        const boardScene = new BoardGameScene({
+          container,
+          board: activeMatch.board,
+          players: activeMatch.players.map((p) => p.config),
+          initialTilePositions,
+          initialSettings: settings,
+        });
+        boardScene.setActiveStarTile(activeMatch.activeStarTileId);
+        boardScene.setRoundTheme(activeMatch.currentRound, activeMatch.totalRounds);
+        const boostedIds = activeMatch.activeChains.flatMap((c) => c.affectedTileIds);
+        boardScene.refreshBoardTiles(
+          activeMatch.board.tiles,
+          activeMatch.blockedTileIds,
+          boostedIds,
+        );
+        boardScene.setDynamicMechanicState(
+          activeMatch.blockedTileIds,
+          activeMatch.currentRound,
+        );
+        const firstPlayer = MatchEngine.getCurrentPlayer(activeMatch);
+        if (activeMatch.phase === 'turn-order-roll') {
+          boardScene.enterTurnOrderLineup(activeMatch.players.map((p) => p.config));
+        } else if (
+          activeMatch.phase === 'final-preparation' ||
+          activeMatch.phase === 'match-finished'
+        ) {
+          const rankings = MatchEngine.getRankings(activeMatch);
+          const rankById = new Map(rankings.map((r) => [r.player.config.id, r.rank]));
+          const stage =
+            activeMatch.phase === 'match-finished' ? 'crowned' : activeMatch.ceremonyPhase;
+          boardScene.enterPodiumCeremony(
+            activeMatch.players.map((p) => ({
+              playerId: p.config.id,
+              stars: p.stars,
+              rank: rankById.get(p.config.id) ?? 1,
+            })),
+            stage,
+          );
+          podiumInitializedRef.current = activeMatch.matchId;
+        } else {
+          const overviewAtMount =
+            activeMatch.phase === 'party-intro' ||
+            activeMatch.phase === 'round-start' ||
+            activeMatch.phase === 'round-results';
+          applyPartyCamera(
+            boardScene,
+            firstPlayer?.config.id ?? null,
+            overviewAtMount ? 'overview' : 'turn-start',
+          );
+          if (activeMatch.phase === 'waiting-roll' && firstPlayer?.config.controlType === 'human') {
+            boardScene.showReadyDice(
+              firstPlayer.config.id,
+              firstPlayer.activeEffects.diceMode === 'double' ? 2 : 1,
+            );
+          }
+        }
+        boardSceneRef.current = boardScene;
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screen, inspectedBoardId, is3dMinigameMounted, minigameSession?.runKey]);
+
+  // Minigame Roulette Selection Animation -> Cover Intro
+  useEffect(() => {
+    if (!minigameSession || minigameSession.phase !== 'selecting') return;
+    const catalog = MinigameSystem.getCatalog();
+    let tick = 0;
+    const totalTicks = 9;
+
+    const intervalId = window.setInterval(() => {
+      tick += 1;
+      audioManager.play('roulette-tick');
+      const highlight =
+        tick >= totalTicks
+          ? minigameSession.minigameId
+          : catalog[tick % catalog.length].id;
+
+      updateMinigameSession((prev) =>
+        prev && prev.phase === 'selecting'
+          ? { ...prev, rouletteHighlightId: highlight }
+          : prev,
+      );
+
+      if (tick >= totalTicks) {
+        window.clearInterval(intervalId);
+        window.setTimeout(() => {
+          audioManager.play('roulette-win');
+          audioManager.haptic('light');
+          updateMinigameSession((prev) =>
+            prev && prev.phase === 'selecting'
+              ? { ...prev, phase: 'cover-intro', rouletteHighlightId: prev.minigameId }
+              : prev,
+          );
+        }, 380);
+      }
+    }, 130);
+
+    return () => window.clearInterval(intervalId);
+  }, [minigameSession?.phase, minigameSession?.runKey, updateMinigameSession]);
+
+  // Minigame 3-2-1-GO Countdown -> startPlay()
+  useEffect(() => {
+    if (!minigameSession || minigameSession.phase !== 'countdown') return;
+    audioManager.play('countdown');
+    let currentCount = 3;
+
+    const timer = window.setInterval(() => {
+      currentCount -= 1;
+      if (currentCount > 0) {
+        audioManager.play('countdown');
+        updateMinigameSession((prev) =>
+          prev && prev.phase === 'countdown'
+            ? { ...prev, countdownValue: currentCount }
+            : prev,
+        );
+      } else if (currentCount === 0) {
+        audioManager.play('mg-start');
+        audioManager.haptic('medium');
+        updateMinigameSession((prev) =>
+          prev && prev.phase === 'countdown' ? { ...prev, countdownValue: 0 } : prev,
+        );
+      } else {
+        window.clearInterval(timer);
+        updateMinigameSession((prev) =>
+          prev && prev.phase === 'countdown' ? { ...prev, phase: 'playing' } : prev,
+        );
+        minigameHandleRef.current?.startPlay();
+      }
+    }, 640);
+
+    return () => window.clearInterval(timer);
+  }, [minigameSession?.phase, minigameSession?.runKey, updateMinigameSession]);
+
+  // Sync 3D Multi-Character Lobby state & raycast selection whenever in player-setup
+  useEffect(() => {
+    const manager = sceneManagerRef.current;
+    if (!manager) return;
+
+    if (screen === 'player-setup') {
+      manager.setLobbyPlayers(players, selectedSlotIndex);
+      manager.setOnSelectLobbyPlayer((slotIdx) => {
+        audioManager.play('tap');
+        setSelectedSlotIndex(slotIdx);
+      });
+    } else {
+      manager.setOnSelectLobbyPlayer(null);
+    }
+  }, [screen, players, selectedSlotIndex]);
+
+  // Cleanup everything on App unmount
+  useEffect(() => {
+    return () => {
+      clearScheduledTimers();
+      audioManager.stopBoardMusic();
+      minigameHandleRef.current?.dispose();
+      minigameHandleRef.current = null;
+      boardSceneRef.current?.dispose();
+      boardSceneRef.current = null;
+      boardPreviewSceneRef.current?.dispose();
+      boardPreviewSceneRef.current = null;
+      sceneManagerRef.current?.unmount();
+      sceneManagerRef.current = null;
+    };
+  }, [clearScheduledTimers]);
+
+  // Enter & update Ground-Up 3D Podium Ceremony + save record/progression once when match finishes
+  useEffect(() => {
+    if (!match || screen !== 'board-game') return;
+    const bs = boardSceneRef.current;
+    const rankings = MatchEngine.getRankings(match);
+    const rankById = new Map(rankings.map((r) => [r.player.config.id, r.rank]));
+    const columnPlayers = match.players.map((p) => ({
+      playerId: p.config.id,
+      stars: p.stars,
+      rank: rankById.get(p.config.id) ?? 1,
+    }));
+
+    if (match.phase === 'final-preparation' && bs) {
+      if (podiumInitializedRef.current !== match.matchId) {
+        podiumInitializedRef.current = match.matchId;
+        bs.enterPodiumCeremony(columnPlayers, match.ceremonyPhase);
+        audioManager.play('award-announce');
+      } else {
+        const awardedIds =
+          match.ceremonyPhase === 'award-reveal' && match.revealedAwardIndex >= 0
+            ? match.ceremonyAwards[match.revealedAwardIndex]?.winnerIds ?? []
+            : [];
+        bs.updateCeremonyElevations(columnPlayers, match.ceremonyPhase, awardedIds);
+      }
+      return;
+    }
+
+    if (match.phase === 'match-finished') {
+      if (bs) {
+        if (podiumInitializedRef.current !== match.matchId) {
+          podiumInitializedRef.current = match.matchId;
+          bs.enterPodiumCeremony(columnPlayers, 'crowned');
+        } else {
+          bs.updateCeremonyElevations(columnPlayers, 'crowned', []);
+        }
+      }
+      if (recordSavedForSessionRef.current !== boardSessionIdRef.current) {
+        recordSavedForSessionRef.current = boardSessionIdRef.current;
+        const entry = MatchEngine.buildRecordEntry(match);
+        setRecords((prev) => {
+          const next = [entry, ...prev].slice(0, 20);
+          StorageService.saveRecords(next);
+          return next;
+        });
+        const progRes = BoardProgressionService.recordMatchCompleted(
+          match,
+          progressionRef.current,
+        );
+        setProgression(progRes.nextProgression);
+        audioManager.play('champion-reveal');
+        audioManager.haptic('heavy');
+      }
+    }
+  }, [match, screen, is3dMinigameMounted]);
+
+  const handlePreviewBranchOption = useCallback((preview: BranchPreviewOption | null) => {
+    const boardScene = boardSceneRef.current;
+    const latest = matchRef.current;
+    if (!boardScene || !latest || latest.phase !== 'choosing-branch') return;
+
+    if (!preview) {
+      boardScene.setPreviewPath([], []);
+      return;
+    }
+    const endingIds = preview.possibleEndings.map((e) => e.id);
+    boardScene.setPreviewPath(preview.pathTileIds, endingIds);
+    const currentPlayer = MatchEngine.getCurrentPlayer(latest);
+    boardScene.focusBranchRoute([currentPlayer.currentTileId, ...preview.pathTileIds]);
+  }, []);
+
+  // Advance step-by-step board movement recursively
+  const runMovementStep = useCallback(
+    (sessionId: number, currentMatch: MatchState) => {
+      if (boardSessionIdRef.current !== sessionId) return;
+      const boardScene = boardSceneRef.current;
+      if (!boardScene) return;
+
+      const currentPlayer = MatchEngine.getCurrentPlayer(currentMatch);
+      const plan = MatchEngine.getNextStepPlan(currentMatch);
+
+      if (plan.action === 'choose-branch' && plan.branchOptions) {
+        boardScene.setBranchIndicators(plan.branchOptions.map((b) => b.id));
+        const branchState = MatchEngine.enterBranchChoice(currentMatch, plan.branchOptions);
+        updateMatch(branchState);
+
+        // Focus 3D preview on first branch path immediately
+        const firstPreview = branchState.branchPreviews[0];
+        if (firstPreview) {
+          boardScene.setPreviewPath(
+            firstPreview.pathTileIds,
+            firstPreview.possibleEndings.map((e) => e.id),
+          );
+          boardScene.focusBranchRoute([currentPlayer.currentTileId, ...firstPreview.pathTileIds]);
+        }
+
+        if (currentPlayer.config.controlType === 'ai') {
+          scheduleBoardTimer(
+            sessionId,
+            () => {
+              const latest = matchRef.current;
+              if (!latest || latest.phase !== 'choosing-branch') return;
+              const chosenId = AiController.chooseBranch(
+                MatchEngine.buildAiContext(latest, MatchEngine.getCurrentPlayer(latest)),
+                plan.branchOptions!.map((o) => o.id),
+              );
+              boardScene.setBranchIndicators([]);
+              boardScene.setPreviewPath([], []);
+              audioManager.play('tap');
+              executeSingleHop(sessionId, latest, chosenId);
+            },
+            650,
+          );
+        }
+        return;
+      }
+
+      if (plan.action === 'step' && plan.nextTileId) {
+        executeSingleHop(sessionId, currentMatch, plan.nextTileId);
+        return;
+      }
+
+      // Landed cleanly -> resolve tile effects
+      finishLandingResolution(sessionId, currentMatch);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [scheduleBoardTimer, updateMatch],
+  );
+
+  const executeSingleHop = useCallback(
+    (sessionId: number, currentMatch: MatchState, targetTileId: string) => {
+      if (boardSessionIdRef.current !== sessionId) return;
+      const boardScene = boardSceneRef.current;
+      if (!boardScene) return;
+
+      const player = MatchEngine.getCurrentPlayer(currentMatch);
+      const playerId = player.config.id;
+
+      applyPartyCamera(boardScene, playerId, 'moving');
+      audioManager.play('jump');
+
+      boardScene.stepPlayerToTile(playerId, targetTileId, () => {
+        if (boardSessionIdRef.current !== sessionId) return;
+        const prevCoins = player.coins;
+        const afterArrival = MatchEngine.applySingleStepArrival(currentMatch, targetTileId);
+        updateMatch(afterArrival);
+
+        const nextPlayer = MatchEngine.getCurrentPlayer(afterArrival);
+        const coinDiff = nextPlayer.coins - prevCoins;
+        if (coinDiff > 0) {
+          audioManager.play('coin');
+          triggerCoinBurst(coinDiff, '起點補給');
+        }
+
+        if (targetTileId === afterArrival.board.startTileId) {
+          audioManager.play('color');
+          boardScene.triggerTilePulse(targetTileId, '#FF2E54');
+        }
+
+        if (afterArrival.phase === 'star-shop-prompt') {
+          audioManager.play('celebrate');
+          boardScene.triggerTilePulse(targetTileId, '#FFD21F');
+          applyPartyCamera(boardScene, playerId, 'event');
+
+          if (player.config.controlType === 'ai') {
+            scheduleBoardTimer(
+              sessionId,
+              () => {
+                const latest = matchRef.current;
+                if (!latest || latest.phase !== 'star-shop-prompt') return;
+                const shouldBuy = AiController.shouldBuyStar(
+                  MatchEngine.buildAiContext(latest, MatchEngine.getCurrentPlayer(latest)),
+                );
+                handleStarDecisionInternal(sessionId, latest, shouldBuy);
+              },
+              700,
+            );
+          }
+          return;
+        }
+
+        scheduleBoardTimer(
+          sessionId,
+          () => runMovementStep(sessionId, afterArrival),
+          90,
+        );
+      });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [applyPartyCamera, runMovementStep, scheduleBoardTimer, triggerCoinBurst, updateMatch],
+  );
+
+  const startRoundMinigameFlow = useCallback(
+    (minigameId: MinigameId, playerConfigs: PlayerConfig[]) => {
+      minigameRunCounterRef.current += 1;
+      const participants = MinigameManager.buildParticipants(playerConfigs);
+      updateMinigameSession({
+        runKey: minigameRunCounterRef.current,
+        minigameId,
+        phase: 'selecting',
+        practiceMode: false,
+        participants,
+        rouletteHighlightId: MinigameSystem.getCatalog()[0].id,
+        countdownValue: 3,
+        handoffRequest: null,
+        result: null,
+      });
+    },
+    [updateMinigameSession],
+  );
+
+  const launchPracticeMinigame = useCallback(
+    (minigameId: MinigameId) => {
+      minigameRunCounterRef.current += 1;
+      const participants = MinigameManager.buildParticipants(players);
+      updateMinigameSession({
+        runKey: minigameRunCounterRef.current,
+        minigameId,
+        phase: 'cover-intro',
+        practiceMode: true,
+        participants,
+        rouletteHighlightId: minigameId,
+        countdownValue: 3,
+        handoffRequest: null,
+        result: null,
+      });
+    },
+    [players, updateMinigameSession],
+  );
+
+  const concludeTurnAfterDelay = useCallback(
+    (sessionId: number, stateAfterTile: MatchState, delayMs = 1150) => {
+      const boardScene = boardSceneRef.current;
+      const player = MatchEngine.getCurrentPlayer(stateAfterTile);
+      scheduleBoardTimer(
+        sessionId,
+        () => {
+          boardScene?.setPlayerAnimation(player.config.id, 'idle');
+          const nextTurnState = MatchEngine.endPlayerTurn(stateAfterTile);
+          updateMatch(nextTurnState);
+          if (nextTurnState.phase === 'minigame-intermission') {
+            audioManager.play('celebrate');
+            applyPartyCamera(boardScene, null, 'overview');
+            const targetId = nextTurnState.pendingMinigameId ?? 'coin-rush';
+            scheduleBoardTimer(
+              sessionId,
+              () => {
+                startRoundMinigameFlow(
+                  targetId,
+                  nextTurnState.players.map((p) => p.config),
+                );
+              },
+              750,
+            );
+          } else {
+            triggerTurnBanner(nextTurnState);
+            const nextP = MatchEngine.getCurrentPlayer(nextTurnState);
+            applyPartyCamera(boardScene, nextP.config.id, 'turn-start');
+          }
+        },
+        delayMs,
+      );
+    },
+    [applyPartyCamera, scheduleBoardTimer, startRoundMinigameFlow, triggerTurnBanner, updateMatch],
+  );
+
+  const finishLandingResolution = useCallback(
+    (sessionId: number, currentMatch: MatchState) => {
+      if (boardSessionIdRef.current !== sessionId) return;
+      const boardScene = boardSceneRef.current;
+      const player = MatchEngine.getCurrentPlayer(currentMatch);
+      const prevCoins = player.coins;
+      const {
+        nextState,
+        warpedToTileId,
+        receivedItemId,
+        extraStepsToMove,
+        sfxHint,
+        animationHint,
+        boardTilesChanged,
+      } = MatchEngine.resolveLandingTile(currentMatch);
+      updateMatch(nextState);
+
+      if (boardTilesChanged) {
+        syncBoardSceneVisuals(nextState);
+      }
+
+      if (sfxHint) {
+        audioManager.play(sfxHint);
+      }
+
+      const updatedPlayer = MatchEngine.getCurrentPlayer(nextState);
+      const coinDiff = updatedPlayer.coins - prevCoins;
+      if (coinDiff !== 0) {
+        if (coinDiff > 0) {
+          audioManager.play('coin');
+          boardScene?.emitEffect('coin-gain', player.config.id);
+        } else {
+          audioManager.play('coin-loss');
+          boardScene?.emitEffect('coin-loss', player.config.id);
+        }
+        triggerCoinBurst(coinDiff, '金幣');
+      }
+      if (receivedItemId) {
+        audioManager.play('item');
+        boardScene?.emitEffect('item-use', player.config.id);
+        triggerItemBurst(receivedItemId, '獲得道具');
+      }
+
+      boardScene?.triggerTilePulse(
+        player.currentTileId,
+        nextState.activeEvent?.isMajor ? '#FFD21F' : player.config.colorHex,
+      );
+      if (nextState.activeEvent?.isMajor) {
+        boardScene?.emitEffect('event-trigger', player.config.id);
+        boardScene?.triggerCameraShake(0.32, 0.28);
+      }
+
+      if (animationHint === 'celebrate') {
+        audioManager.play('celebrate');
+        boardScene?.playActorOneShot(player.config.id, 'celebrate');
+      } else if (animationHint === 'fall') {
+        audioManager.play('fall');
+        boardScene?.playActorOneShot(player.config.id, 'fall');
+        boardScene?.triggerCameraShake(0.28, 0.26);
+      }
+
+      if (nextState.lastRankChanges.length > 0) {
+        triggerRankChangeBanner(nextState);
+      }
+
+      if (warpedToTileId && boardScene) {
+        setIsRitualBusy(true);
+        isRitualBusyRef.current = true;
+        audioManager.play('portal');
+        boardScene.playTeleportRitual(
+          player.config.id,
+          warpedToTileId,
+          () => {
+            audioManager.play('color');
+          },
+          () => {
+            if (boardSessionIdRef.current !== sessionId) return;
+            setIsRitualBusy(false);
+            isRitualBusyRef.current = false;
+            concludeTurnAfterDelay(sessionId, nextState, 520);
+          },
+        );
+        return;
+      }
+      if (warpedToTileId) {
+        audioManager.play('portal');
+      }
+
+      if (extraStepsToMove && extraStepsToMove > 0 && nextState.phase === 'moving') {
+        scheduleBoardTimer(
+          sessionId,
+          () => {
+            boardScene?.setPlayerAnimation(player.config.id, 'idle');
+            runMovementStep(sessionId, nextState);
+          },
+          450,
+        );
+        return;
+      }
+
+      if (nextState.phase === 'item-shop') {
+        applyPartyCamera(boardScene ?? null, player.config.id, 'event');
+        if (player.config.controlType === 'ai') {
+          scheduleBoardTimer(
+            sessionId,
+            () => {
+              const latest = matchRef.current;
+              if (!latest || latest.phase !== 'item-shop') return;
+              const buyItemId = AiController.chooseShopPurchase(
+                MatchEngine.buildAiContext(latest, MatchEngine.getCurrentPlayer(latest)),
+              );
+              const afterShop = buyItemId
+                ? MatchEngine.buyItemInShop(latest, buyItemId)
+                : MatchEngine.skipItemShop(latest);
+              if (buyItemId) {
+                audioManager.play('shop');
+                triggerItemBurst(buyItemId, '購得道具');
+              }
+              updateMatch(afterShop);
+              concludeTurnAfterDelay(sessionId, afterShop, 850);
+            },
+            700,
+          );
+        }
+        return;
+      }
+
+      if (nextState.phase === 'event-modal') {
+        applyPartyCamera(boardScene ?? null, player.config.id, 'event');
+        if (player.config.controlType === 'ai') {
+          scheduleBoardTimer(
+            sessionId,
+            () => {
+              const latest = matchRef.current;
+              if (!latest || latest.phase !== 'event-modal') return;
+
+              let workingState = latest;
+              if (workingState.pendingInteractiveEvent) {
+                const aiChoice = AiController.chooseInteractiveEventOption(
+                  MatchEngine.buildAiContext(
+                    workingState,
+                    MatchEngine.getCurrentPlayer(workingState),
+                  ),
+                  workingState.pendingInteractiveEvent.options,
+                );
+                const prevC = MatchEngine.getCurrentPlayer(workingState).coins;
+                const choiceRes = MatchEngine.resolveInteractiveEventChoice(
+                  workingState,
+                  aiChoice.id,
+                );
+                workingState = choiceRes.nextState;
+                updateMatch(workingState);
+                const newC = MatchEngine.getCurrentPlayer(workingState).coins;
+                if (newC !== prevC) {
+                  if (newC > prevC) audioManager.play('coin');
+                  triggerCoinBurst(newC - prevC, '互動事件');
+                }
+                scheduleBoardTimer(
+                  sessionId,
+                  () => {
+                    const currentLatest = matchRef.current;
+                    if (!currentLatest || currentLatest.phase !== 'event-modal') return;
+                    const afterEvent = MatchEngine.finishEventModal(currentLatest);
+                    updateMatch(afterEvent);
+                    concludeTurnAfterDelay(sessionId, afterEvent, 750);
+                  },
+                  900,
+                );
+                return;
+              }
+
+              const afterEvent = MatchEngine.finishEventModal(workingState);
+              updateMatch(afterEvent);
+              concludeTurnAfterDelay(sessionId, afterEvent, 800);
+            },
+            1050,
+          );
+        }
+        return;
+      }
+
+      if (nextState.phase === 'star-shop-prompt') {
+        applyPartyCamera(boardScene ?? null, player.config.id, 'event');
+        if (player.config.controlType === 'ai') {
+          scheduleBoardTimer(
+            sessionId,
+            () => {
+              const latest = matchRef.current;
+              if (!latest || latest.phase !== 'star-shop-prompt') return;
+              const shouldBuy = AiController.shouldBuyStar(
+                MatchEngine.buildAiContext(latest, MatchEngine.getCurrentPlayer(latest)),
+              );
+              handleStarDecisionInternal(sessionId, latest, shouldBuy);
+            },
+            700,
+          );
+        }
+        return;
+      }
+
+      if (nextState.phase === 'battle-duel' && nextState.battleDuel) {
+        const duelInfo = nextState.battleDuel;
+        boardScene?.startBattleDuelCeremony(duelInfo.challengerId, duelInfo.opponentId);
+        if (player.config.controlType === 'ai') {
+          scheduleBoardTimer(
+            sessionId,
+            () => {
+              const latest = matchRef.current;
+              if (!latest || latest.phase !== 'battle-duel') return;
+              const resolved = MatchEngine.resolveBattleDuel(latest);
+              const duelRes = resolved.battleDuel;
+              if (!duelRes) return;
+              setDuelRolling(true);
+              audioManager.play('dice-spin');
+              if (boardScene) {
+                boardScene.rollBattleDuelCeremony(
+                  duelRes.challengerRoll,
+                  duelRes.opponentRoll,
+                  duelRes.winnerId,
+                  () => {
+                    if (boardSessionIdRef.current !== sessionId) return;
+                    setDuelRolling(false);
+                    audioManager.play('dice-stop');
+                    audioManager.play(
+                      duelRes.winnerId === duelRes.challengerId ? 'coin' : 'confirm',
+                    );
+                    updateMatch(resolved);
+                    if (resolved.lastRankChanges.length > 0) {
+                      triggerRankChangeBanner(resolved);
+                    }
+                    scheduleBoardTimer(
+                      sessionId,
+                      () => {
+                        boardScene.endBattleDuelCeremony(true);
+                        const afterModal = MatchEngine.finishBattleDuelModal(resolved);
+                        updateMatch(afterModal);
+                        concludeTurnAfterDelay(sessionId, afterModal, 600);
+                      },
+                      950,
+                    );
+                  },
+                );
+              } else {
+                setDuelRolling(false);
+                updateMatch(resolved);
+                scheduleBoardTimer(
+                  sessionId,
+                  () => {
+                    const afterModal = MatchEngine.finishBattleDuelModal(resolved);
+                    updateMatch(afterModal);
+                    concludeTurnAfterDelay(sessionId, afterModal, 600);
+                  },
+                  850,
+                );
+              }
+            },
+            720,
+          );
+        }
+        return;
+      }
+
+      concludeTurnAfterDelay(sessionId, nextState, 1150);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [applyPartyCamera, concludeTurnAfterDelay, scheduleBoardTimer, triggerCoinBurst, triggerItemBurst, updateMatch],
+  );
+
+  const handleStarDecisionInternal = useCallback(
+    (sessionId: number, currentMatch: MatchState, buyStar: boolean) => {
+      if (boardSessionIdRef.current !== sessionId) return;
+      const boardScene = boardSceneRef.current;
+      const player = MatchEngine.getCurrentPlayer(currentMatch);
+      const { nextState, boughtStar, relocatedToTileId } =
+        MatchEngine.resolveStarShopDecision(currentMatch, buyStar);
+
+      if (boughtStar) {
+        audioManager.playEventStinger('star');
+        audioManager.haptic('heavy');
+        boardScene?.setActiveStarTile(relocatedToTileId);
+        boardScene?.triggerTilePulse(relocatedToTileId, '#FFD21F');
+        boardScene?.triggerStarCelebration(player.config.id);
+        triggerStarBurst(player.config.name, player.config.colorHex);
+      } else {
+        audioManager.play('tap');
+      }
+
+      updateMatch(nextState);
+      if (nextState.lastRankChanges.length > 0) {
+        triggerRankChangeBanner(nextState);
+      }
+
+      if (nextState.phase === 'moving') {
+        scheduleBoardTimer(
+          sessionId,
+          () => {
+            boardScene?.setPlayerAnimation(player.config.id, 'idle');
+            runMovementStep(sessionId, nextState);
+          },
+          boughtStar ? 1050 : 300,
+        );
+      } else {
+        scheduleBoardTimer(
+          sessionId,
+          () => {
+            boardScene?.setPlayerAnimation(player.config.id, 'idle');
+            finishLandingResolution(sessionId, nextState);
+          },
+          boughtStar ? 1050 : 300,
+        );
+      }
+    },
+    [finishLandingResolution, runMovementStep, scheduleBoardTimer, triggerStarBurst, updateMatch],
+  );
+
+  // AI dice roll (automated uniform 1..10)
+  const triggerAiDiceRoll = useCallback(
+    (sessionId: number, currentMatch: MatchState) => {
+      if (boardSessionIdRef.current !== sessionId) return;
+      const boardScene = boardSceneRef.current;
+      if (!boardScene) return;
+
+      const rollingState = MatchEngine.startDiceRoll(currentMatch);
+      if (rollingState === currentMatch) return;
+
+      setItemBagOpen(false);
+      updateMatch(rollingState);
+      const player = MatchEngine.getCurrentPlayer(rollingState);
+      audioManager.play('confirm');
+      applyPartyCamera(boardScene, player.config.id, 'dice');
+
+      boardScene.rollDiceForPlayer(player.config.id, rollingState.diceValues, () => {
+        if (boardSessionIdRef.current !== sessionId) return;
+        const movingState = MatchEngine.finishDiceAnimation(rollingState, false);
+        updateMatch(movingState);
+
+        scheduleBoardTimer(
+          sessionId,
+          () => {
+            boardScene.hideDice();
+            applyPartyCamera(boardScene, player.config.id, 'moving');
+            runMovementStep(sessionId, movingState);
+          },
+          420,
+        );
+      });
+    },
+    [applyPartyCamera, runMovementStep, scheduleBoardTimer, updateMatch],
+  );
+
+  // Opening Turn-Order Lineup Dice Roll automation for AI slots (same spin -> stop motion)
+  useEffect(() => {
+    if (screen !== 'board-game' || !match || match.phase !== 'turn-order-roll') {
+      orderAiTriggeredRef.current.clear();
+      return;
+    }
+
+    const sessionId = boardSessionIdRef.current;
+    match.players.forEach((p, idx) => {
+      if (p.config.controlType !== 'ai') return;
+      if (typeof match.turnOrderRolls[p.config.id] === 'number') return;
+      if (orderAiTriggeredRef.current.has(p.config.id)) return;
+      orderAiTriggeredRef.current.add(p.config.id);
+
+      const playerId = p.config.id;
+      const startDelay = 520 + idx * 420;
+      scheduleBoardTimer(
+        sessionId,
+        () => {
+          const latest = matchRef.current;
+          if (!latest || latest.phase !== 'turn-order-roll') return;
+          if (typeof latest.turnOrderRolls[playerId] === 'number') return;
+
+          const spinningState = MatchEngine.startTurnOrderSpinForPlayer(latest, playerId);
+          updateMatch(spinningState);
+          audioManager.play('tap');
+          boardSceneRef.current?.startTurnOrderSpin(playerId);
+
+          scheduleBoardTimer(
+            sessionId,
+            () => {
+              const latestStop = matchRef.current;
+              if (!latestStop || latestStop.phase !== 'turn-order-roll') return;
+              if (typeof latestStop.turnOrderRolls[playerId] === 'number') return;
+
+              setTurnOrderStoppingIds((prev) =>
+                prev.includes(playerId) ? prev : [...prev, playerId],
+              );
+              const res = MatchEngine.stopTurnOrderDieForPlayer(latestStop, playerId);
+              audioManager.play('confirm');
+              updateMatch(res.nextState);
+              const bs = boardSceneRef.current;
+              if (bs && res.rolledValue > 0) {
+                bs.stopTurnOrderRoll(playerId, res.rolledValue, () => {
+                  setTurnOrderStoppingIds((prev) => prev.filter((id) => id !== playerId));
+                  audioManager.play('color');
+                });
+              } else {
+                setTurnOrderStoppingIds((prev) => prev.filter((id) => id !== playerId));
+              }
+            },
+            760,
+          );
+        },
+        startDelay,
+      );
+    });
+  }, [screen, match?.phase, match?.matchId, scheduleBoardTimer, updateMatch]);
+
+  // Show ready 3D D10 whenever human turn is waiting to roll
+  useEffect(() => {
+    if (screen !== 'board-game' || !match) return;
+    const boardScene = boardSceneRef.current;
+    if (!boardScene) return;
+    const cp = MatchEngine.getCurrentPlayer(match);
+    if (match.phase === 'waiting-roll' && cp.config.controlType === 'human') {
+      diceStoppingRef.current = false;
+      setStopButtonLocked(false);
+      boardScene.showReadyDice(cp.config.id, cp.activeEffects.diceMode === 'double' ? 2 : 1);
+    }
+  }, [
+    screen,
+    match?.phase,
+    match?.currentPlayerIndex,
+    match?.currentRound,
+    match?.players,
+  ]);
+
+  // Automatic AI turn trigger whenever phase enters 'waiting-roll' for an AI player
+  useEffect(() => {
+    if (screen !== 'board-game' || !match || match.phase !== 'waiting-roll') return;
+    const currentPlayer = MatchEngine.getCurrentPlayer(match);
+    if (currentPlayer.config.controlType !== 'ai') return;
+
+    const sessionId = boardSessionIdRef.current;
+    scheduleBoardTimer(
+      sessionId,
+      () => {
+        const latest = matchRef.current;
+        if (!latest || latest.phase !== 'waiting-roll') return;
+        const aiPlayer = MatchEngine.getCurrentPlayer(latest);
+        if (aiPlayer.config.controlType !== 'ai') return;
+
+        const itemToUse = AiController.chooseItemBeforeRoll(
+          MatchEngine.buildAiContext(latest, aiPlayer),
+        );
+
+        if (itemToUse) {
+          const prevCoins = aiPlayer.coins;
+          const { nextState, teleportedToTileId } = MatchEngine.useItemBeforeRoll(
+            latest,
+            itemToUse,
+          );
+          audioManager.play('item');
+          boardSceneRef.current?.playItemUsageRitual(aiPlayer.config.id, itemToUse);
+          triggerItemBurst(itemToUse, '使用道具');
+          updateMatch(nextState);
+          const afterPlayer = MatchEngine.getCurrentPlayer(nextState);
+          if (afterPlayer.coins > prevCoins) {
+            audioManager.play('coin');
+            boardSceneRef.current?.emitEffect('coin-gain', aiPlayer.config.id);
+            triggerCoinBurst(afterPlayer.coins - prevCoins, '金幣紅利');
+          }
+          if (teleportedToTileId && boardSceneRef.current) {
+            audioManager.play('portal');
+            boardSceneRef.current.playTeleportRitual(
+              aiPlayer.config.id,
+              teleportedToTileId,
+              () => audioManager.play('color'),
+              () => {
+                const afterItem = matchRef.current;
+                if (afterItem && afterItem.phase === 'waiting-roll') {
+                  triggerAiDiceRoll(sessionId, afterItem);
+                }
+              },
+            );
+          } else {
+            scheduleBoardTimer(sessionId, () => {
+              const afterItem = matchRef.current;
+              if (afterItem && afterItem.phase === 'waiting-roll') {
+                triggerAiDiceRoll(sessionId, afterItem);
+              }
+            }, 1150);
+          }
+        } else {
+          triggerAiDiceRoll(sessionId, latest);
+        }
+      },
+      750,
+    );
+  }, [
+    screen,
+    match?.phase,
+    match?.currentPlayerIndex,
+    match?.currentRound,
+    scheduleBoardTimer,
+    triggerAiDiceRoll,
+    triggerCoinBurst,
+    triggerItemBurst,
+    updateMatch,
+  ]);
+
+  // Navigation & Setup handlers
+  const handleNavigate = (nextScreen: ScreenId) => {
+    if (nextScreen === 'main-menu') {
+      audioManager.play('back');
+    } else {
+      audioManager.play('tap');
+    }
+    setScreen(nextScreen);
+    setZenMode(false);
+    gameCoreRef.current?.setScreen(nextScreen);
+    sceneManagerRef.current?.setScreen(nextScreen);
+
+    if (nextScreen === 'board-select') {
+      const candidate = partyRulesRef.current.boardId;
+      setInspectedBoardId(
+        BoardProgressionService.isBoardUnlocked(candidate, progressionRef.current)
+          ? candidate
+          : 'sunny-candy-island',
+      );
+    } else if (nextScreen === 'player-setup') {
+      setPartySetupStep('players');
+      const safeSlot = Math.min(selectedSlotIndex, Math.max(0, players.length - 1));
+      setSelectedSlotIndex(safeSlot);
+      setActiveAnimation('wave');
+      sceneManagerRef.current?.setAnimation('wave');
+    } else if (nextScreen === 'wardrobe' || nextScreen === 'main-menu') {
+      const targetPlayer = players[selectedSlotIndex] ?? players[0];
+      if (targetPlayer) {
+        previewPlayerOnStage(targetPlayer);
+      }
+    }
+  };
+
+  const handleSelectAnimation = (animId: CharacterAnimationId) => {
+    setActiveAnimation(animId);
+    gameCoreRef.current?.setAnimation(animId);
+    sceneManagerRef.current?.setAnimation(animId);
+
+    if (animId === 'jump') audioManager.play('jump');
+    else if (animId === 'celebrate') audioManager.play('celebrate');
+    else if (animId === 'fall') audioManager.play('fall');
+    else audioManager.play('tap');
+  };
+
+  const handleSelectSlot = (slotIdx: number) => {
+    setSelectedSlotIndex(slotIdx);
+    const player = players[slotIdx];
+    if (player) {
+      previewPlayerOnStage(player);
+    }
+  };
+
+  const updatePlayersAndSave = (nextPlayers: PlayerConfig[]) => {
+    const normalized = nextPlayers.map((p, idx) => ({ ...p, slotIndex: idx }));
+    setPlayers(normalized);
+    StorageService.savePlayers(normalized);
+    return normalized;
+  };
+
+  // Multi-player lobby mutations
+  const handleAddPlayer = () => {
+    if (players.length >= MAX_PLAYERS) return;
+    const nextColor = pickNextUnusedColor(players);
+    const nextCharacter = pickNextUnusedCharacter(players);
+    const newIdx = players.length;
+    const newSlot = createPlayerSlot(
+      newIdx,
+      `玩家 ${newIdx + 1}`,
+      nextColor,
+      'ai',
+      'normal',
+      nextCharacter.id,
+    );
+    updatePlayersAndSave([...players, newSlot]);
+    setSelectedSlotIndex(newIdx);
+    previewPlayerOnStage(newSlot);
+    audioManager.play('confirm');
+  };
+
+  const handleRemovePlayer = (index: number) => {
+    if (players.length <= MIN_PLAYERS) return;
+    const next = players.filter((_, i) => i !== index);
+    const saved = updatePlayersAndSave(next);
+    const nextSlot = Math.min(selectedSlotIndex, Math.max(0, saved.length - 1));
+    setSelectedSlotIndex(nextSlot);
+    if (saved[nextSlot]) {
+      previewPlayerOnStage(saved[nextSlot]);
+    }
+    audioManager.play('back');
+  };
+
+  const handleUpdatePlayerName = (index: number, name: string) => {
+    const next = players.map((p, i) => (i === index ? { ...p, name } : p));
+    updatePlayersAndSave(next);
+  };
+
+  const handleUpdatePlayerCharacter = (index: number, characterId: string) => {
+    const preset = getCharacterPreset(characterId);
+    const next = players.map((p, i) =>
+      i === index
+        ? {
+            ...p,
+            characterId: preset.id,
+            cosmeticIds: {
+              ...preset.defaultCosmetics,
+              outfitColorId: p.colorId,
+            },
+          }
+        : p,
+    );
+    const saved = updatePlayersAndSave(next);
+    if (saved[index]) {
+      previewPlayerOnStage(saved[index]);
+    }
+  };
+
+  const handleUpdatePlayerControl = (index: number, control: PlayerControlType) => {
+    const next = players.map((p, i) => (i === index ? { ...p, controlType: control } : p));
+    updatePlayersAndSave(next);
+  };
+
+  const handleUpdatePlayerDifficulty = (index: number, difficulty: AiDifficulty) => {
+    const next = players.map((p, i) => (i === index ? { ...p, aiDifficulty: difficulty } : p));
+    updatePlayersAndSave(next);
+  };
+
+  const handleUpdatePlayerColor = (index: number, colorId: string) => {
+    const opt = getColorOption(colorId);
+    const next = players.map((p, i) =>
+      i === index
+        ? {
+            ...p,
+            colorId: opt.id,
+            colorHex: opt.hex,
+            cosmeticIds: { ...p.cosmeticIds, outfitColorId: opt.id },
+          }
+        : p,
+    );
+    const saved = updatePlayersAndSave(next);
+    if (saved[index]) {
+      previewPlayerOnStage(saved[index]);
+    }
+    audioManager.play('color');
+  };
+
+  const handleUpdatePartyRules = (partial: Partial<PartyGameRules>) => {
+    const next = PartyModeManager.normalizeRules({ ...partyRules, ...partial });
+    setPartyRules(next);
+    StorageService.savePartyRules(next);
+  };
+
+  const handleOpenWardrobeForPlayer = (index: number) => {
+    setSelectedSlotIndex(index);
+    const p = players[index];
+    if (p) {
+      previewPlayerOnStage(p);
+    }
+    setScreen('wardrobe');
+    sceneManagerRef.current?.setScreen('wardrobe');
+    gameCoreRef.current?.setScreen('wardrobe');
+  };
+
+  // Wardrobe callbacks
+  const handlePreviewWardrobeOutfit = useCallback(
+    (cosmetics: PlayerCosmetics, accentHex: string) => {
+      sceneManagerRef.current?.setPlayerOutfit(cosmetics, accentHex);
+      sceneManagerRef.current?.setHighlightColor(accentHex);
+    },
+    [],
+  );
+
+  const handleSavePlayerCosmetics = (slotIndex: number, cosmetics: PlayerCosmetics) => {
+    const next = players.map((p, i) =>
+      i === slotIndex ? { ...p, cosmeticIds: { ...cosmetics } } : p,
+    );
+    updatePlayersAndSave(next);
+  };
+
+  const startNewBoardMatch = (
+    validatedPlayers: PlayerConfig[],
+    overrideRules?: Partial<PartyGameRules>,
+  ) => {
+    if (!flowManagerRef.current.acquireLock('start-new-match')) return;
+    clearScheduledTimers();
+    boardSessionIdRef.current += 1;
+    recordSavedForSessionRef.current = 0;
+
+    minigameHandleRef.current?.dispose();
+    minigameHandleRef.current = null;
+    minigameMountedKeyRef.current = 0;
+    updateMinigameSession(null);
+
+    const rawRules = PartyModeManager.normalizeRules({
+      ...partyRules,
+      ...overrideRules,
+    });
+    const safeBoardId = BoardProgressionService.isBoardUnlocked(
+      rawRules.boardId,
+      progressionRef.current,
+    )
+      ? rawRules.boardId
+      : 'sunny-candy-island';
+    const activeRules =
+      safeBoardId === rawRules.boardId
+        ? rawRules
+        : { ...rawRules, boardId: safeBoardId };
+    const finalized = PartyModeManager.validatePlayers(
+      validatedPlayers.map((p, idx) => ({
+        ...p,
+        name: p.name.trim() || `玩家 ${idx + 1}`,
+        slotIndex: idx,
+      })),
+    );
+    updatePlayersAndSave(finalized);
+
+    const newMatch = MatchEngine.createInitialState(finalized, activeRules, activeRules.boardId);
+    flowManagerRef.current.startMatchSession(newMatch.matchId);
+    flowManagerRef.current.forceSync('INTRO', 'new-match');
+    updateMatch(newMatch);
+
+    podiumInitializedRef.current = null;
+    setIsRitualBusy(false);
+    isRitualBusyRef.current = false;
+    setDuelRolling(false);
+    setItemBagOpen(false);
+    setTurnBanner(null);
+    setCoinBurst(null);
+    setStarBurst(null);
+    setItemBurst(null);
+    setRankChangeBanner(null);
+    diceStoppingRef.current = false;
+    setStopButtonLocked(false);
+    setTurnOrderStoppingIds([]);
+    orderAiTriggeredRef.current.clear();
+    audioManager.play('celebrate');
+    setScreen('board-game');
+    flowManagerRef.current.releaseLock('start-new-match');
+  };
+
+  const handleExitBoard = () => {
+    clearScheduledTimers();
+    boardSessionIdRef.current += 1;
+    podiumInitializedRef.current = null;
+    setIsRitualBusy(false);
+    isRitualBusyRef.current = false;
+    setDuelRolling(false);
+    minigameHandleRef.current?.dispose();
+    minigameHandleRef.current = null;
+    minigameMountedKeyRef.current = 0;
+    updateMinigameSession(null);
+    boardSceneRef.current?.dispose();
+    boardSceneRef.current = null;
+    updateMatch(null);
+    flowManagerRef.current.resetToMenu();
+    setItemBagOpen(false);
+    setTurnBanner(null);
+    setCoinBurst(null);
+    setStarBurst(null);
+    setItemBurst(null);
+    setRankChangeBanner(null);
+    audioManager.play('back');
+    setScreen('main-menu');
+  };
+
+  const handleUpdateSettings = (partial: Partial<GameSettings>) => {
+    const next = { ...settings, ...partial };
+    setSettings(next);
+    StorageService.saveSettings(next);
+    gameCoreRef.current?.updateSettings(next);
+    sceneManagerRef.current?.updateSettings(next);
+    boardSceneRef.current?.updateSettings(next);
+    boardPreviewSceneRef.current?.updateSettings(next);
+    audioManager.configure(next);
+    audioManager.play('tap');
+  };
+
+  const handleClearRecords = () => {
+    setRecords([]);
+    StorageService.saveRecords([]);
+    audioManager.play('back');
+  };
+
+  // Human Board Interaction Handlers
+  const handleHumanStartDiceSpin = useCallback(() => {
+    if (isRitualBusyRef.current) return;
+    const current = matchRef.current;
+    const boardScene = boardSceneRef.current;
+    if (!current || !boardScene || current.phase !== 'waiting-roll') return;
+    const player = MatchEngine.getCurrentPlayer(current);
+    if (player.config.controlType !== 'human') return;
+
+    diceStoppingRef.current = false;
+    setStopButtonLocked(false);
+    setItemBagOpen(false);
+    const spinningState = MatchEngine.startInteractiveDiceSpin(current);
+    updateMatch(spinningState);
+    audioManager.play('dice-spin');
+
+    applyPartyCamera(boardScene, player.config.id, 'dice');
+    boardScene.startInteractiveDiceSpin();
+  }, [applyPartyCamera, updateMatch]);
+
+  const handleHumanStopDiceRoll = useCallback(() => {
+    if (diceStoppingRef.current) return;
+    const current = matchRef.current;
+    const boardScene = boardSceneRef.current;
+    if (!current || !boardScene || current.phase !== 'dice-spinning') return;
+    const player = MatchEngine.getCurrentPlayer(current);
+    if (player.config.controlType !== 'human') return;
+
+    diceStoppingRef.current = true;
+    setStopButtonLocked(true);
+    const sessionId = boardSessionIdRef.current;
+
+    const rollingState = MatchEngine.stopInteractiveDiceRoll(current);
+    if (rollingState === current) {
+      diceStoppingRef.current = false;
+      setStopButtonLocked(false);
+      return;
+    }
+    updateMatch(rollingState);
+    audioManager.play('confirm');
+
+    boardScene.stopInteractiveDiceRoll(rollingState.diceValues, () => {
+      if (boardSessionIdRef.current !== sessionId) return;
+      const latest = matchRef.current;
+      if (!latest || latest.phase !== 'rolling-dice') return;
+      const resultState = MatchEngine.finishDiceAnimation(latest, true);
+      updateMatch(resultState);
+      audioManager.play('dice-stop');
+      audioManager.haptic('light');
+    });
+  }, [updateMatch]);
+
+  const handleHumanConfirmDiceResult = useCallback(() => {
+    const current = matchRef.current;
+    const boardScene = boardSceneRef.current;
+    if (!current || !boardScene || current.phase !== 'dice-result') return;
+    const player = MatchEngine.getCurrentPlayer(current);
+    if (player.config.controlType !== 'human') return;
+
+    const movingState = MatchEngine.confirmDiceResult(current);
+    updateMatch(movingState);
+    audioManager.play('tap');
+    boardScene.hideDice();
+    applyPartyCamera(boardScene, player.config.id, 'moving');
+    runMovementStep(boardSessionIdRef.current, movingState);
+  }, [applyPartyCamera, runMovementStep, updateMatch]);
+
+  const handleHumanUseItem = (itemId: string) => {
+    if (isRitualBusyRef.current) return;
+    const current = matchRef.current;
+    if (!current || current.phase !== 'waiting-roll') return;
+    const sessionId = boardSessionIdRef.current;
+    const player = MatchEngine.getCurrentPlayer(current);
+    const prevCoins = player.coins;
+    const { nextState, teleportedToTileId } = MatchEngine.useItemBeforeRoll(current, itemId);
+    audioManager.play('item');
+    audioManager.haptic('light');
+    const bs = boardSceneRef.current;
+    bs?.playItemUsageRitual(player.config.id, itemId);
+    triggerItemBurst(itemId, '使用道具');
+    updateMatch(nextState);
+    setItemBagOpen(false);
+
+    const updated = MatchEngine.getCurrentPlayer(nextState);
+    if (updated.coins > prevCoins) {
+      audioManager.play('coin');
+      bs?.emitEffect('coin-gain', player.config.id);
+      triggerCoinBurst(updated.coins - prevCoins, '金幣紅利');
+    }
+    if (teleportedToTileId && bs) {
+      setIsRitualBusy(true);
+      isRitualBusyRef.current = true;
+      audioManager.play('portal');
+      bs.playTeleportRitual(
+        player.config.id,
+        teleportedToTileId,
+        () => audioManager.play('color'),
+        () => {
+          if (boardSessionIdRef.current !== sessionId) return;
+          setIsRitualBusy(false);
+          isRitualBusyRef.current = false;
+          bs.showReadyDice(
+            player.config.id,
+            updated.activeEffects.diceMode === 'double' ? 2 : 1,
+          );
+          applyPartyCamera(bs, player.config.id, 'turn-start');
+        },
+      );
+    } else if (bs) {
+      bs.showReadyDice(player.config.id, updated.activeEffects.diceMode === 'double' ? 2 : 1);
+    }
+  };
+
+  const handleHumanChooseBranch = (tileId: string) => {
+    const current = matchRef.current;
+    if (!current || current.phase !== 'choosing-branch') return;
+    boardSceneRef.current?.setBranchIndicators([]);
+    boardSceneRef.current?.setPreviewPath([], []);
+    audioManager.play('tap');
+    executeSingleHop(boardSessionIdRef.current, current, tileId);
+  };
+
+  const handleHumanBuyShopItem = (itemId: string) => {
+    const current = matchRef.current;
+    if (!current || current.phase !== 'item-shop') return;
+    const player = MatchEngine.getCurrentPlayer(current);
+    const afterShop = MatchEngine.buyItemInShop(current, itemId);
+    if (afterShop === current) return;
+    audioManager.play('shop');
+    boardSceneRef.current?.playActorOneShot(player.config.id, 'shop');
+    boardSceneRef.current?.emitEffect('sparkle', player.config.id);
+    triggerItemBurst(itemId, '購得道具');
+    updateMatch(afterShop);
+    concludeTurnAfterDelay(boardSessionIdRef.current, afterShop, 850);
+  };
+
+  const handleHumanSkipShop = () => {
+    const current = matchRef.current;
+    if (!current || current.phase !== 'item-shop') return;
+    const afterShop = MatchEngine.skipItemShop(current);
+    audioManager.play('tap');
+    updateMatch(afterShop);
+    concludeTurnAfterDelay(boardSessionIdRef.current, afterShop, 250);
+  };
+
+  const handleStartOrderRoll = () => {
+    if (!flowManagerRef.current.acquireLock('start-order-roll')) return;
+    try {
+      const current = matchRef.current;
+      if (!current || current.phase !== 'party-intro') return;
+      const next = MatchEngine.beginOrderRoll(current);
+      flowManagerRef.current.transition('ORDER_ROLL', { reason: 'begin-order-roll' });
+      setTurnOrderStoppingIds([]);
+      orderAiTriggeredRef.current.clear();
+      audioManager.play('confirm');
+      updateMatch(next);
+      boardSceneRef.current?.enterTurnOrderLineup(next.players.map((p) => p.config));
+    } finally {
+      flowManagerRef.current.releaseLock('start-order-roll');
+    }
+  };
+
+  const handleHumanStartTurnOrderSpin = (playerId: string) => {
+    const current = matchRef.current;
+    if (!current || current.phase !== 'turn-order-roll') return;
+    const target = current.players.find((p) => p.config.id === playerId);
+    if (!target || target.config.controlType !== 'human') return;
+    if (typeof current.turnOrderRolls[playerId] === 'number') return;
+
+    const next = MatchEngine.startTurnOrderSpinForPlayer(current, playerId);
+    if (next === current) return;
+    updateMatch(next);
+    audioManager.play('tap');
+    boardSceneRef.current?.startTurnOrderSpin(playerId);
+  };
+
+  const handleHumanStopTurnOrderRoll = (playerId: string) => {
+    const current = matchRef.current;
+    if (!current || current.phase !== 'turn-order-roll') return;
+    const target = current.players.find((p) => p.config.id === playerId);
+    if (!target || target.config.controlType !== 'human') return;
+    if (!current.turnOrderSpinningIds.includes(playerId)) return;
+
+    const sessionId = boardSessionIdRef.current;
+    setTurnOrderStoppingIds((prev) => (prev.includes(playerId) ? prev : [...prev, playerId]));
+    const res = MatchEngine.stopTurnOrderDieForPlayer(current, playerId);
+    audioManager.play('confirm');
+    updateMatch(res.nextState);
+    const bs = boardSceneRef.current;
+    if (bs && res.rolledValue > 0) {
+      bs.stopTurnOrderRoll(playerId, res.rolledValue, () => {
+        if (boardSessionIdRef.current !== sessionId) return;
+        setTurnOrderStoppingIds((prev) => prev.filter((id) => id !== playerId));
+        audioManager.play('color');
+      });
+    } else {
+      setTurnOrderStoppingIds((prev) => prev.filter((id) => id !== playerId));
+    }
+  };
+
+  const handleConfirmTurnOrder = () => {
+    if (!flowManagerRef.current.acquireLock('confirm-turn-order')) return;
+    try {
+      const current = matchRef.current;
+      if (!current || current.phase !== 'turn-order-roll') return;
+      const next = MatchEngine.finalizeTurnOrder(current);
+      boardSceneRef.current?.exitTurnOrderLineup();
+      flowManagerRef.current.transition('ROUND_START', { reason: 'order-confirmed' });
+      audioManager.play('celebrate');
+      updateMatch(next);
+      applyPartyCamera(boardSceneRef.current, null, 'overview');
+    } finally {
+      flowManagerRef.current.releaseLock('confirm-turn-order');
+    }
+  };
+
+  const handleStartRoundTurns = () => {
+    if (!flowManagerRef.current.acquireLock('start-round-turns')) return;
+    try {
+      const current = matchRef.current;
+      if (!current || current.phase !== 'round-start') return;
+      const next = MatchEngine.beginRoundTurns(current);
+      flowManagerRef.current.transition('PLAYER_TURN', {
+        currentRound: next.currentRound,
+        totalRounds: next.totalRounds,
+        reason: 'begin-round-turns',
+      });
+      audioManager.play('confirm');
+      updateMatch(next);
+      const firstPlayer = MatchEngine.getCurrentPlayer(next);
+      applyPartyCamera(boardSceneRef.current, firstPlayer.config.id, 'turn-start');
+      scheduleBoardTimer(boardSessionIdRef.current, () => triggerTurnBanner(next), 220);
+    } finally {
+      flowManagerRef.current.releaseLock('start-round-turns');
+    }
+  };
+
+  const handleHumanChooseInteractiveEvent = (choiceId: string) => {
+    const current = matchRef.current;
+    if (!current || current.phase !== 'event-modal' || !current.pendingInteractiveEvent) return;
+    const player = MatchEngine.getCurrentPlayer(current);
+    const prevCoins = player.coins;
+    const { nextState, animationHint } = MatchEngine.resolveInteractiveEventChoice(current, choiceId);
+    updateMatch(nextState);
+    if (nextState.lastRankChanges.length > 0) {
+      triggerRankChangeBanner(nextState);
+    }
+    const updatedCoins = MatchEngine.getCurrentPlayer(nextState).coins;
+    const diff = updatedCoins - prevCoins;
+    if (diff !== 0) {
+      if (diff > 0) audioManager.play('coin');
+      triggerCoinBurst(diff, '互動事件');
+    } else {
+      audioManager.play('confirm');
+    }
+    if (animationHint === 'celebrate') {
+      boardSceneRef.current?.setPlayerAnimation(player.config.id, 'celebrate');
+    }
+  };
+
+  const handleHumanContinueEventModal = () => {
+    const current = matchRef.current;
+    if (!current || current.phase !== 'event-modal') return;
+    const afterEvent = MatchEngine.finishEventModal(current);
+    audioManager.play('tap');
+    updateMatch(afterEvent);
+    concludeTurnAfterDelay(boardSessionIdRef.current, afterEvent, 350);
+  };
+
+  const handleHumanRollBattleDuel = () => {
+    if (duelRolling) return;
+    const current = matchRef.current;
+    if (!current || current.phase !== 'battle-duel') return;
+    const sessionId = boardSessionIdRef.current;
+    const resolved = MatchEngine.resolveBattleDuel(current);
+    const duelRes = resolved.battleDuel;
+    const bs = boardSceneRef.current;
+    if (!duelRes) return;
+
+    if (bs) {
+      setDuelRolling(true);
+      audioManager.play('dice-spin');
+      bs.rollBattleDuelCeremony(
+        duelRes.challengerRoll,
+        duelRes.opponentRoll,
+        duelRes.winnerId,
+        () => {
+          if (boardSessionIdRef.current !== sessionId) return;
+          setDuelRolling(false);
+          audioManager.play('dice-stop');
+          audioManager.play(duelRes.winnerId === duelRes.challengerId ? 'coin' : 'confirm');
+          updateMatch(resolved);
+          if (resolved.lastRankChanges.length > 0) {
+            triggerRankChangeBanner(resolved);
+          }
+        },
+      );
+    } else {
+      audioManager.play('confirm');
+      updateMatch(resolved);
+      if (resolved.lastRankChanges.length > 0) {
+        triggerRankChangeBanner(resolved);
+      }
+    }
+  };
+
+  const handleHumanContinueBattleDuel = () => {
+    if (duelRolling) return;
+    const current = matchRef.current;
+    if (!current || current.phase !== 'battle-duel') return;
+    boardSceneRef.current?.endBattleDuelCeremony(true);
+    const afterModal = MatchEngine.finishBattleDuelModal(current);
+    audioManager.play('tap');
+    updateMatch(afterModal);
+    concludeTurnAfterDelay(boardSessionIdRef.current, afterModal, 600);
+  };
+
+  const handleContinueMinigame = () => {
+    if (!flowManagerRef.current.acquireLock('continue-minigame')) return;
+    try {
+      updateMinigameSession(null);
+      const current = matchRef.current;
+      if (!current || current.phase !== 'minigame-intermission') return;
+      const next = MatchEngine.completeMinigameToRoundResults(current);
+      flowManagerRef.current.forceSync('ROUND_RESULTS', 'minigame-complete');
+      audioManager.play('confirm');
+      updateMatch(next);
+      syncBoardSceneVisuals(next);
+      if (next.lastRankChanges.length > 0) {
+        triggerRankChangeBanner(next);
+      }
+      scheduleBoardTimer(
+        boardSessionIdRef.current,
+        () => applyPartyCamera(boardSceneRef.current, null, 'overview'),
+        180,
+      );
+    } finally {
+      flowManagerRef.current.releaseLock('continue-minigame');
+    }
+  };
+
+  const handleAdvanceRoundResults = () => {
+    if (!flowManagerRef.current.acquireLock('advance-round')) return;
+    try {
+      const current = matchRef.current;
+      if (!current || current.phase !== 'round-results') return;
+      const next = MatchEngine.advanceFromRoundResults(current);
+      const targetFlow =
+        next.phase === 'final-preparation' ? 'FINAL_PREPARATION' : 'ROUND_START';
+      flowManagerRef.current.transition(targetFlow, {
+        currentRound: current.currentRound,
+        totalRounds: current.totalRounds,
+        reason: 'advance-from-round-results',
+      });
+      audioManager.play(next.phase === 'final-preparation' ? 'celebrate' : 'confirm');
+      updateMatch(next);
+      syncBoardSceneVisuals(next);
+      if (next.phase !== 'final-preparation') {
+        applyPartyCamera(boardSceneRef.current, null, 'overview');
+      }
+    } finally {
+      flowManagerRef.current.releaseLock('advance-round');
+    }
+  };
+
+  const handleAdvanceCeremonyStep = () => {
+    const current = matchRef.current;
+    if (!current || current.phase !== 'final-preparation') return;
+    const { nextState, newlyAwarded } = MatchEngine.advanceCeremonyStep(current);
+    if (nextState === current) return;
+    if (nextState.ceremonyPhase === 'crowned') {
+      audioManager.play('champion-reveal');
+      audioManager.haptic('heavy');
+    } else if (newlyAwarded) {
+      audioManager.playEventStinger('star');
+      audioManager.haptic('medium');
+    } else {
+      audioManager.play('award-announce');
+    }
+    updateMatch(nextState);
+  };
+
+  const handleFinalizeMatch = () => {
+    if (!flowManagerRef.current.acquireLock('finalize-match')) return;
+    try {
+      const current = matchRef.current;
+      if (
+        !current ||
+        (current.phase !== 'final-preparation' && current.phase !== 'round-results')
+      ) {
+        return;
+      }
+      const next = MatchEngine.finalizeMatchResults(current);
+      flowManagerRef.current.transition('FINAL_RESULTS', {
+        finalAwardsEnabled: next.rules.finalAwardsEnabled,
+        reason: 'finalize-match-results',
+      });
+      updateMatch(next);
+    } finally {
+      flowManagerRef.current.releaseLock('finalize-match');
+    }
+  };
+
+  const handleStartMinigameFromIntro = () => {
+    audioManager.play('confirm');
+    updateMinigameSession((prev) =>
+      prev ? { ...prev, phase: 'countdown', countdownValue: 3 } : null,
+    );
+  };
+
+  const handleConfirmMinigameHandoff = () => {
+    audioManager.play('confirm');
+    updateMinigameSession((prev) =>
+      prev ? { ...prev, phase: 'playing', handoffRequest: null } : null,
+    );
+    minigameHandleRef.current?.resumeAfterHandoff();
+  };
+
+  const handleMinigameJoystick = useCallback(
+    (playerId: string, input: MinigameControlInput) => {
+      minigameHandleRef.current?.setHumanInput(playerId, input);
+    },
+    [],
+  );
+
+  const handleMinigameRhythmPad = useCallback((playerId: string, lane: RhythmLane) => {
+    minigameHandleRef.current?.triggerRhythmPad?.(playerId, lane);
+  }, []);
+
+  const handleReplayPracticeMinigame = () => {
+    const active = minigameSessionRef.current;
+    if (!active) return;
+    minigameHandleRef.current?.dispose();
+    minigameHandleRef.current = null;
+    minigameMountedKeyRef.current = 0;
+    minigameRunCounterRef.current += 1;
+    updateMinigameSession({
+      ...active,
+      runKey: minigameRunCounterRef.current,
+      phase: 'countdown',
+      countdownValue: 3,
+      handoffRequest: null,
+      result: null,
+    });
+  };
+
+  const handleExitPracticeMinigame = () => {
+    audioManager.play('back');
+    updateMinigameSession(null);
+  };
+
+  const isBoardScreen = screen === 'board-game';
+  const isSubModal =
+    screen === 'minigames' ||
+    screen === 'collection' ||
+    screen === 'records' ||
+    screen === 'settings';
+
+  return (
+    <div className="relative w-full h-dvh overflow-hidden bg-[#5BB7FF]">
+      {/* Isolated 3D WebGL Canvas Mount */}
+      <div ref={canvasMountRef} className="absolute inset-0 z-0" />
+
+      {/* Context Lost Recovery Notice */}
+      {contextLost && (
+        <div className="absolute inset-0 z-50 bg-[#5BB7FF] flex flex-col items-center justify-center p-6 text-center">
+          <div className="game-panel rounded-[28px] p-6 max-w-sm">
+            <h2 className="font-display text-xl font-extrabold text-[#172554]">
+              3D 畫面正在重新恢復
+            </h2>
+            <p className="mt-2 text-sm font-bold text-slate-600">
+              偵測到繪圖資源重設，請稍候或重新整理頁面。
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Active 3D Board Gameplay HUD, FX & Modals (hidden while full-screen 3D minigame is mounted) */}
+      {isBoardScreen && match && !is3dMinigameMounted && (
+        <div className="relative z-10 w-full h-full pointer-events-none flex flex-col">
+          {settings.showControlHints && <OrientationHint />}
+          <BoardEffectsOverlay
+            turnBanner={turnBanner}
+            coinBurst={coinBurst}
+            starBurst={starBurst}
+            itemBurst={itemBurst}
+            rankChangeBanner={rankChangeBanner}
+          />
+          <div className="flex-1 min-h-0">
+            <BoardHud
+              match={match}
+              sfxEnabled={settings.sfxEnabled}
+              stopButtonLocked={stopButtonLocked || isRitualBusy}
+              onToggleSfx={() => handleUpdateSettings({ sfxEnabled: !settings.sfxEnabled })}
+              onStartDiceSpin={handleHumanStartDiceSpin}
+              onStopDiceRoll={handleHumanStopDiceRoll}
+              onConfirmDiceResult={handleHumanConfirmDiceResult}
+              onOpenItemBag={() => {
+                if (isRitualBusyRef.current) return;
+                audioManager.play('tap');
+                setItemBagOpen(true);
+              }}
+              onExitBoard={handleExitBoard}
+            />
+          </div>
+          <BoardModals
+            match={match}
+            itemBagOpen={itemBagOpen}
+            duelRolling={duelRolling}
+            onCloseItemBag={() => setItemBagOpen(false)}
+            onUseItem={handleHumanUseItem}
+            onStartOrderRoll={handleStartOrderRoll}
+            onStartTurnOrderSpin={handleHumanStartTurnOrderSpin}
+            onStopTurnOrderRoll={handleHumanStopTurnOrderRoll}
+            turnOrderStoppingIds={turnOrderStoppingIds}
+            onConfirmTurnOrder={handleConfirmTurnOrder}
+            onStartRoundTurns={handleStartRoundTurns}
+            onChooseBranch={handleHumanChooseBranch}
+            onPreviewBranch={handlePreviewBranchOption}
+            onDecideStarShop={(buy) => {
+              if (matchRef.current) {
+                handleStarDecisionInternal(boardSessionIdRef.current, matchRef.current, buy);
+              }
+            }}
+            onBuyShopItem={handleHumanBuyShopItem}
+            onSkipShop={handleHumanSkipShop}
+            onChooseInteractiveEvent={handleHumanChooseInteractiveEvent}
+            onContinueEventModal={handleHumanContinueEventModal}
+            onRollBattleDuel={handleHumanRollBattleDuel}
+            onContinueBattleDuel={handleHumanContinueBattleDuel}
+            onAdvanceRoundResults={handleAdvanceRoundResults}
+            onAdvanceCeremonyStep={handleAdvanceCeremonyStep}
+            onFinalizeMatch={handleFinalizeMatch}
+            onPlayAgain={() => startNewBoardMatch(players)}
+            onExitToMenu={handleExitBoard}
+          />
+        </div>
+      )}
+
+      {/* Active Minigame Flow Overlay (Round-end or Practice from Menu) */}
+      {minigameSession && (
+        <MinigameFlowOverlay
+          phase={minigameSession.phase}
+          minigame={MinigameSystem.getById(minigameSession.minigameId)}
+          rouletteHighlightId={minigameSession.rouletteHighlightId}
+          countdownValue={minigameSession.countdownValue}
+          participants={minigameSession.participants}
+          hudState={minigameHudState}
+          handoffRequest={minigameSession.handoffRequest}
+          result={minigameSession.result}
+          practiceMode={minigameSession.practiceMode}
+          isLastRound={match ? match.currentRound >= match.totalRounds : false}
+          currentRound={match?.currentRound ?? 1}
+          onStartFromIntro={handleStartMinigameFromIntro}
+          onConfirmHandoff={handleConfirmMinigameHandoff}
+          onJoystickInput={handleMinigameJoystick}
+          onRhythmPadTap={handleMinigameRhythmPad}
+          onContinueResult={handleContinueMinigame}
+          onReplayPractice={handleReplayPracticeMinigame}
+          onExitPractice={handleExitPracticeMinigame}
+        />
+      )}
+
+      {/* Main Menu / 3D Wardrobe / 3D Lobby / Sub-Modals Overlay */}
+      {!isBoardScreen && !minigameSession && (
+        <div className="relative z-10 w-full h-full pointer-events-none flex flex-col justify-between pt-safe pb-safe">
+          {/* Top Bar */}
+          <header className="w-full px-3 sm:px-6 pt-2 sm:pt-3 flex items-center justify-between gap-3">
+            <div className="pointer-events-auto game-title-banner rounded-2xl px-4 py-2 flex items-center gap-2.5 text-white">
+              <LogoCrownStarIcon3D className="w-6 h-6 shrink-0" />
+              <h1 className="font-display text-base sm:text-xl font-extrabold tracking-wide whitespace-nowrap">
+                cyparty
+              </h1>
+            </div>
+
+            <div className="pointer-events-auto flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleUpdateSettings({ sfxEnabled: !settings.sfxEnabled })}
+                className="game-btn game-btn-cream min-h-[42px] min-w-[42px] px-3 rounded-2xl flex items-center justify-center cursor-pointer"
+                aria-label={settings.sfxEnabled ? '關閉音效' : '開啟音效'}
+                title={settings.sfxEnabled ? '關閉音效' : '開啟音效'}
+              >
+                <SoundSpeakerIcon3D enabled={settings.sfxEnabled} className="w-5 h-5" />
+              </button>
+
+              {screen === 'main-menu' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    audioManager.play('tap');
+                    setZenMode((prev) => !prev);
+                  }}
+                  className="game-btn game-btn-cream min-h-[42px] px-3.5 rounded-2xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  {zenMode ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+                  <span className="hidden sm:inline">{zenMode ? '顯示選單' : '純淨賞景'}</span>
+                </button>
+              )}
+            </div>
+          </header>
+
+          {/* Middle / Bottom Responsive Layout */}
+          {!zenMode && (
+            <div className="flex-1 min-h-0 w-full flex flex-col justify-end md:justify-between p-2 sm:p-4 lg:p-5 gap-2">
+              <div className="flex-1 min-h-0 flex flex-col md:flex-row items-center md:items-center justify-end">
+                {screen === 'main-menu' && (
+                  <div className="w-full md:w-auto flex justify-center md:justify-end">
+                    <MainMenu
+                      players={players}
+                      onNavigate={handleNavigate}
+                      onPlaySfx={(s) => audioManager.play(s)}
+                    />
+                  </div>
+                )}
+
+                {screen === 'wardrobe' && (
+                  <div className="w-full md:w-auto flex justify-center md:justify-end">
+                    <WardrobeScreen
+                      players={players}
+                      selectedSlotIndex={selectedSlotIndex}
+                      activeAnimation={activeAnimation}
+                      onSelectSlot={handleSelectSlot}
+                      onPreviewOutfit={handlePreviewWardrobeOutfit}
+                      onSavePlayerCosmetics={handleSavePlayerCosmetics}
+                      onTriggerPose={() => {
+                        const poses: CharacterAnimationId[] = ['celebrate', 'wave', 'jump', 'win', 'use-item'];
+                        const nextPose = poses[Math.floor(Math.random() * poses.length)];
+                        handleSelectAnimation(nextPose);
+                      }}
+                      onSelectAnimation={handleSelectAnimation}
+                      onResetCamera={() => {
+                        audioManager.play('tap');
+                        sceneManagerRef.current?.resetCamera();
+                      }}
+                      onBack={() => handleNavigate('main-menu')}
+                      onPlaySfx={(s) => audioManager.play(s)}
+                    />
+                  </div>
+                )}
+
+                {screen === 'board-select' && (
+                  <div className="w-full h-full flex flex-col justify-between">
+                    <BoardSelectScreen
+                      inspectedBoardId={inspectedBoardId}
+                      selectedRulesBoardId={partyRules.boardId}
+                      progression={progression}
+                      onInspectBoard={(bid) => setInspectedBoardId(bid)}
+                      onSelectCameraPreset={(target, pos) =>
+                        boardPreviewSceneRef.current?.setCameraPreset(target, pos)
+                      }
+                      onConfirmBoardToSetup={(bid) => {
+                        handleUpdatePartyRules({ boardId: bid });
+                        setPartySetupStep('players');
+                        handleNavigate('player-setup');
+                      }}
+                      onBack={() => handleNavigate('main-menu')}
+                      onPlaySfx={(s) => audioManager.play(s)}
+                    />
+                  </div>
+                )}
+
+                {screen === 'player-setup' && (
+                  <div className="w-full flex flex-col justify-end mt-auto">
+                    <PlayerSetupScreen
+                      players={players}
+                      selectedSlotIndex={selectedSlotIndex}
+                      rules={partyRules}
+                      progression={progression}
+                      initialStep={partySetupStep}
+                      onStepChange={setPartySetupStep}
+                      onSelectSlot={handleSelectSlot}
+                      onAddPlayer={handleAddPlayer}
+                      onRemovePlayer={handleRemovePlayer}
+                      onUpdatePlayerName={handleUpdatePlayerName}
+                      onUpdatePlayerCharacter={handleUpdatePlayerCharacter}
+                      onUpdatePlayerControl={handleUpdatePlayerControl}
+                      onUpdatePlayerDifficulty={handleUpdatePlayerDifficulty}
+                      onUpdatePlayerColor={handleUpdatePlayerColor}
+                      onOpenWardrobeForPlayer={handleOpenWardrobeForPlayer}
+                      onOpenBoardPreview={(bid) => {
+                        setInspectedBoardId(bid);
+                        setScreen('board-select');
+                        gameCoreRef.current?.setScreen('board-select');
+                      }}
+                      onUpdateRules={handleUpdatePartyRules}
+                      onStartBoardMatch={() => startNewBoardMatch(players)}
+                      onBack={() => handleNavigate('main-menu')}
+                      onPlaySfx={(s) => audioManager.play(s)}
+                    />
+                  </div>
+                )}
+
+                {isSubModal && (
+                  <div className="w-full md:w-auto flex justify-center md:justify-end">
+                    <MenuSubModal
+                      screen={screen}
+                      settings={settings}
+                      records={records}
+                      savedPlayers={players}
+                      progression={progression}
+                      onUpdateSettings={handleUpdateSettings}
+                      onClearRecords={handleClearRecords}
+                      onLaunchPracticeMinigame={launchPracticeMinigame}
+                      onBack={() => handleNavigate('main-menu')}
+                      onPlaySfx={(s) => audioManager.play(s)}
+                    />
+                  </div>
+                )}
+              </div>
+
+            </div>
+          )}
+
+          {/* Restore HUD button when in pure scenic / zen mode */}
+          {zenMode && (
+            <div className="pb-5 flex justify-center">
+              <button
+                type="button"
+                onClick={() => {
+                  audioManager.play('tap');
+                  setZenMode(false);
+                }}
+                className="game-btn game-btn-cream pointer-events-auto min-h-[44px] px-5 py-2.5 rounded-full font-extrabold text-sm flex items-center gap-2 cursor-pointer"
+              >
+                <Eye className="w-4 h-4" />
+                <span>顯示遊戲選單</span>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,6 @@
+{
+  "name": "夢想派對島 3D",
+  "description": "支援多人共用手機遊玩的 3D 大富翁派對遊戲，擁有可愛玩具公仔角色與夢幻立體派對舞台。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

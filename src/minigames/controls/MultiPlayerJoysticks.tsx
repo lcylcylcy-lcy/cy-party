@@ -1,0 +1,406 @@
+import { useEffect, useRef, useState } from 'react';
+import type { MinigameControlInput, MinigameParticipant } from '../core/types';
+
+interface MultiPlayerJoysticksProps {
+  humanPlayers: MinigameParticipant[];
+  actionLabel?: string;
+  onInputChange: (playerId: string, input: MinigameControlInput) => void;
+}
+
+interface KeyBindingSet {
+  left: string[];
+  right: string[];
+  up: string[];
+  down: string[];
+  action: string[];
+  hint: string;
+}
+
+const SOLO_BINDINGS: KeyBindingSet = {
+  left: ['KeyA', 'ArrowLeft'],
+  right: ['KeyD', 'ArrowRight'],
+  up: ['KeyW', 'ArrowUp'],
+  down: ['KeyS', 'ArrowDown'],
+  action: ['Space', 'Enter'],
+  hint: 'WASD / 方向鍵',
+};
+
+const MULTI_BINDINGS: KeyBindingSet[] = [
+  {
+    left: ['KeyA'],
+    right: ['KeyD'],
+    up: ['KeyW'],
+    down: ['KeyS'],
+    action: ['Space'],
+    hint: 'WASD',
+  },
+  {
+    left: ['ArrowLeft'],
+    right: ['ArrowRight'],
+    up: ['ArrowUp'],
+    down: ['ArrowDown'],
+    action: ['Enter'],
+    hint: '方向鍵',
+  },
+  {
+    left: ['KeyJ'],
+    right: ['KeyL'],
+    up: ['KeyI'],
+    down: ['KeyK'],
+    action: ['KeyU'],
+    hint: 'IJKL',
+  },
+  {
+    left: ['KeyF'],
+    right: ['KeyH'],
+    up: ['KeyT'],
+    down: ['KeyG'],
+    action: ['KeyR'],
+    hint: 'TFGH',
+  },
+];
+
+interface PlayerControlPodProps {
+  player: MinigameParticipant;
+  bindings: KeyBindingSet;
+  actionLabel: string;
+  compact: boolean;
+  mirrorRight?: boolean;
+  onInputChange: (playerId: string, input: MinigameControlInput) => void;
+}
+
+function PlayerControlPod({
+  player,
+  bindings,
+  actionLabel,
+  compact,
+  mirrorRight = false,
+  onInputChange,
+}: PlayerControlPodProps) {
+  const padRef = useRef<HTMLDivElement | null>(null);
+  const pointerIdRef = useRef<number | null>(null);
+  const stickVecRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const keyStateRef = useRef<Set<string>>(new Set());
+  const actionCountRef = useRef<number>(0);
+
+  const [knobPos, setKnobPos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [actionPressed, setActionPressed] = useState<boolean>(false);
+
+  const emitCombined = () => {
+    const keys = keyStateRef.current;
+    let kx = 0;
+    let ky = 0;
+    if (bindings.left.some((c) => keys.has(c))) kx -= 1;
+    if (bindings.right.some((c) => keys.has(c))) kx += 1;
+    if (bindings.up.some((c) => keys.has(c))) ky -= 1;
+    if (bindings.down.some((c) => keys.has(c))) ky += 1;
+
+    let mx = stickVecRef.current.x + kx;
+    let my = stickVecRef.current.y + ky;
+    const len = Math.hypot(mx, my);
+    if (len > 1) {
+      mx /= len;
+      my /= len;
+    }
+    onInputChange(player.playerId, {
+      moveX: mx,
+      moveY: my,
+      actionTriggerCount: actionCountRef.current,
+    });
+  };
+
+  const triggerAction = () => {
+    actionCountRef.current += 1;
+    setActionPressed(true);
+    emitCombined();
+    window.setTimeout(() => setActionPressed(false), 140);
+  };
+
+  useEffect(() => {
+    const moveCodes = new Set([
+      ...bindings.left,
+      ...bindings.right,
+      ...bindings.up,
+      ...bindings.down,
+    ]);
+    const actionCodes = new Set(bindings.action);
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (moveCodes.has(e.code)) {
+        if (!keyStateRef.current.has(e.code)) {
+          keyStateRef.current.add(e.code);
+          emitCombined();
+        }
+      } else if (actionCodes.has(e.code) && !e.repeat) {
+        e.preventDefault();
+        triggerAction();
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (keyStateRef.current.delete(e.code)) {
+        emitCombined();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [player.playerId]);
+
+  const updateStickFromPointer = (clientX: number, clientY: number) => {
+    const pad = padRef.current;
+    if (!pad) return;
+    const rect = pad.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const maxRadius = rect.width * 0.34;
+    let dx = clientX - cx;
+    let dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist > maxRadius && dist > 0) {
+      dx = (dx / dist) * maxRadius;
+      dy = (dy / dist) * maxRadius;
+    }
+    stickVecRef.current = {
+      x: maxRadius > 0 ? dx / maxRadius : 0,
+      y: maxRadius > 0 ? dy / maxRadius : 0,
+    };
+    setKnobPos({ x: dx, y: dy });
+    emitCombined();
+  };
+
+  const resetStick = () => {
+    pointerIdRef.current = null;
+    stickVecRef.current = { x: 0, y: 0 };
+    setKnobPos({ x: 0, y: 0 });
+    emitCombined();
+  };
+
+  const stickOuterSize = compact ? 'w-[84px] h-[84px] sm:w-24 sm:h-24' : 'w-28 h-28 sm:w-32 sm:h-32';
+  const stickInnerWell = compact ? 'w-11 h-11 sm:w-12 sm:h-12' : 'w-16 h-16';
+  const stickCapSize = compact ? 'w-9 h-9 sm:w-10 sm:h-10' : 'w-12 h-12 sm:w-14 sm:h-14';
+
+  const joystickEl = (
+    <div
+      ref={padRef}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        pointerIdRef.current = e.pointerId;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        updateStickFromPointer(e.clientX, e.clientY);
+      }}
+      onPointerMove={(e) => {
+        if (pointerIdRef.current !== e.pointerId) return;
+        updateStickFromPointer(e.clientX, e.clientY);
+      }}
+      onPointerUp={(e) => {
+        if (pointerIdRef.current !== e.pointerId) return;
+        resetStick();
+      }}
+      onPointerCancel={(e) => {
+        if (pointerIdRef.current !== e.pointerId) return;
+        resetStick();
+      }}
+      className={`pointer-events-auto relative ${stickOuterSize} rounded-full flex items-center justify-center touch-none cursor-grab active:cursor-grabbing`}
+      style={{
+        background: 'radial-gradient(circle at 32% 28%, rgba(255,255,255,0.97) 0%, rgba(226,234,246,0.92) 100%)',
+        boxShadow:
+          '0 14px 28px rgba(15,23,42,0.22), inset 0 2px 3px rgba(255,255,255,0.95), inset 0 -4px 10px rgba(148,163,184,0.32)',
+        border: `1.5px solid rgba(255,255,255,0.9)`,
+      }}
+      aria-label={`${player.name} 搖桿`}
+    >
+      {/* Smooth Concave Gimbal Well + Cardinal Micro-Notches */}
+      <div
+        className={`${stickInnerWell} rounded-full pointer-events-none relative`}
+        style={{
+          background: 'radial-gradient(circle at 50% 60%, rgba(255,255,255,0.85) 0%, rgba(203,213,225,0.55) 100%)',
+          boxShadow: 'inset 0 2px 6px rgba(15,23,42,0.12)',
+        }}
+      >
+        <span className="absolute top-1 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-slate-400/55" />
+        <span className="absolute bottom-1 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-slate-400/55" />
+        <span className="absolute left-1 top-1/2 -translate-y-1/2 w-1 h-1 rounded-full bg-slate-400/55" />
+        <span className="absolute right-1 top-1/2 -translate-y-1/2 w-1 h-1 rounded-full bg-slate-400/55" />
+      </div>
+
+      {/* Tactile Glossy Metallic-Rim Thumb Dome */}
+      <div
+        className={`absolute ${stickCapSize} rounded-full pointer-events-none transition-transform duration-75 flex items-center justify-center`}
+        style={{
+          background: `radial-gradient(circle at 32% 28%, #ffffff 0%, ${player.colorHex} 46%, ${player.colorHex} 100%)`,
+          boxShadow:
+            '0 8px 16px rgba(15,23,42,0.28), 0 2px 4px rgba(15,23,42,0.16), inset 0 2px 2px rgba(255,255,255,0.75)',
+          border: '2px solid rgba(255,255,255,0.92)',
+          transform: `translate(${knobPos.x}px, ${knobPos.y}px)`,
+        }}
+      >
+        <span className="w-2.5 h-2.5 rounded-full bg-white/35" />
+      </div>
+    </div>
+  );
+
+  const actionBtnSize = compact ? 'w-14 h-14 sm:w-16 sm:h-16 text-[11px]' : 'w-20 h-20 sm:w-22 sm:h-22 text-sm';
+
+  const actionBtnEl = (
+    <button
+      type="button"
+      onPointerDown={(e) => {
+        e.preventDefault();
+        triggerAction();
+      }}
+      style={{
+        background: `linear-gradient(180deg, #ffffff 0%, ${player.colorHex} 14%, ${player.colorHex} 100%)`,
+        boxShadow: actionPressed
+          ? '0 2px 8px rgba(15,23,42,0.26), inset 0 2px 4px rgba(0,0,0,0.2)'
+          : '0 10px 22px rgba(15,23,42,0.26), 0 3px 0 rgba(15,23,42,0.22), inset 0 2px 2px rgba(255,255,255,0.55)',
+      }}
+      className={`pointer-events-auto ${actionBtnSize} rounded-full border-2 border-white/90 text-white flex flex-col items-center justify-center gap-0.5 font-display font-extrabold touch-none cursor-pointer transition-transform ${
+        actionPressed ? 'scale-93 translate-y-0.5' : 'scale-100'
+      }`}
+      aria-label={`${player.name} ${actionLabel}`}
+    >
+      <svg viewBox="0 0 24 24" className={compact ? 'w-5 h-5 fill-current' : 'w-6 h-6 fill-current'}>
+        <path d="M12 3.5l6.5 7h-4v7.5h-5v-7.5h-4L12 3.5z" />
+      </svg>
+      <span>{actionLabel}</span>
+    </button>
+  );
+
+  if (!compact) {
+    return (
+      <div className="w-full px-safe pb-safe flex items-end justify-between pointer-events-none select-none">
+        {joystickEl}
+        {actionBtnEl}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-1.5 pointer-events-none select-none">
+      <div
+        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-xl bg-white/92 shadow-sm text-[10px] font-extrabold text-[#172554] ${
+          mirrorRight ? 'self-end' : 'self-start'
+        }`}
+      >
+        <span
+          className="w-2 h-2 rounded-full shrink-0"
+          style={{ backgroundColor: player.colorHex }}
+        />
+        <span className="truncate max-w-[68px]">
+          P{player.slotIndex + 1}
+        </span>
+        <span className="hidden lg:inline text-slate-400">{bindings.hint}</span>
+      </div>
+      <div className={`flex items-center gap-2 ${mirrorRight ? 'flex-row-reverse' : 'flex-row'}`}>
+        {joystickEl}
+        {actionBtnEl}
+      </div>
+    </div>
+  );
+}
+
+export function MultiPlayerJoysticks({
+  humanPlayers,
+  actionLabel = '跳躍',
+  onInputChange,
+}: MultiPlayerJoysticksProps) {
+  if (humanPlayers.length === 0) return null;
+
+  if (humanPlayers.length === 1) {
+    return (
+      <PlayerControlPod
+        player={humanPlayers[0]}
+        bindings={SOLO_BINDINGS}
+        actionLabel={actionLabel}
+        compact={false}
+        onInputChange={onInputChange}
+      />
+    );
+  }
+
+  if (humanPlayers.length === 2) {
+    return (
+      <>
+        <div className="fixed left-2 bottom-2 sm:left-4 sm:bottom-4 pb-safe pl-safe z-20 pointer-events-none select-none">
+          <PlayerControlPod
+            player={humanPlayers[0]}
+            bindings={MULTI_BINDINGS[0]}
+            actionLabel={actionLabel}
+            compact={true}
+            onInputChange={onInputChange}
+          />
+        </div>
+        <div className="fixed right-2 bottom-2 sm:right-4 sm:bottom-4 pb-safe pr-safe z-20 pointer-events-none select-none">
+          <PlayerControlPod
+            player={humanPlayers[1]}
+            bindings={MULTI_BINDINGS[1]}
+            actionLabel={actionLabel}
+            compact={true}
+            mirrorRight={true}
+            onInputChange={onInputChange}
+          />
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <>
+      {/* Bottom-Left Corner: P1 */}
+      <div className="fixed left-2 bottom-2 sm:left-4 sm:bottom-4 pb-safe pl-safe z-20 pointer-events-none select-none">
+        <PlayerControlPod
+          player={humanPlayers[0]}
+          bindings={MULTI_BINDINGS[0]}
+          actionLabel={actionLabel}
+          compact={true}
+          onInputChange={onInputChange}
+        />
+      </div>
+
+      {/* Bottom-Right Corner: P2 */}
+      <div className="fixed right-2 bottom-2 sm:right-4 sm:bottom-4 pb-safe pr-safe z-20 pointer-events-none select-none">
+        <PlayerControlPod
+          player={humanPlayers[1]}
+          bindings={MULTI_BINDINGS[1]}
+          actionLabel={actionLabel}
+          compact={true}
+          mirrorRight={true}
+          onInputChange={onInputChange}
+        />
+      </div>
+
+      {/* Top-Left Corner: P3 */}
+      {humanPlayers[2] && (
+        <div className="fixed left-2 top-14 sm:left-4 sm:top-16 pt-safe pl-safe z-20 pointer-events-none select-none">
+          <PlayerControlPod
+            player={humanPlayers[2]}
+            bindings={MULTI_BINDINGS[2]}
+            actionLabel={actionLabel}
+            compact={true}
+            onInputChange={onInputChange}
+          />
+        </div>
+      )}
+
+      {/* Top-Right Corner: P4 */}
+      {humanPlayers[3] && (
+        <div className="fixed right-2 top-14 sm:right-4 sm:top-16 pt-safe pr-safe z-20 pointer-events-none select-none">
+          <PlayerControlPod
+            player={humanPlayers[3]}
+            bindings={MULTI_BINDINGS[3]}
+            actionLabel={actionLabel}
+            compact={true}
+            mirrorRight={true}
+            onInputChange={onInputChange}
+          />
+        </div>
+      )}
+    </>
+  );
+}
