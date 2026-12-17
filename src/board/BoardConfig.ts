@@ -13,7 +13,7 @@ export const BOARD_CONFIGS: Record<string, BoardEnvironmentConfig> = {
     description:
       '經典陽光糖果島嶼！融合糖果城堡、立體木橋、雙瀑布、移動星星商店與豐富事件。',
     mechanicSummary: '雙分岔橋樑 · 移動星星商店 · 經典糖果事件',
-    mechanicHints: ['威化雲橋高報酬捷徑', '海灣彩虹傳送門', '隨輪次變化的日夜島嶼氛圍'],
+    mechanicHints: ['威化雲橋高報酬捷徑', '海灣彩虹傳送門', '隨輪次變化的日夜島嶼氛圍', '糖果怪每輪巡邏：踩中紅圈格被搶 6 金幣並彈飛退 2 格'],
     features: [
       { icon: 'star', label: '移動星星' },
       { icon: 'shop', label: '糖果商店' },
@@ -58,6 +58,7 @@ export const BOARD_CONFIGS: Record<string, BoardEnvironmentConfig> = {
       '高空彩虹橋依單雙輪次交替開啟',
       '踩中彈跳雲朵格可額外推進 +2 步',
       '星際長程虹橋直通雲端近道',
+      '雷雲精靈每輪漂移巡邏：踩中紅圈格被強風吹退 3 格',
     ],
     features: [
       { icon: 'cloud', label: '彈跳雲推進' },
@@ -103,6 +104,7 @@ export const BOARD_CONFIGS: Record<string, BoardEnvironmentConfig> = {
       '糖果輸送帶會自動推動玩家前進並附帶糖霜紅利',
       '齒輪格每輪切換效果（金幣 / 道具 / 陷阱）',
       '高壓焦糖閥可選擇穩拿金幣或拼高報酬賭注',
+      '機械手怪每輪巡邏產線：踩中紅圈格被抓起與隨機對手交換位置',
     ],
     features: [
       { icon: 'gear', label: '齒輪變換格' },
@@ -150,6 +152,7 @@ export const BOARD_CONFIGS: Record<string, BoardEnvironmentConfig> = {
       '踩上海流格會順流推前 +2 步並領取水花金幣',
       '收集海珍珠貝越多次，單次珍珠獎勵越高',
       '海底珊瑚傳送陣可跨越礁谷與水晶洞窟',
+      '章魚怪每輪游動巡邏：踩中紅圈格被觸手纏住，停一回合',
     ],
     features: [
       { icon: 'pearl', label: '珍珠貝疊加' },
