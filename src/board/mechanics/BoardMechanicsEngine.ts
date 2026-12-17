@@ -3,6 +3,7 @@ import { EconomySystem, type EconomyTransaction } from '../../core/EconomySystem
 import type { ActiveChainEventState } from '../../events/types/eventTypes';
 import { ItemSystem } from '../../items/ItemSystem';
 import type { PlayerState } from '../../players/PlayerState';
+import { resolveMonsterEncounter } from './MapMonsterMechanics';
 
 export interface RoundDynamicStateResult {
   tiles: BoardTileDefinition[];
@@ -130,9 +131,25 @@ export class BoardMechanicsEngine {
     round: number;
     maxInventory: number;
     ledger: EconomyTransaction[];
+    /** Full tile list, needed for roaming-monster patrol/backtrack/swap. */
+    boardTiles?: BoardTileDefinition[];
   }): TileMechanicResolution {
     const { boardId, tile, players, currentPlayerIndex, round, maxInventory, ledger } = params;
     const player = players[currentPlayerIndex];
+
+    // Roaming map monster pre-empts the tile's own effect on its danger tiles.
+    if (params.boardTiles) {
+      const monsterRes = resolveMonsterEncounter({
+        boardId,
+        tile,
+        boardTiles: params.boardTiles,
+        players,
+        currentPlayerIndex,
+        round,
+        ledger,
+      });
+      if (monsterRes) return monsterRes;
+    }
     const tag = tile.mechanicTag;
     if (!tag) {
       return { handled: false, players, ledger, extraStepsToMove: 0 };
