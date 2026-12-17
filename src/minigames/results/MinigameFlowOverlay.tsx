@@ -53,10 +53,10 @@ function getActionLabel(minigameId: MinigameId): string {
 }
 
 const CORNER_BADGE_CLASS = [
-  'left-[max(0.5rem,env(safe-area-inset-left))] bottom-[calc(env(safe-area-inset-bottom)+7.5rem)] sm:left-4 sm:bottom-36',
-  'right-[max(0.5rem,env(safe-area-inset-right))] bottom-[calc(env(safe-area-inset-bottom)+7.5rem)] sm:right-4 sm:bottom-36',
-  'left-[max(0.5rem,env(safe-area-inset-left))] top-[calc(env(safe-area-inset-top)+7rem)] sm:left-4 sm:top-20',
-  'right-[max(0.5rem,env(safe-area-inset-right))] top-[calc(env(safe-area-inset-top)+7rem)] sm:right-4 sm:top-20',
+  'left-[max(0.375rem,env(safe-area-inset-left))] bottom-[max(0.375rem,env(safe-area-inset-bottom))]',
+  'right-[max(0.375rem,env(safe-area-inset-right))] bottom-[max(0.375rem,env(safe-area-inset-bottom))]',
+  'left-[max(0.375rem,env(safe-area-inset-left))] top-[max(0.375rem,env(safe-area-inset-top))] rotate-180',
+  'right-[max(0.375rem,env(safe-area-inset-right))] top-[max(0.375rem,env(safe-area-inset-top))] rotate-180',
 ];
 
 function CornerScoreBadge({
@@ -69,7 +69,7 @@ function CornerScoreBadge({
   const slot = Math.min(Math.max(participant.slotIndex, 0), 3);
   return (
     <div
-      className={`fixed z-20 pointer-events-none inline-flex items-center gap-1.5 px-2.5 py-1 rounded-2xl bg-white/95 shadow-md text-[13px] font-extrabold text-[#172554] ${CORNER_BADGE_CLASS[slot]} ${
+      className={`fixed z-20 pointer-events-none inline-flex items-center gap-1.5 px-2 py-0.5 rounded-xl bg-white/95 shadow-md text-[13px] font-extrabold text-[#172554] ${CORNER_BADGE_CLASS[slot]} ${
         info.eliminated ? 'opacity-50' : ''
       } ${info.active ? 'ring-2 ring-[#FFB800]' : ''}`}
       style={{
@@ -269,9 +269,9 @@ export function MinigameFlowOverlay({
         ))}
 
         {/* Shared info only, small and centered: timer + objective/team score */}
-        <div className="w-full px-safe pt-1 flex flex-col items-center gap-1.5">
+        <div className="w-full px-safe pt-[max(0.25rem,env(safe-area-inset-top))] flex flex-col items-center gap-1">
           <div
-            className={`px-3 py-1 rounded-2xl font-display text-base sm:text-lg font-extrabold tabular-nums shadow shrink-0 ${
+            className={`px-2.5 py-0.5 rounded-xl font-display text-sm font-extrabold tabular-nums shadow shrink-0 ${
               Math.max(0, Math.ceil(hudState.timeRemainingSec)) <= 5
                 ? 'bg-[#FF2E54] text-white animate-pulse'
                 : 'game-panel text-[#0f172a]'
@@ -287,7 +287,7 @@ export function MinigameFlowOverlay({
                 </span>
               ) : null}
               {hudState.objectiveLabel && (
-                <span className="px-2.5 py-1 rounded-2xl bg-emerald-600 text-white text-[13px] font-extrabold shadow max-w-[58vw] sm:max-w-[70vw] truncate">
+                <span className="px-2.5 py-1 rounded-2xl bg-emerald-600 text-white text-[13px] font-extrabold shadow max-w-[min(58vw,calc(100vw-17.5rem))] truncate">
                   {hudState.objectiveLabel}
                   {typeof hudState.teamScore === 'number'
                     ? ` · ${Math.round(hudState.teamScore)}分`
@@ -295,7 +295,7 @@ export function MinigameFlowOverlay({
                 </span>
               )}
               {hudState.statusTag && (
-                <span className="px-2.5 py-1 rounded-2xl bg-[#0f172a] text-white text-[13px] font-extrabold shadow max-w-[58vw] sm:max-w-[220px] truncate">
+                <span className="px-2.5 py-1 rounded-2xl bg-[#0f172a] text-white text-[13px] font-extrabold shadow max-w-[min(58vw,calc(100vw-17.5rem))] truncate">
                   {hudState.statusTag}
                 </span>
               )}
