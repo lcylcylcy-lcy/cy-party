@@ -113,8 +113,8 @@ export function BoardModals({
     const tierMeta = MINIGAME_REWARD_TIER_META[match.rules.minigameRewardTier];
     return (
       <div className="fixed inset-0 z-30 bg-slate-950/28 flex items-center justify-center px-safe pt-safe pb-safe pointer-events-auto">
-        <div className="game-panel animate-pop-in w-full max-w-md rounded-[30px] p-5 text-center">
-          <div className="inline-flex items-center gap-1.5 text-[#1689FF] text-xs font-extrabold">
+        <div className="game-panel animate-pop-in w-full max-w-md rounded-[30px] p-5 text-center max-h-full overflow-y-auto">
+          <div className="inline-flex items-center gap-1.5 text-[#1689FF] text-[13px] font-extrabold">
             <IslandMapIcon3D className="w-4 h-4" />
             <span>{match.board.name}</span>
           </div>
@@ -122,7 +122,7 @@ export function BoardModals({
             派對開場
           </h3>
 
-          <div className="mt-3.5 grid grid-cols-4 gap-1.5 text-[11px] font-extrabold text-[#172554] tabular-nums">
+          <div className="mt-3.5 grid grid-cols-4 gap-1.5 text-[13px] font-extrabold text-[#172554] tabular-nums">
             <div className="game-card-soft rounded-2xl py-2 px-1.5 flex flex-col items-center gap-0.5">
               <SparkleMagicIcon3D className="w-4 h-4" />
               <span>{match.rules.totalRounds} 輪</span>
@@ -154,7 +154,7 @@ export function BoardModals({
                   slotNumber={p.config.slotIndex + 1}
                   className="w-6 h-6"
                 />
-                <span className="text-xs font-extrabold text-[#172554] max-w-[74px] truncate">
+                <span className="text-[13px] font-extrabold text-[#172554] max-w-[74px] truncate">
                   {p.config.name}
                 </span>
               </div>
@@ -198,10 +198,10 @@ export function BoardModals({
 
     return (
       <div className="fixed inset-0 z-30 pointer-events-none flex flex-col justify-between pt-safe pb-safe px-safe">
-        <div className="flex justify-center pt-10">
+        <div className="flex justify-center pt-1 sm:pt-10">
           <div className="pointer-events-auto game-panel rounded-2xl px-4 py-2 flex items-center gap-2">
             <DiceD10Icon3D value="10" className="w-5 h-5 shrink-0" />
-            <span className="font-display text-xs sm:text-sm font-extrabold text-[#172554]">
+            <span className="font-display text-[13px] sm:text-sm font-extrabold text-[#172554]">
               {allRolled ? '順序確定' : '順序骰'}
             </span>
           </div>
@@ -241,7 +241,7 @@ export function BoardModals({
                       slotNumber={p.config.slotIndex + 1}
                       className="w-5 h-5 sm:w-6 sm:h-6 shrink-0"
                     />
-                    <span className="text-[11px] sm:text-xs font-extrabold text-[#172554] truncate">
+                    <span className="text-[13px] font-extrabold text-[#172554] truncate">
                       {p.config.name}
                     </span>
                   </div>
@@ -252,7 +252,7 @@ export function BoardModals({
                       <DiceD10Icon3D value={String(rolled)} className="w-6 h-6 shrink-0" />
                     </div>
                   ) : isStopping ? (
-                    <div className="w-full min-h-[44px] rounded-xl bg-amber-50 flex items-center justify-center gap-1 text-[11px] font-extrabold text-amber-800">
+                    <div className="w-full min-h-[44px] rounded-xl bg-amber-50 flex items-center justify-center gap-1 text-[13px] font-extrabold text-amber-800">
                       <DiceD10Icon3D value="?" className="w-5 h-5 shrink-0" />
                       <span>停骰</span>
                     </div>
@@ -261,7 +261,7 @@ export function BoardModals({
                       <button
                         type="button"
                         onClick={() => onStopTurnOrderRoll(p.config.id)}
-                        className="game-btn game-btn-gold w-full min-h-[44px] rounded-xl font-display font-extrabold text-xs sm:text-sm flex items-center justify-center gap-1 cursor-pointer"
+                        className="game-btn game-btn-gold w-full min-h-[44px] rounded-xl font-display font-extrabold text-[13px] sm:text-sm flex items-center justify-center gap-1 cursor-pointer"
                       >
                         <DiceD10Icon3D
                           value={String(((orderTicker + idx * 3) % 10) + 1)}
@@ -273,14 +273,14 @@ export function BoardModals({
                       <button
                         type="button"
                         onClick={() => onStartTurnOrderSpin(p.config.id)}
-                        className="game-btn game-btn-coral w-full min-h-[44px] rounded-xl font-display font-extrabold text-xs sm:text-sm flex items-center justify-center gap-1 cursor-pointer"
+                        className="game-btn game-btn-coral w-full min-h-[44px] rounded-xl font-display font-extrabold text-[13px] sm:text-sm flex items-center justify-center gap-1 cursor-pointer"
                       >
                         <DiceD10Icon3D value="10" className="w-5 h-5 shrink-0" />
                         <span>擲骰</span>
                       </button>
                     )
                   ) : (
-                    <div className="w-full min-h-[44px] rounded-xl bg-slate-100 flex items-center justify-center gap-1 text-[11px] font-extrabold text-slate-600">
+                    <div className="w-full min-h-[44px] rounded-xl bg-slate-100 flex items-center justify-center gap-1 text-[13px] font-extrabold text-slate-600">
                       <DiceD10Icon3D
                         value={
                           isSpinning
@@ -306,9 +306,9 @@ export function BoardModals({
     const firstPlayer = match.players[0];
     return (
       <div className="fixed inset-0 z-30 bg-slate-950/28 flex items-center justify-center px-safe pt-safe pb-safe pointer-events-auto">
-        <div className="game-panel animate-pop-in w-full max-w-sm rounded-[30px] p-5 text-center">
+        <div className="game-panel animate-pop-in w-full max-w-sm rounded-[30px] p-5 text-center max-h-full overflow-y-auto">
           <div
-            className="inline-flex items-center gap-1.5 text-xs font-extrabold"
+            className="inline-flex items-center gap-1.5 text-[13px] font-extrabold"
             style={{ color: match.roundThemeMeta.accentHex }}
           >
             <SparkleMagicIcon3D className="w-4 h-4" />
@@ -326,7 +326,7 @@ export function BoardModals({
                 slotNumber={firstPlayer.config.slotIndex + 1}
                 className="w-7 h-7"
               />
-              <span className="text-xs font-extrabold text-[#172554]">
+              <span className="text-[13px] font-extrabold text-[#172554]">
                 {firstPlayer.config.name}
               </span>
             </div>
@@ -363,12 +363,12 @@ export function BoardModals({
 
     return (
       <div className="fixed inset-0 z-30 bg-slate-950/35 flex items-center justify-center px-safe pt-safe pb-safe pointer-events-auto">
-        <div className="game-panel animate-pop-in w-full max-w-md rounded-[30px] p-4 sm:p-5 max-h-[86dvh] flex flex-col">
+        <div className="game-panel animate-pop-in w-full max-w-md rounded-[30px] p-4 sm:p-5 max-h-full flex flex-col">
           <div className="flex items-center justify-between gap-2">
             <h3 className="font-display text-base sm:text-lg font-extrabold text-[#172554] flex items-center gap-2">
               <BackpackIcon3D className="w-6 h-6" />
               <span>{currentPlayer.config.name} · 背包</span>
-              <span className="text-xs font-extrabold text-slate-400 tabular-nums">
+              <span className="text-[13px] font-extrabold text-slate-400 tabular-nums">
                 {currentPlayer.inventory.length}/3
               </span>
             </h3>
@@ -384,7 +384,7 @@ export function BoardModals({
 
           <div className="mt-3.5 space-y-2.5 overflow-y-auto pr-0.5 flex-1">
             {currentPlayer.inventory.length === 0 ? (
-              <div className="game-card-soft p-4 rounded-2xl text-center text-xs font-bold text-slate-500">
+              <div className="game-card-soft p-4 rounded-2xl text-center text-[13px] font-bold text-slate-500">
                 背包空白
               </div>
             ) : (
@@ -423,13 +423,13 @@ export function BoardModals({
                             {def.name}
                           </span>
                           <span
-                            className="text-[10px] font-extrabold"
+                            className="text-[11px] font-extrabold"
                             style={{ color: catMeta.color }}
                           >
                             {def.categoryLabel}
                           </span>
                         </div>
-                        <div className="text-xs font-medium text-slate-600 mt-0.5">
+                        <div className="text-[13px] font-medium text-slate-600 mt-0.5">
                           {def.effectSummary}
                         </div>
                       </div>
@@ -443,7 +443,7 @@ export function BoardModals({
 
           {selectedDef && (
             <div className="mt-3.5 pt-3 border-t border-slate-200/70 space-y-2.5">
-              <div className="px-3 py-2 rounded-2xl bg-slate-100/80 text-[11px] font-bold text-slate-700">
+              <div className="px-3 py-2 rounded-2xl bg-slate-100/80 text-[13px] font-bold text-slate-700">
                 {selectedCheck.allowed
                   ? selectedDef.usageConditionText
                   : selectedCheck.reason}
@@ -484,13 +484,13 @@ export function BoardModals({
 
     return (
       <div className="fixed inset-0 z-30 flex items-end sm:items-center justify-center sm:justify-end px-safe pt-safe pb-safe pointer-events-none">
-        <div className="pointer-events-auto game-panel animate-pop-in w-full max-w-sm rounded-[28px] p-4">
+        <div className="pointer-events-auto game-panel animate-pop-in w-full max-w-sm rounded-[28px] p-4 max-h-[86dvh] overflow-y-auto">
           <div className="flex items-center justify-between gap-2">
             <h3 className="font-display text-base sm:text-lg font-extrabold text-[#172554] flex items-center gap-2">
               <CompassSignpostIcon3D className="w-6 h-6" />
               <span>路線選擇</span>
             </h3>
-            <span className="px-2.5 py-1 rounded-xl bg-[#FFD43B] text-[#422006] text-xs font-extrabold tabular-nums">
+            <span className="px-2.5 py-1 rounded-xl bg-[#FFD43B] text-[#422006] text-[13px] font-extrabold tabular-nums">
               剩 {match.remainingSteps} 步
             </span>
           </div>
@@ -523,7 +523,7 @@ export function BoardModals({
                       <div className="font-display text-sm font-extrabold text-[#172554] truncate">
                         {preview.label}
                       </div>
-                      <div className="flex flex-wrap items-center gap-2 mt-1 text-[10px] font-extrabold">
+                      <div className="flex flex-wrap items-center gap-2 mt-1 text-[11px] font-extrabold">
                         {preview.passesStarShop && (
                           <span className="text-amber-700 flex items-center gap-1">
                             <StarIcon3D className="w-3.5 h-3.5" />
@@ -545,7 +545,7 @@ export function BoardModals({
                         setFocusedBranchId(null);
                         onChooseBranch(preview.optionTileId);
                       }}
-                      className="game-btn game-btn-sky min-h-[44px] px-4 rounded-xl text-xs font-extrabold shrink-0 cursor-pointer"
+                      className="game-btn game-btn-sky min-h-[44px] px-4 rounded-xl text-[13px] font-extrabold shrink-0 cursor-pointer"
                     >
                       出發
                     </button>
@@ -554,7 +554,7 @@ export function BoardModals({
                   {!preview.isAmbiguous && primaryEnding && primaryMeta && (
                     <div className="mt-2 pt-2 border-t border-slate-200/70 flex items-center gap-2">
                       <TileTypeIcon type={primaryEnding.type} className="w-5 h-5 shrink-0" />
-                      <div className="text-xs font-extrabold text-[#172554] truncate">
+                      <div className="text-[13px] font-extrabold text-[#172554] truncate">
                         {primaryEnding.name}
                       </div>
                     </div>
@@ -576,7 +576,7 @@ export function BoardModals({
 
     return (
       <div className="fixed inset-0 z-30 bg-slate-950/32 flex items-center justify-center px-safe pt-safe pb-safe pointer-events-auto">
-        <div className="game-panel animate-pop-in w-full max-w-sm rounded-[30px] p-5 text-center">
+        <div className="game-panel animate-pop-in w-full max-w-sm rounded-[30px] p-5 text-center max-h-full overflow-y-auto">
           <div className="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-b from-amber-100 to-yellow-200 flex items-center justify-center shadow-sm">
             <StarIcon3D className="w-11 h-11" />
           </div>
@@ -584,7 +584,7 @@ export function BoardModals({
             星星商店
           </h3>
           {hasDiscount && (
-            <div className="mt-1 inline-flex items-center gap-1 text-xs font-extrabold text-violet-700">
+            <div className="mt-1 inline-flex items-center gap-1 text-[13px] font-extrabold text-violet-700">
               <ItemArtIcon itemId="star-discount-ticket" className="w-4 h-4" />
               <span>50% OFF</span>
             </div>
@@ -597,7 +597,7 @@ export function BoardModals({
             <span className="text-slate-300">/</span>
             <span className="flex items-center gap-1 text-[#B45309]">
               {hasDiscount && (
-                <span className="line-through text-slate-400 text-xs">{match.board.starPrice}</span>
+                <span className="line-through text-slate-400 text-[13px]">{match.board.starPrice}</span>
               )}
               <span>{effectivePrice}</span>
             </span>
@@ -650,19 +650,19 @@ export function BoardModals({
 
     return (
       <div className="fixed inset-0 z-30 bg-slate-950/35 flex items-center justify-center px-safe pt-safe pb-safe pointer-events-auto">
-        <div className="game-panel animate-pop-in w-full max-w-md rounded-[30px] p-4 sm:p-5 max-h-[86dvh] flex flex-col">
+        <div className="game-panel animate-pop-in w-full max-w-md rounded-[30px] p-4 sm:p-5 max-h-full flex flex-col">
           <div className="flex items-center justify-between gap-2">
             <h3 className="font-display text-base sm:text-lg font-extrabold text-[#172554] flex items-center gap-2">
               <ShopAwningIcon3D className="w-6 h-6" />
               <span>糖果商店</span>
               {match.discountShopActive && (
-                <span className="text-[11px] font-extrabold text-[#0AC470]">6折</span>
+                <span className="text-[13px] font-extrabold text-[#0AC470]">6折</span>
               )}
-              <span className="text-xs font-extrabold text-slate-400 tabular-nums">
+              <span className="text-[13px] font-extrabold text-slate-400 tabular-nums">
                 {currentPlayer.inventory.length}/3
               </span>
             </h3>
-            <span className="game-card-soft px-3 py-1.5 rounded-2xl text-amber-950 text-xs font-extrabold flex items-center gap-1 tabular-nums shrink-0">
+            <span className="game-card-soft px-3 py-1.5 rounded-2xl text-amber-950 text-[13px] font-extrabold flex items-center gap-1 tabular-nums shrink-0">
               <CoinIcon3D className="w-4 h-4" />
               <span>{currentPlayer.coins}</span>
             </span>
@@ -695,19 +695,19 @@ export function BoardModals({
                           {item.name}
                         </span>
                         <span
-                          className="text-[10px] font-extrabold"
+                          className="text-[11px] font-extrabold"
                           style={{ color: catMeta.color }}
                         >
                           {item.categoryLabel}
                         </span>
                       </div>
-                      <div className="text-xs font-medium text-slate-600 mt-0.5 line-clamp-2">
+                      <div className="text-[13px] font-medium text-slate-600 mt-0.5 line-clamp-2">
                         {item.effectSummary}
                       </div>
                     </div>
                   </div>
                   <span
-                    className={`min-h-[34px] px-2.5 rounded-xl text-xs font-extrabold shrink-0 flex items-center gap-1 tabular-nums ${
+                    className={`min-h-[44px] px-2.5 rounded-xl text-[13px] font-extrabold shrink-0 flex items-center gap-1 tabular-nums ${
                       affordable
                         ? 'bg-amber-100 text-amber-900'
                         : 'bg-slate-100 text-slate-400'
@@ -715,7 +715,7 @@ export function BoardModals({
                   >
                     <CoinIcon3D className="w-4 h-4" />
                     {match.discountShopActive && (
-                      <span className="line-through text-[10px] opacity-60">{item.price}</span>
+                      <span className="line-through text-[11px] opacity-60">{item.price}</span>
                     )}
                     <span>{effPrice}</span>
                   </span>
@@ -729,10 +729,10 @@ export function BoardModals({
               <div className="p-2.5 rounded-2xl bg-slate-100/80 flex items-center gap-2.5">
                 <ItemArtIcon itemId={inspectedItem.id} className="w-8 h-8 shrink-0" />
                 <div className="min-w-0 flex-1">
-                  <div className="text-xs font-extrabold text-[#172554]">
+                  <div className="text-[13px] font-extrabold text-[#172554]">
                     {inspectedItem.name}
                   </div>
-                  <div className="text-[11px] font-semibold text-slate-600">
+                  <div className="text-[13px] font-semibold text-slate-600">
                     {bagFull
                       ? '背包已滿'
                       : currentPlayer.coins < inspectedPrice
@@ -785,12 +785,12 @@ export function BoardModals({
 
     return (
       <div className="fixed inset-0 z-30 bg-slate-950/32 flex items-center justify-center px-safe pt-safe pb-safe pointer-events-auto">
-        <div className="game-panel animate-pop-in w-full max-w-md rounded-[30px] p-5 text-center max-h-[86dvh] overflow-y-auto">
+        <div className="game-panel animate-pop-in w-full max-w-md rounded-[30px] p-5 text-center max-h-full overflow-y-auto">
           <div className="w-16 h-16 mx-auto rounded-3xl bg-fuchsia-50 flex items-center justify-center shadow-sm">
             <EventArtIcon eventId={ev.id} className="w-12 h-12" />
           </div>
           {ev.chainBadge && (
-            <div className="mt-2 text-[11px] font-extrabold text-amber-700">
+            <div className="mt-2 text-[13px] font-extrabold text-amber-700">
               {ev.chainBadge}
             </div>
           )}
@@ -819,10 +819,10 @@ export function BoardModals({
                         className="w-6 h-6 shrink-0"
                       />
                       <div className="min-w-0">
-                        <div className="text-xs font-extrabold text-[#172554] truncate">
+                        <div className="text-[13px] font-extrabold text-[#172554] truncate">
                           {p.config.name}
                         </div>
-                        <div className="text-[10px] font-extrabold text-amber-700 tabular-nums">
+                        <div className="text-[11px] font-extrabold text-amber-700 tabular-nums">
                           +{r.bonusCoins}
                         </div>
                       </div>
@@ -835,7 +835,7 @@ export function BoardModals({
           )}
 
           {!prompt && (ev.coinsDelta !== 0 || ev.receivedItemId) && (
-            <div className="mt-3.5 game-card-soft inline-flex items-center gap-2.5 px-4 py-2 rounded-2xl text-xs font-extrabold text-[#172554]">
+            <div className="mt-3.5 game-card-soft inline-flex items-center gap-2.5 px-4 py-2 rounded-2xl text-[13px] font-extrabold text-[#172554]">
               {ev.coinsDelta !== 0 && (
                 <span className="flex items-center gap-1 tabular-nums">
                   <CoinIcon3D className="w-4 h-4" />
@@ -867,7 +867,7 @@ export function BoardModals({
                   }`}
                 >
                   <span className="truncate">{opt.label}</span>
-                  <span className="text-[11px] font-extrabold opacity-90 shrink-0">
+                  <span className="text-[13px] font-extrabold opacity-90 shrink-0">
                     {opt.badgeText}
                   </span>
                 </button>
@@ -895,7 +895,7 @@ export function BoardModals({
 
     return (
       <div className="fixed inset-x-0 bottom-0 z-30 flex items-end justify-center px-safe pb-safe pointer-events-none">
-        <div className="pointer-events-auto game-panel animate-pop-in w-full max-w-md rounded-[28px] p-4">
+        <div className="pointer-events-auto game-panel animate-pop-in w-full max-w-md rounded-[28px] p-4 max-h-[86dvh] overflow-y-auto">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <div className="w-10 h-10 rounded-2xl bg-orange-100 flex items-center justify-center shrink-0">
@@ -907,14 +907,14 @@ export function BoardModals({
                 </div>
               </div>
             </div>
-            <div className="game-card-soft px-3 py-1.5 rounded-2xl flex items-center gap-1 text-xs font-extrabold text-amber-800 tabular-nums shrink-0">
+            <div className="game-card-soft px-3 py-1.5 rounded-2xl flex items-center gap-1 text-[13px] font-extrabold text-amber-800 tabular-nums shrink-0">
               <CoinIcon3D className="w-4 h-4" />
               <span>{duel.potCoins}</span>
             </div>
           </div>
 
           {duel.resolved && !duelRolling ? (
-            <div className="mt-3 flex items-center justify-between gap-3">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <div
                   className={`px-3 py-2 rounded-2xl flex items-center gap-1.5 ${
@@ -926,7 +926,7 @@ export function BoardModals({
                     {duel.challengerRoll}
                   </span>
                 </div>
-                <span className="text-xs font-black text-slate-400">:</span>
+                <span className="text-[13px] font-black text-slate-400">:</span>
                 <div
                   className={`px-3 py-2 rounded-2xl flex items-center gap-1.5 ${
                     !challengerWon ? 'bg-amber-100 ring-2 ring-amber-400' : 'game-card-soft'
@@ -975,9 +975,9 @@ export function BoardModals({
 
     return (
       <div className="fixed inset-0 z-30 bg-slate-950/35 flex items-center justify-center px-safe pt-safe pb-safe pointer-events-auto">
-        <div className="game-panel animate-pop-in w-full max-w-md rounded-[30px] p-5 max-h-[86dvh] flex flex-col">
+        <div className="game-panel animate-pop-in w-full max-w-md rounded-[30px] p-5 max-h-full flex flex-col">
           <div className="text-center shrink-0">
-            <div className="inline-flex items-center gap-1.5 text-[#1689FF] text-xs font-extrabold tabular-nums">
+            <div className="inline-flex items-center gap-1.5 text-[#1689FF] text-[13px] font-extrabold tabular-nums">
               <SparkleMagicIcon3D className="w-4 h-4" />
               <span>
                 第 {match.currentRound} / {match.totalRounds} 輪
@@ -1014,13 +1014,13 @@ export function BoardModals({
                         {player.config.name}
                       </span>
                       {entry.isTied && (
-                        <span className="text-[10px] font-extrabold text-[#1689FF] shrink-0">
+                        <span className="text-[11px] font-extrabold text-[#1689FF] shrink-0">
                           T{entry.rank}
                         </span>
                       )}
                       {entry.rankChange !== 0 && (
                         <span
-                          className={`text-[11px] font-extrabold tabular-nums shrink-0 ${
+                          className={`text-[13px] font-extrabold tabular-nums shrink-0 ${
                             entry.rankChange > 0 ? 'text-emerald-600' : 'text-rose-500'
                           }`}
                         >
@@ -1031,7 +1031,7 @@ export function BoardModals({
                       )}
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5 text-xs font-extrabold tabular-nums shrink-0">
+                  <div className="flex items-center gap-1.5 text-[13px] font-extrabold tabular-nums shrink-0">
                     <span className="flex items-center gap-0.5 text-amber-700 bg-amber-100/90 px-2.5 py-1 rounded-xl">
                       <StarIcon3D className="w-3.5 h-3.5" />
                       {entry.stars}
@@ -1092,7 +1092,7 @@ export function BoardModals({
 
     return (
       <div className="fixed inset-x-0 bottom-0 z-30 flex items-end justify-center px-safe pb-safe pointer-events-none">
-        <div className="pointer-events-auto game-panel animate-pop-in w-full max-w-md rounded-[30px] p-4 space-y-3">
+        <div className="pointer-events-auto game-panel animate-pop-in w-full max-w-md rounded-[30px] p-4 space-y-3 max-h-[86dvh] overflow-y-auto">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-12 h-12 rounded-2xl bg-amber-100 flex items-center justify-center shadow-xs shrink-0">
@@ -1103,7 +1103,7 @@ export function BoardModals({
                 )}
               </div>
               <div className="min-w-0">
-                <div className="text-[11px] font-extrabold text-amber-700">{badgeText}</div>
+                <div className="text-[13px] font-extrabold text-amber-700">{badgeText}</div>
                 <div className="font-display text-base sm:text-lg font-extrabold text-[#172554] truncate">
                   {titleText}
                 </div>
@@ -1143,14 +1143,14 @@ export function BoardModals({
                         slotNumber={wp.config.slotIndex + 1}
                         className="w-5 h-5"
                       />
-                      <span className="text-xs font-extrabold text-[#172554]">
+                      <span className="text-[13px] font-extrabold text-[#172554]">
                         {wp.config.name}
                       </span>
                     </div>
                   );
                 })}
               </div>
-              <span className="px-2.5 py-1 rounded-xl bg-amber-100 text-amber-800 text-xs font-extrabold flex items-center gap-1 shrink-0 tabular-nums">
+              <span className="px-2.5 py-1 rounded-xl bg-amber-100 text-amber-800 text-[13px] font-extrabold flex items-center gap-1 shrink-0 tabular-nums">
                 <StarIcon3D className="w-3.5 h-3.5" />
                 <span>+1</span>
               </span>
@@ -1172,13 +1172,13 @@ export function BoardModals({
                       slotNumber={ch.player.config.slotIndex + 1}
                       className="w-5 h-5"
                     />
-                    <span className="text-xs font-extrabold text-[#172554]">
+                    <span className="text-[13px] font-extrabold text-[#172554]">
                       {ch.player.config.name}
                     </span>
                   </div>
                 ))}
               </div>
-              <div className="flex items-center gap-1.5 text-xs font-extrabold tabular-nums">
+              <div className="flex items-center gap-1.5 text-[13px] font-extrabold tabular-nums">
                 <span className="flex items-center gap-0.5 text-amber-700 bg-amber-100 px-2 py-1 rounded-xl">
                   <StarIcon3D className="w-3.5 h-3.5" />
                   {champions[0].player.stars}
@@ -1200,7 +1200,7 @@ export function BoardModals({
     const rankings = MatchEngine.getRankings(match);
     return (
       <div className="fixed inset-x-0 bottom-0 z-30 flex flex-col items-end justify-end px-safe pb-safe pointer-events-none">
-        <div className="pointer-events-auto game-panel animate-pop-in w-full md:w-[430px] rounded-[30px] p-4 max-h-[54dvh] md:max-h-[76dvh] flex flex-col">
+        <div className="pointer-events-auto game-panel animate-pop-in w-full max-w-full md:w-[430px] rounded-[30px] p-4 max-h-[64dvh] md:max-h-[76dvh] flex flex-col">
           <div className="flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-10 h-10 rounded-2xl bg-amber-100 flex items-center justify-center shrink-0">
@@ -1210,7 +1210,7 @@ export function BoardModals({
                 <h3 className="font-display text-base sm:text-lg font-extrabold text-[#172554] truncate">
                   最終排名
                 </h3>
-                <div className="text-[11px] font-bold text-slate-500">
+                <div className="text-[13px] font-bold text-slate-500">
                   {match.board.name}
                 </div>
               </div>
@@ -1241,13 +1241,13 @@ export function BoardModals({
                         {player.config.name}
                       </span>
                       {isTied && (
-                        <span className="text-[10px] font-extrabold text-[#1689FF] shrink-0">
+                        <span className="text-[11px] font-extrabold text-[#1689FF] shrink-0">
                           T{rank}
                         </span>
                       )}
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5 text-xs font-extrabold tabular-nums shrink-0">
+                  <div className="flex items-center gap-1.5 text-[13px] font-extrabold tabular-nums shrink-0">
                     <span className="flex items-center gap-0.5 text-amber-700 bg-amber-100/90 px-2 py-1 rounded-xl">
                       <StarIcon3D className="w-3.5 h-3.5" />
                       <span>{player.stars}</span>

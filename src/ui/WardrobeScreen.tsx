@@ -126,8 +126,8 @@ export function WardrobeScreen({
   };
 
   return (
-    <div className="pointer-events-auto w-full md:w-[468px] lg:w-[500px] max-h-[82dvh] md:max-h-[86dvh] flex flex-col animate-pop-in">
-      <div className="game-panel rounded-[28px] p-3.5 sm:p-4 flex flex-col gap-2.5 overflow-hidden">
+    <div className="pointer-events-auto w-full max-w-full md:w-[468px] lg:w-[500px] max-h-[82dvh] md:max-h-[86dvh] flex flex-col animate-pop-in">
+      <div className="game-panel rounded-[28px] p-3.5 sm:p-4 flex flex-col gap-2.5 overflow-hidden max-h-full min-h-0">
         {/* Top Header */}
         <div className="flex items-center justify-between gap-2 shrink-0">
           <button
@@ -136,7 +136,7 @@ export function WardrobeScreen({
               onPlaySfx('tap');
               onBack();
             }}
-            className="game-btn game-btn-cream min-h-[42px] px-3.5 rounded-2xl text-xs font-extrabold flex items-center gap-1 cursor-pointer shrink-0"
+            className="game-btn game-btn-cream min-h-[44px] px-3.5 rounded-2xl text-[13px] font-extrabold flex items-center gap-1 cursor-pointer shrink-0"
           >
             <BackArrowIcon3D className="w-4 h-4" />
             <span>返回</span>
@@ -155,7 +155,7 @@ export function WardrobeScreen({
               onPlaySfx('tap');
               onTriggerPose();
             }}
-            className="game-btn game-btn-gold min-h-[42px] px-3.5 rounded-2xl text-xs font-extrabold flex items-center gap-1 cursor-pointer shrink-0"
+            className="game-btn game-btn-gold min-h-[44px] px-3.5 rounded-2xl text-[13px] font-extrabold flex items-center gap-1 cursor-pointer shrink-0"
           >
             <SparkleMagicIcon3D className="w-4 h-4" />
             <span>擺拍</span>
@@ -175,7 +175,7 @@ export function WardrobeScreen({
                     onPlaySfx('tap');
                     onSelectSlot(idx);
                   }}
-                  className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shrink-0 transition ${
+                  className={`min-h-[44px] px-3 py-1 rounded-xl text-[13px] font-extrabold flex items-center gap-1.5 cursor-pointer shrink-0 transition ${
                     selected
                       ? 'bg-[#1689FF] text-white shadow-sm'
                       : 'bg-white text-[#172554] hover:bg-sky-50'
@@ -193,9 +193,9 @@ export function WardrobeScreen({
             })}
           </div>
 
-          <div className="flex items-center justify-between gap-2 px-0.5">
-            <span className="text-[11px] font-extrabold text-slate-500">服裝配色</span>
-            <div className="flex items-center gap-2" aria-label="服裝主題色">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+            <span className="text-[13px] font-extrabold text-slate-500">服裝配色</span>
+            <div className="flex flex-wrap items-center gap-0.5" aria-label="服裝主題色">
               {PLAYER_COLORS.map((c) => {
                 const active = (draftCosmetics.outfitColorId ?? activePlayer.colorId) === c.id;
                 return (
@@ -208,13 +208,17 @@ export function WardrobeScreen({
                       onPlaySfx('tap');
                       setDraftCosmetics((prev) => ({ ...prev, outfitColorId: c.id }));
                     }}
-                    className={`w-6 h-6 rounded-full cursor-pointer transition-transform ${
-                      active
-                        ? 'scale-115 ring-2 ring-slate-900 ring-offset-2'
-                        : 'opacity-85 hover:opacity-100'
-                    }`}
-                    style={{ backgroundColor: c.hex }}
-                  />
+                    className="w-11 h-11 rounded-full flex items-center justify-center cursor-pointer shrink-0"
+                  >
+                    <span
+                      className={`w-7 h-7 rounded-full transition-transform ${
+                        active
+                          ? 'scale-110 ring-2 ring-slate-900 ring-offset-2'
+                          : 'opacity-85 hover:opacity-100'
+                      }`}
+                      style={{ backgroundColor: c.hex }}
+                    />
+                  </button>
                 );
               })}
             </div>
@@ -235,7 +239,7 @@ export function WardrobeScreen({
                   setActiveCategory(cat.id);
                   setLockNotice(null);
                 }}
-                className={`min-h-[38px] px-3.5 rounded-xl text-xs font-extrabold whitespace-nowrap flex items-center gap-1.5 cursor-pointer shrink-0 transition ${
+                className={`min-h-[44px] px-3.5 rounded-xl text-[13px] font-extrabold whitespace-nowrap flex items-center gap-1.5 cursor-pointer shrink-0 transition ${
                   active
                     ? 'bg-[#FF2E54] text-white shadow-sm'
                     : 'bg-slate-100/85 text-[#172554] hover:bg-slate-200/75'
@@ -251,7 +255,7 @@ export function WardrobeScreen({
         </div>
 
         {/* Cosmetic Item Grid (clean satin cards, zero rarity labels) */}
-        <div className="grid grid-cols-3 gap-2 overflow-y-auto max-h-[210px] sm:max-h-[245px] py-0.5 pr-1">
+        <div className="grid grid-cols-3 gap-2 overflow-y-auto min-h-0 max-h-[32dvh] sm:max-h-[245px] py-0.5 pr-1">
           {items.map((opt) => {
             const currentVal = draftCosmetics[activeCategoryMeta.slotKey] ?? 'none';
             const isSelected = opt.unlocked && currentVal === opt.id;
@@ -286,7 +290,7 @@ export function WardrobeScreen({
                   className="w-11 h-11"
                 />
 
-                <div className="text-[11px] font-extrabold text-[#172554] leading-tight line-clamp-1">
+                <div className="text-[13px] font-extrabold text-[#172554] leading-tight line-clamp-1">
                   {opt.label}
                 </div>
               </button>
@@ -319,13 +323,13 @@ export function WardrobeScreen({
         )}
 
         {lockNotice && (
-          <div className="px-3 py-1.5 rounded-xl bg-amber-50 text-xs font-extrabold text-amber-900 flex items-center gap-1.5">
+          <div className="px-3 py-1.5 rounded-xl bg-amber-50 text-[13px] font-extrabold text-amber-900 flex items-center gap-1.5">
             <LockPadlockIcon3D className="w-4 h-4 shrink-0" />
             <span>{lockNotice}</span>
           </div>
         )}
         {savedToast && (
-          <div className="px-3 py-1.5 rounded-xl bg-emerald-50 text-xs font-extrabold text-emerald-900 flex items-center gap-1.5">
+          <div className="px-3 py-1.5 rounded-xl bg-emerald-50 text-[13px] font-extrabold text-emerald-900 flex items-center gap-1.5">
             <CheckBadgeIcon3D className="w-4 h-4 shrink-0" />
             <span>已儲存 {activePlayer.name} 造型</span>
           </div>
@@ -336,7 +340,7 @@ export function WardrobeScreen({
           <button
             type="button"
             onClick={handleClearAll}
-            className="game-btn game-btn-cream min-h-[44px] px-2 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer"
+            className="game-btn game-btn-cream min-h-[44px] px-2 rounded-2xl text-[13px] font-extrabold flex items-center justify-center gap-1 cursor-pointer"
           >
             <Trash2 className="w-3.5 h-3.5" />
             <span>卸下</span>
@@ -345,7 +349,7 @@ export function WardrobeScreen({
           <button
             type="button"
             onClick={handleRandomize}
-            className="game-btn game-btn-sky min-h-[44px] px-2 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer"
+            className="game-btn game-btn-sky min-h-[44px] px-2 rounded-2xl text-[13px] font-extrabold flex items-center justify-center gap-1 cursor-pointer"
           >
             <Shuffle className="w-3.5 h-3.5" />
             <span>隨機</span>
@@ -355,7 +359,7 @@ export function WardrobeScreen({
             type="button"
             disabled={!isDirty}
             onClick={handleRevert}
-            className="game-btn game-btn-cream disabled:opacity-45 min-h-[44px] px-2 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer disabled:cursor-not-allowed"
+            className="game-btn game-btn-cream disabled:opacity-45 min-h-[44px] px-2 rounded-2xl text-[13px] font-extrabold flex items-center justify-center gap-1 cursor-pointer disabled:cursor-not-allowed"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>還原</span>
@@ -364,7 +368,7 @@ export function WardrobeScreen({
           <button
             type="button"
             onClick={handleSave}
-            className="game-btn game-btn-coral min-h-[44px] px-2 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer"
+            className="game-btn game-btn-coral min-h-[44px] px-2 rounded-2xl text-[13px] font-extrabold flex items-center justify-center gap-1 cursor-pointer"
           >
             <CheckBadgeIcon3D className="w-4 h-4" />
             <span>儲存</span>
