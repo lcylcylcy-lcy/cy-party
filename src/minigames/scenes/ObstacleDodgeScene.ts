@@ -9,6 +9,7 @@ import type {
   MinigameScoreEntry,
 } from '../core/types';
 import { MinigameArenaBase, type MinigameActor } from './MinigameArenaBase';
+import { box, cloudRing, cone, cyl, ringTrim, sphere, torus } from './DecorKit';
 
 interface RollingLog {
   mesh: THREE.Mesh;
@@ -116,6 +117,89 @@ export function createObstacleDodgeScene(options: {
   tipB.position.x = -DISC_RADIUS * 0.94;
   sweeperPivot.add(tipA, tipB);
   arena.scene.add(sweeperPivot);
+
+  // --- Decor: obstacle-course track (props on an outer apron, off the disc) ---
+  // Asphalt apron ring around the disc so cones/fences/tires have ground.
+  arena.scene.add(cyl(arena, 8.6, 8.85, 0.55, '#3E5C8A', 0, -0.58, 0, 44, 0.85));
+  arena.scene.add(ringTrim(arena, 8.35, '#FFFFFF', -0.28, 0.06));
+  // Painted track markings: edge ring, inner ring, dashed lane line.
+  arena.scene.add(ringTrim(arena, 6.35, '#FFFFFF', 0.075, 0.05));
+  arena.scene.add(ringTrim(arena, 3.6, '#FF8A3D', 0.075, 0.045));
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    const dash = box(
+      arena, 0.9, 0.03, 0.28, i % 2 ? '#FFD21F' : '#FFFFFF',
+      Math.cos(a) * 5.15, 0.075, Math.sin(a) * 5.15, 0.7,
+    );
+    dash.rotation.y = -a - Math.PI / 2;
+    dash.castShadow = false;
+    arena.scene.add(dash);
+  }
+  // Traffic cones on the apron (front pair scaled down to stay out of view).
+  const coneAt = (x: number, z: number, s: number) => {
+    const g = new THREE.Group();
+    g.add(box(arena, 0.62, 0.08, 0.62, '#D95D0F', 0, 0.04, 0, 0.7));
+    g.add(cone(arena, 0.34, 0.88, '#FF7A1A', 0, 0.52, 0, 14));
+    g.add(cyl(arena, 0.2, 0.26, 0.22, '#FFFFFF', 0, 0.54, 0, 14, 0.6));
+    g.position.set(x, -0.3, z);
+    g.scale.setScalar(s);
+    arena.scene.add(g);
+  };
+  coneAt(-5.6, -5.6, 1);
+  coneAt(5.6, -5.6, 1);
+  coneAt(-7.95, 0.6, 0.95);
+  coneAt(-5.35, 5.85, 0.78);
+  coneAt(5.35, 5.85, 0.78);
+  // Safety fence along the back arc of the apron (front left open).
+  const fencePts: [number, number][] = [];
+  for (let i = 0; i < 5; i++) {
+    const a = Math.PI * (1.08 + i * 0.21); // back arc, z < 0
+    const px = Math.cos(a) * 8.05;
+    const pz = Math.sin(a) * 8.05;
+    fencePts.push([px, pz]);
+    arena.scene.add(cyl(arena, 0.07, 0.07, 0.95, '#E8E8F0', px, 0.18, pz, 8, 0.4));
+  }
+  for (let i = 0; i < fencePts.length - 1; i++) {
+    const [x1, z1] = fencePts[i];
+    const [x2, z2] = fencePts[i + 1];
+    const len = Math.hypot(x2 - x1, z2 - z1);
+    for (const ry of [0.08, 0.48]) {
+      const rail = box(
+        arena, len, 0.09, 0.09, ry > 0.3 ? '#FF7A1A' : '#FFFFFF',
+        (x1 + x2) / 2, ry, (z1 + z2) / 2, 0.6,
+      );
+      rail.rotation.y = Math.atan2(-(z2 - z1), x2 - x1);
+      arena.scene.add(rail);
+    }
+  }
+  // Stacked tires at the sides/back of the apron.
+  const tireStack = (x: number, z: number, n: number) => {
+    const colors = ['#2B3245', '#E63946', '#2563EB'];
+    for (let i = 0; i < n; i++) {
+      const tire = torus(arena, 0.42, 0.17, colors[i % colors.length], x, -0.13 + i * 0.33, z);
+      tire.rotation.x = Math.PI / 2;
+      arena.scene.add(tire);
+    }
+  };
+  tireStack(-7.7, -3.1, 3);
+  tireStack(7.7, -3.1, 2);
+  tireStack(7.9, 2.2, 3);
+  // Checkered flag gate on a small islet behind the course.
+  const islet = cyl(arena, 3.9, 4.2, 0.5, '#4AD968', 0, -0.85, -10.6, 24, 0.8);
+  islet.scale.z = 0.42;
+  arena.scene.add(islet);
+  arena.scene.add(cyl(arena, 0.1, 0.12, 3.7, '#3A4356', -3.1, 1.25, -10.6, 10, 0.4));
+  arena.scene.add(cyl(arena, 0.1, 0.12, 3.7, '#3A4356', 3.1, 1.25, -10.6, 10, 0.4));
+  arena.scene.add(sphere(arena, 0.2, '#FFD21F', -3.1, 3.22, -10.6, 0.35));
+  arena.scene.add(sphere(arena, 0.2, '#FFD21F', 3.1, 3.22, -10.6, 0.35));
+  arena.scene.add(box(arena, 6.5, 0.85, 0.16, '#FF5277', 0, 2.62, -10.6, 0.6));
+  for (let i = 0; i < 6; i++) {
+    arena.scene.add(box(
+      arena, 0.52, 0.4, 0.06, i % 2 ? '#FFFFFF' : '#1F2430',
+      -2.6 + i * 1.04, 2.62 + (i % 2 ? 0.2 : -0.2), -10.48, 0.6,
+    ));
+  }
+  arena.scene.add(cloudRing(arena, 18, 4, 9.5));
 
   const spawnCoords: [number, number, number][] = [
     [-2.8, 0.06, 2.8],

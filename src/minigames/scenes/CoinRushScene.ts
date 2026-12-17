@@ -9,6 +9,7 @@ import type {
   MinigameScoreEntry,
 } from '../core/types';
 import { MinigameArenaBase, type MinigameActor } from './MinigameArenaBase';
+import { box, cloud, cone, cyl, hills, mushroom, ringTrim, sphere, star, tree } from './DecorKit';
 
 interface ArenaPickup {
   id: number;
@@ -101,6 +102,74 @@ export function createCoinRushScene(options: {
     cap.castShadow = true;
     arena.scene.add(cap);
   }
+
+  // --- Decor: treasure meadow (props sit on the sand rim, outside play) ---
+  // Painted radial spokes + gold rings on the grass.
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    const spoke = box(
+      arena, 5.4, 0.025, 0.3, i % 2 ? '#FFF5CC' : '#7FE38B',
+      Math.cos(a) * 4.35, 0.07, Math.sin(a) * 4.35, 0.7,
+    );
+    spoke.rotation.y = -a;
+    spoke.castShadow = false;
+    arena.scene.add(spoke);
+  }
+  arena.scene.add(ringTrim(arena, 6.9, '#FFC21F', 0.075, 0.045));
+  arena.scene.add(ringTrim(arena, 2.6, '#FFFFFF', 0.075, 0.04));
+  // Treasure chest between the back posts, lid spilling gold.
+  const chest = new THREE.Group();
+  chest.add(box(arena, 1.3, 0.7, 0.9, '#8A5A33', 0, 0.35, 0, 0.75));
+  chest.add(box(arena, 1.36, 0.36, 0.96, '#6E4525', 0, 0.88, 0, 0.75));
+  chest.add(box(arena, 0.24, 1.12, 0.98, '#FFC21F', 0, 0.56, 0, 0.3));
+  chest.add(box(arena, 0.32, 0.38, 0.14, '#FFD21F', 0, 0.66, 0.5, 0.3));
+  chest.add(sphere(arena, 0.2, '#FFD21F', -0.38, 1.08, 0.1, 0.3));
+  chest.add(sphere(arena, 0.24, '#FFC21F', 0.05, 1.12, -0.08, 0.3));
+  chest.add(sphere(arena, 0.18, '#FFE066', 0.42, 1.06, 0.14, 0.3));
+  chest.position.set(3.23, 0, -7.81);
+  chest.rotation.y = Math.atan2(-3.23, 7.81);
+  arena.scene.add(chest);
+  // Gems spilled beside the chest.
+  const gemColors = ['#22D3EE', '#F472B6', '#A78BFA'];
+  gemColors.forEach((c, i) => {
+    const gem = cone(arena, 0.2, 0.5, c, 2.15 + i * 0.45, 0.26, -7.15 + (i % 2) * 0.3, 6);
+    gem.rotation.x = Math.PI;
+    arena.scene.add(gem);
+  });
+  // Money bags: squashed sphere + tied knot.
+  const bagAt = (x: number, z: number, s: number, color: string) => {
+    const bag = new THREE.Group();
+    const body = sphere(arena, 0.48, color, 0, 0.42, 0, 0.8);
+    body.scale.y = 0.92;
+    bag.add(body);
+    bag.add(cone(arena, 0.2, 0.34, color, 0, 0.95, 0, 8));
+    bag.position.set(x, 0, z);
+    bag.scale.setScalar(s);
+    arena.scene.add(bag);
+  };
+  bagAt(4.55, -7.05, 1, '#2FA85C');
+  bagAt(-7.95, -2.6, 0.95, '#C9A227');
+  bagAt(-6.15, 5.75, 0.72, '#2FA85C'); // front corner: kept low/small
+  // Stacked coin piles on the rim (front ones are low stacks).
+  const coinPile = (x: number, z: number) => {
+    for (let i = 0; i < 3; i++) {
+      arena.scene.add(cyl(arena, 0.42 - i * 0.05, 0.42 - i * 0.05, 0.11, '#FFC21F', x, 0.06 + i * 0.12, z, 18, 0.3));
+    }
+  };
+  coinPile(-7.81, -3.23);
+  coinPile(7.81, 3.23);
+  coinPile(-7.0, 4.6);
+  // Trees at the back/side, low mushrooms at the front corners.
+  arena.scene.add(tree(arena, -3.29, -7.94, '#2FA85C', 1.05));
+  arena.scene.add(tree(arena, 7.94, -3.29, '#3DBE6C', 0.95));
+  arena.scene.add(mushroom(arena, -3.23, 7.81, '#FF4D6D', 0.7));
+  arena.scene.add(mushroom(arena, 6.4, 5.55, '#A855F7', 0.65));
+  // Floating stars over the back rim + distant hills and clouds.
+  arena.scene.add(star(arena, -5.2, 3.6, -7.2, 0.85));
+  arena.scene.add(star(arena, 6.1, 4.1, -6.4, 0.7, '#FFE066'));
+  arena.scene.add(hills(arena, 25, '#5FCB7A', 6));
+  arena.scene.add(cloud(arena, -11, 9.5, -13, 1.5));
+  arena.scene.add(cloud(arena, 12, 10.5, -11, 1.3));
 
     // Spawn corners match joystick corners (camera looks from +Z, so
   // screen bottom = +Z): P1 bottom-left, P2 bottom-right, P3 top-left, P4 top-right.

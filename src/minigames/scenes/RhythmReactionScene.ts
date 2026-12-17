@@ -9,6 +9,7 @@ import type {
   RhythmLane,
 } from '../core/types';
 import { MinigameArenaBase } from './MinigameArenaBase';
+import { box, cloud, cone, cyl, hills, mat, ringTrim, sphere, star, torus } from './DecorKit';
 
 interface BeatNote {
   lane: RhythmLane;
@@ -119,6 +120,83 @@ export function createRhythmReactionScene(options: {
   const hitBar = new THREE.Mesh(hitBarGeo, hitBarMat);
   hitBar.position.set(0, 0.04, HIT_Z);
   arena.scene.add(hitBar);
+
+
+  // --- Decor: concert stage (lanes x=-2.4..2.4 / hit bar stay clear) ---
+  const ground = cyl(arena, 16, 16.6, 0.55, '#2E1065', 0, -0.44, 0, 40, 0.85);
+  ground.castShadow = false;
+  arena.scene.add(ground, ringTrim(arena, 14.4, '#EC4899', -0.14, 0.12));
+  arena.scene.add(hills(arena, 24, '#4C1D95', 6));
+  arena.scene.add(
+    cloud(arena, -11.5, 8.2, -9, 1.4),
+    cloud(arena, 11.5, 9.2, -8, 1.6),
+    cloud(arena, 0, 10.4, -13.5, 1.8),
+  );
+  // glowing dance-floor tiles on both stage wings
+  const tileCols = ['#EC4899', '#22D3EE', '#FACC15', '#A78BFA'];
+  for (const sx of [-1, 1]) {
+    for (let i = 0; i < 4; i++) {
+      const c = tileCols[(i + (sx > 0 ? 2 : 0)) % 4];
+      const tile = box(arena, 1.25, 0.06, 1.05, c, sx * 4.55, 0.03, -3.55 + i * 1.22, 0.3);
+      tile.material = mat(arena, c, 0.3, { emissive: c, emissiveIntensity: 0.55 });
+      tile.castShadow = false;
+      arena.scene.add(tile);
+    }
+  }
+  // neon lane guide strips (flat, under the notes)
+  for (const lx of [-3.55, -1.6, 0, 1.6, 3.55]) {
+    const strip = box(arena, 0.09, 0.03, 8.7, '#67E8F9', lx, 0.015, 0.8, 0.3);
+    strip.material = mat(arena, '#67E8F9', 0.3, { emissive: '#22D3EE', emissiveIntensity: 0.7 });
+    strip.castShadow = false;
+    arena.scene.add(strip);
+  }
+  // speaker stacks: cabinet + woofer cones facing the camera (+Z)
+  const speaker = (x: number, z: number, s: number) => {
+    const g = new THREE.Group();
+    g.add(box(arena, 1.35, 2.0, 1.05, '#17122B', 0, 1.0, 0, 0.5));
+    const woofer = cone(arena, 0.46, 0.42, '#3B2E63', 0, 0.68, 0.55, 18);
+    woofer.rotation.x = Math.PI / 2;
+    const tweeter = cone(arena, 0.26, 0.32, '#EC4899', 0, 1.55, 0.55, 16);
+    tweeter.rotation.x = Math.PI / 2;
+    const rim = torus(arena, 0.47, 0.06, '#FACC15', 0, 0.68, 0.56);
+    g.add(woofer, tweeter, rim);
+    g.position.set(x, -0.16, z);
+    g.scale.setScalar(s);
+    return g;
+  };
+  arena.scene.add(speaker(-6.1, -3.3, 1.25), speaker(6.1, -3.3, 1.25));
+  arena.scene.add(speaker(-5.4, 4.7, 0.72), speaker(5.4, 4.7, 0.72));
+  // lighting truss across the back + coloured spot heads + centre star
+  for (const sx of [-1, 1]) arena.scene.add(cyl(arena, 0.09, 0.11, 5.2, '#94A3B8', sx * 5.05, 2.44, -4.7, 8, 0.35));
+  arena.scene.add(box(arena, 10.5, 0.22, 0.22, '#475569', 0, 5.05, -4.7, 0.4));
+  LANES.forEach((lane, i) => {
+    const c = LANE_META[lane].color;
+    const head = cone(arena, 0.34, 0.62, c, (i - 1.5) * 2.5, 4.55, -4.7, 14);
+    head.rotation.x = Math.PI;
+    head.material = mat(arena, c, 0.3, { emissive: c, emissiveIntensity: 0.6 });
+    arena.scene.add(head);
+  });
+  arena.scene.add(star(arena, 0, 5.85, -4.7, 1.05));
+  arena.scene.add(star(arena, -6.8, 4.4, -5.5, 0.8, '#F9A8D4'), star(arena, 6.8, 4.4, -5.5, 0.8, '#67E8F9'));
+  // floating music notes (note head + stem + flag) at the sides
+  const musicNote = (x: number, y: number, z: number, c: string, s: number) => {
+    const g = new THREE.Group();
+    const head = sphere(arena, 0.34, c, 0, 0, 0, 0.35);
+    head.scale.set(1.15, 0.82, 0.6);
+    head.rotation.z = -0.35;
+    const flagN = box(arena, 0.42, 0.3, 0.08, c, 0.52, 0.82, 0, 0.35);
+    flagN.rotation.z = -0.45;
+    g.add(head, cyl(arena, 0.055, 0.055, 0.95, c, 0.34, 0.45, 0, 8), flagN);
+    g.position.set(x, y, z);
+    g.scale.setScalar(s);
+    return g;
+  };
+  arena.scene.add(
+    musicNote(-5.2, 3.1, -1.2, '#FACC15', 1),
+    musicNote(5.2, 3.6, -1.6, '#22D3EE', 1.1),
+    musicNote(-6.3, 2.5, 1.6, '#EC4899', 0.85),
+    musicNote(6.3, 2.8, 1.2, '#A78BFA', 0.9),
+  );
 
   const lanePadMeshes: Record<RhythmLane, THREE.Mesh> = {} as Record<RhythmLane, THREE.Mesh>;
   const laneTowerMeshes: Record<RhythmLane, THREE.Mesh> = {} as Record<RhythmLane, THREE.Mesh>;
