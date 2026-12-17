@@ -542,10 +542,12 @@ export class MatchEngine {
 
   static beginRoundTurns(state: MatchState): MatchState {
     if (state.phase !== 'round-start') return state;
-    const first = state.players[0];
+    // Respect the opening index chosen in advanceFromRoundResults (octopus
+    // grab may have skipped the leading player(s)); round 1 starts at 0.
+    const first = state.players[state.currentPlayerIndex] ?? state.players[0];
     return {
       ...state,
-      currentPlayerIndex: 0,
+      currentPlayerIndex: state.currentPlayerIndex,
       phase: 'waiting-roll',
       lastRankChanges: [],
       lastNotice: {
@@ -1226,6 +1228,7 @@ export class MatchEngine {
       round: state.currentRound,
       maxInventory: MAX_INVENTORY,
       ledger: state.ledger,
+      boardTiles: state.board.tiles,
     });
     if (mechRes.handled) {
       const cleanedPlayers =
@@ -1271,6 +1274,9 @@ export class MatchEngine {
 
       return {
         nextState: MatchEngine.syncEconomyAndRankChanges(state, rawNext),
+        // Monster bounce/blowback/claw-swap displacement: App plays the
+        // teleport ritual to this tile (player state already moved there).
+        warpedToTileId: mechRes.warpedToTileId,
         receivedItemId: mechRes.receivedItemId,
         extraStepsToMove: mechRes.extraStepsToMove > 0 ? mechRes.extraStepsToMove : undefined,
         sfxHint: mechRes.sfxHint,
@@ -2233,7 +2239,23 @@ export class MatchEngine {
     );
     let workingLedger = state.ledger;
 
-    const nextIdx = state.currentPlayerIndex + 1;
+    // Octopus grab (undersea monster): flagged players skip this turn.
+    let nextIdx = state.currentPlayerIndex + 1;
+    const skippedNames: string[] = [];
+    while (nextIdx < workingPlayers.length && workingPlayers[nextIdx].boardStats.skipNextTurn) {
+      skippedNames.push(workingPlayers[nextIdx].config.name);
+      workingPlayers = workingPlayers.map((p, idx) =>
+        idx === nextIdx
+          ? { ...p, boardStats: { ...p.boardStats, skipNextTurn: false } }
+          : p,
+      );
+      nextIdx++;
+    }
+    const skippedNote =
+      skippedNames.length > 0
+        ? `（${skippedNames.join('、')} 被章魚怪纏住，停一回合）`
+        : '';
+
     if (nextIdx < workingPlayers.length) {
       const nextPlayer = workingPlayers[nextIdx];
       return {
@@ -2254,14 +2276,14 @@ export class MatchEngine {
         lastNotice: {
           title: `輪到 ${nextPlayer.config.name}`,
           description:
-            nextPlayer.config.controlType === 'ai'
+            (nextPlayer.config.controlType === 'ai'
               ? '電腦玩家思考準備擲骰中...'
-              : '可使用 1 件道具或直接點擊「擲骰子」開始移動！',
+              : '可使用 1 件道具或直接點擊「擲骰子」開始移動！') + skippedNote,
           tone: 'info',
         },
         logs: MatchEngine.appendLog(
           state,
-          `第 ${state.currentRound} 輪 · 輪到 ${nextPlayer.config.name}`,
+          `第 ${state.currentRound} 輪 · 輪到 ${nextPlayer.config.name}${skippedNote}`,
         ),
       };
     }
@@ -2514,7 +2536,35 @@ export class MatchEngine {
       }
     }
 
-    const firstPlayer = nextPlayers[0];
+    // Octopus grab: leading flagged players skip the opening turn(s) of the
+    // new round (later slots are consumed in endPlayerTurn). If everyone is
+    // flagged, free everyone instead of stalling the round.
+    let firstIdx = 0;
+    const openingSkippedNames: string[] = [];
+    while (firstIdx < nextPlayers.length && nextPlayers[firstIdx].boardStats.skipNextTurn) {
+      openingSkippedNames.push(nextPlayers[firstIdx].config.name);
+      firstIdx++;
+    }
+    if (firstIdx >= nextPlayers.length) {
+      firstIdx = 0;
+      openingSkippedNames.length = 0;
+      nextPlayers = nextPlayers.map((p) => ({
+        ...p,
+        boardStats: { ...p.boardStats, skipNextTurn: false },
+      }));
+    } else if (firstIdx > 0) {
+      nextPlayers = nextPlayers.map((p, idx) =>
+        idx < firstIdx
+          ? { ...p, boardStats: { ...p.boardStats, skipNextTurn: false } }
+          : p,
+      );
+    }
+    const openingSkippedNote =
+      openingSkippedNames.length > 0
+        ? `（${openingSkippedNames.join('、')} 被章魚怪纏住，停一回合）`
+        : '';
+
+    const firstPlayer = nextPlayers[firstIdx];
     const expiredDesc =
       chainTick.expiredTitles.length > 0
         ? `（${chainTick.expiredTitles.join('、')}已結束）`
@@ -2527,7 +2577,7 @@ export class MatchEngine {
       players: nextPlayers,
       ledger: nextLedger,
       currentRound: nextRound,
-      currentPlayerIndex: 0,
+      currentPlayerIndex: firstIdx,
       phase: 'round-start',
       diceValues: [],
       diceBonus: 0,
@@ -2555,8 +2605,8 @@ export class MatchEngine {
         title: `第 ${nextRound} / ${state.totalRounds} 輪 · ${nextThemeMeta.label}`,
         description:
           roundBonusAll > 0
-            ? `全員開局獲 +${roundBonusAll} 金幣！由 ${firstPlayer.config.name} 先發擲骰${expiredDesc}${mapNoticeSuffix}`
-            : `準備由 ${firstPlayer.config.name} 展開第 ${nextRound} 輪！${expiredDesc}${mapNoticeSuffix}`,
+            ? `全員開局獲 +${roundBonusAll} 金幣！由 ${firstPlayer.config.name} 先發擲骰${openingSkippedNote}${expiredDesc}${mapNoticeSuffix}`
+            : `準備由 ${firstPlayer.config.name} 展開第 ${nextRound} 輪！${openingSkippedNote}${expiredDesc}${mapNoticeSuffix}`,
         tone: nextThemeMeta.coinBonus >= 5 ? 'star' : 'info',
       },
       logs: MatchEngine.appendLog(
