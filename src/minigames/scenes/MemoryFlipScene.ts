@@ -8,8 +8,19 @@ import type {
   MinigameScoreEntry,
 } from '../core/types';
 import { MinigameArenaBase } from './MinigameArenaBase';
+import { box, cloud, cone, cyl, hills, mat, ringTrim, sphere, star } from './DecorKit';
 
-type CardSymbolId = 'star' | 'coin' | 'crown' | 'heart' | 'clover' | 'candy';
+type CardSymbolId =
+  | 'star'
+  | 'coin'
+  | 'crown'
+  | 'heart'
+  | 'clover'
+  | 'candy'
+  | 'gem'
+  | 'moon'
+  | 'apple'
+  | 'flower';
 
 interface SymbolMeta {
   id: CardSymbolId;
@@ -25,7 +36,28 @@ const CARD_SYMBOLS: SymbolMeta[] = [
   { id: 'heart', label: '愛心', bg: '#FCE7F3', fg: '#EC4899' },
   { id: 'clover', label: '四葉草', bg: '#DCFCE7', fg: '#16A34A' },
   { id: 'candy', label: '糖果', bg: '#EDE9FE', fg: '#7C3AED' },
+  { id: 'gem', label: '寶石', bg: '#CFFAFE', fg: '#0891B2' },
+  { id: 'moon', label: '月亮', bg: '#E0E7FF', fg: '#4F46E5' },
+  { id: 'apple', label: '蘋果', bg: '#FEE2E2', fg: '#DC2626' },
+  { id: 'flower', label: '花朵', bg: '#FCE7F3', fg: '#DB2777' },
 ];
+
+// 4 cols x 5 rows = 20 cards / 10 pairs (was 4x3 = 12 cards / 6 pairs)
+const GRID_COLS = 4;
+const GRID_ROWS = 5;
+const PAIR_COUNT = CARD_SYMBOLS.length;
+const MEMORIZE_SECONDS = 5;
+const GAME_SECONDS = 75;
+
+/** Fisher-Yates shuffle: every arrangement equally likely, pairs stay intact. */
+function shuffledDeck(): SymbolMeta[] {
+  const deck = [...CARD_SYMBOLS, ...CARD_SYMBOLS];
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  return deck;
+}
 
 interface Card3D {
   index: number;
@@ -106,6 +138,62 @@ function createCardFaceTexture(sym: SymbolMeta): THREE.CanvasTexture {
       ctx.arc(ox, oy, 26, 0, Math.PI * 2);
       ctx.fill();
     });
+  } else if (sym.id === 'gem') {
+    ctx.beginPath();
+    ctx.moveTo(-52, -18);
+    ctx.lineTo(-24, -48);
+    ctx.lineTo(24, -48);
+    ctx.lineTo(52, -18);
+    ctx.lineTo(0, 54);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(-52, -18);
+    ctx.lineTo(52, -18);
+    ctx.moveTo(-24, -48);
+    ctx.lineTo(0, 54);
+    ctx.moveTo(24, -48);
+    ctx.lineTo(0, 54);
+    ctx.stroke();
+  } else if (sym.id === 'moon') {
+    ctx.beginPath();
+    ctx.arc(0, 0, 54, Math.PI * 0.35, Math.PI * 1.65);
+    ctx.bezierCurveTo(-6, -34, -6, 34, Math.cos(Math.PI * 0.35) * 54, Math.sin(Math.PI * 0.35) * 54);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (sym.id === 'apple') {
+    ctx.beginPath();
+    ctx.arc(-24, 14, 34, 0, Math.PI * 2);
+    ctx.arc(24, 14, 34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = '#92400E';
+    ctx.lineWidth = 9;
+    ctx.beginPath();
+    ctx.moveTo(0, -14);
+    ctx.quadraticCurveTo(4, -38, 18, -48);
+    ctx.stroke();
+    ctx.fillStyle = '#16A34A';
+    ctx.beginPath();
+    ctx.ellipse(30, -42, 22, 11, -0.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (sym.id === 'flower') {
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * 34, Math.sin(a) * 34, 26, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#FDE047';
+    ctx.beginPath();
+    ctx.arc(0, 0, 24, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
   } else {
     ctx.beginPath();
     ctx.arc(0, 0, 46, 0, Math.PI * 2);
@@ -184,42 +272,102 @@ export function createMemoryFlipScene(options: {
   });
 
   // Candy Card Table
-  const tableGeo = arena.trackGeometry(new THREE.BoxGeometry(10.6, 0.55, 7.6));
+  const tableGeo = arena.trackGeometry(new THREE.BoxGeometry(10.6, 0.55, 10.4));
   const tableMat = arena.trackMaterial(
     new THREE.MeshStandardMaterial({ color: '#FDE68A', roughness: 0.45 }),
   );
   const table = new THREE.Mesh(tableGeo, tableMat);
-  table.position.y = -0.28;
+  table.position.set(0, -0.28, 0.55);
   table.receiveShadow = true;
   arena.scene.add(table);
 
-  const clothGeo = arena.trackGeometry(new THREE.BoxGeometry(9.6, 0.08, 6.6));
+  const clothGeo = arena.trackGeometry(new THREE.BoxGeometry(9.6, 0.08, 9.4));
   const clothMat = arena.trackMaterial(
     new THREE.MeshStandardMaterial({ color: '#0EA5E9', roughness: 0.55 }),
   );
   const cloth = new THREE.Mesh(clothGeo, clothMat);
-  cloth.position.y = 0.02;
+  cloth.position.set(0, 0.02, 0.55);
   cloth.receiveShadow = true;
   arena.scene.add(cloth);
+
+  // --- Decor: magic card-table room (all outside the 4x5 card grid) ---
+  const ground = cyl(arena, 15, 15.6, 0.55, '#3730A3', 0, -0.3, 0, 40, 0.85);
+  ground.castShadow = false;
+  arena.scene.add(ground, ringTrim(arena, 13.6, '#F59E0B', -0.01, 0.12));
+  arena.scene.add(hills(arena, 23, '#6366F1', 6));
+  arena.scene.add(
+    cloud(arena, -11, 7.5, -9, 1.4),
+    cloud(arena, 11, 8.5, -8, 1.6),
+    cloud(arena, 0, 9.8, -13, 1.8),
+  );
+  // gold table rim + corner gems
+  for (const sz of [-1, 1]) arena.scene.add(box(arena, 10.7, 0.16, 0.22, '#F59E0B', 0, -0.04, 0.55 + sz * 5.14, 0.35));
+  for (const sx of [-1, 1]) {
+    arena.scene.add(box(arena, 0.22, 0.16, 10.5, '#F59E0B', sx * 5.24, -0.04, 0.55, 0.35));
+    for (const sz of [-1, 1]) arena.scene.add(sphere(arena, 0.2, '#EC4899', sx * 5.24, 0.08, 0.55 + sz * 5.14, 0.3));
+  }
+  // candles on table corners (short pair in front +Z)
+  const candle = (x: number, z: number, h: number) => {
+    const g = new THREE.Group();
+    g.add(cyl(arena, 0.3, 0.36, 0.12, '#92400E', 0, 0.06, 0, 12));
+    g.add(cyl(arena, 0.17, 0.19, h, '#FFF7E0', 0, 0.12 + h / 2, 0, 12));
+    const flame = cone(arena, 0.13, 0.42, '#FFB800', 0, 0.32 + h, 0, 10);
+    flame.material = mat(arena, '#FFB800', 0.3, { emissive: '#FF8A00', emissiveIntensity: 0.95 });
+    flame.castShadow = false;
+    g.add(flame);
+    g.position.set(x, 0.0, z);
+    return g;
+  };
+  arena.scene.add(candle(-4.55, -4.0, 0.95), candle(4.55, -4.0, 0.95));
+  arena.scene.add(candle(-4.7, 5.0, 0.45), candle(4.7, 5.0, 0.45));
+  // spell-book stacks on the floor beside the table
+  const bookStack = (x: number, z: number, flip: number) => {
+    const g = new THREE.Group();
+    const cols = ['#7C3AED', '#E11D48', '#0EA5E9'];
+    cols.forEach((c, i) => {
+      const b = box(arena, 1.5 - i * 0.22, 0.34, 1.05 - i * 0.12, c, 0, 0.18 + i * 0.36, 0, 0.7);
+      b.rotation.y = flip * (i - 1) * 0.28;
+      g.add(b);
+    });
+    const pages = box(arena, 1.02, 0.1, 0.72, '#FFF7E0', 0, 1.3, 0, 0.9);
+    pages.rotation.y = flip * 0.28;
+    g.add(pages, star(arena, 0, 1.85, 0, 0.55));
+    g.position.set(x, -0.02, z);
+    return g;
+  };
+  arena.scene.add(bookStack(-7.1, -1.6, 1), bookStack(7.1, 1.4, -1));
+  // floating magic stars + sparkle dots on the carpet
+  arena.scene.add(
+    star(arena, -6.4, 3.5, -5.5, 0.95),
+    star(arena, 6.4, 4.0, -5.0, 1.1, '#F9A8D4'),
+    star(arena, -4.6, 4.8, -6.8, 0.75, '#67E8F9'),
+    star(arena, 4.8, 3.1, -7.0, 0.8),
+  );
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + 0.4;
+    const dot = cyl(arena, 0.2, 0.2, 0.05, i % 2 ? '#FDE68A' : '#A5B4FC', Math.cos(a) * 9.6, 0.0, Math.sin(a) * 9.6, 10);
+    dot.castShadow = false;
+    arena.scene.add(dot);
+  }
 
   // Actors standing around back edge of the table cheering
   const spawnCoords: [number, number, number][] = participants.map((_, idx) => {
     const x = (idx - (participants.length - 1) / 2) * 2.3;
-    return [x, 0.0, -4.45];
+    return [x, 0.0, -5.85];
   });
   const actors = arena.spawnActors(participants, spawnCoords, 0.9);
   actors.forEach((a) => {
     a.headingYaw = 0;
   });
 
-  // Build 12 Shuffled 3D Cards (4 cols x 3 rows)
-  const deckSymbols = [...CARD_SYMBOLS, ...CARD_SYMBOLS].sort(() => Math.random() - 0.5);
+  // Build 20 shuffled 3D cards (4 cols x 5 rows); fresh random order every game
+  const deckSymbols = shuffledDeck();
   const backTex = arena.trackTexture(createCardBackTexture());
   const cardBackMat = arena.trackMaterial(
     new THREE.MeshStandardMaterial({ map: backTex, roughness: 0.3 }),
   );
   const cardEdgeMat = arena.trackMaterial(
-    new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.25 }),
+    new THREE.MeshStandardMaterial({ color: '#F59E0B', roughness: 0.3, metalness: 0.35 }),
   );
   const faceMatCache = new Map<CardSymbolId, THREE.MeshStandardMaterial>();
   for (const sym of CARD_SYMBOLS) {
@@ -230,15 +378,15 @@ export function createMemoryFlipScene(options: {
     );
   }
 
-  const cardGeo = arena.trackGeometry(new THREE.BoxGeometry(1.48, 0.1, 1.82));
+  const cardGeo = arena.trackGeometry(new THREE.BoxGeometry(1.42, 0.1, 1.74));
   const cards: Card3D[] = [];
   const raycastTargets: THREE.Mesh[] = [];
 
-  for (let i = 0; i < 12; i++) {
-    const col = i % 4;
-    const row = Math.floor(i / 4);
-    const x = (col - 1.5) * 1.92;
-    const z = (row - 1) * 2.08 + 0.35;
+  for (let i = 0; i < GRID_COLS * GRID_ROWS; i++) {
+    const col = i % GRID_COLS;
+    const row = Math.floor(i / GRID_COLS);
+    const x = (col - (GRID_COLS - 1) / 2) * 1.86;
+    const z = (row - (GRID_ROWS - 1) / 2) * 1.94 + 0.55;
 
     const sym = deckSymbols[i];
     const pivot = new THREE.Group();
@@ -253,6 +401,10 @@ export function createMemoryFlipScene(options: {
       cardEdgeMat,
       cardEdgeMat,
     ];
+    // purple-gold backing frame: gives the card a visible border/thickness
+    const backing = box(arena, 1.54, 0.05, 1.86, '#6D28D9', 0, -0.045, 0, 0.4);
+    backing.castShadow = false;
+    pivot.add(backing);
     const mesh = new THREE.Mesh(cardGeo, mats);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -273,8 +425,8 @@ export function createMemoryFlipScene(options: {
     });
   }
 
-  arena.camera.position.set(0, 9.8, 7.6);
-  arena.camera.lookAt(0, 0.15, 0.2);
+  arena.camera.position.set(0, 12.6, 9.4);
+  arena.camera.lookAt(0, 0.15, 0.45);
 
   const scores: Record<string, number> = {};
   participants.forEach((p) => {
@@ -285,10 +437,11 @@ export function createMemoryFlipScene(options: {
 
   let running = false;
   let finished = false;
-  let totalTimeLeft = 45;
-  let memorizationTimer = 3.0;
+  let totalTimeLeft = GAME_SECONDS;
+  let memorizationTimer = MEMORIZE_SECONDS;
   let inMemorizePhase = true;
-  let activeTurnIdx = 0;
+  // Random starting player each game so nobody always goes first
+  let activeTurnIdx = Math.floor(Math.random() * participants.length);
   let luckyTarget: SymbolMeta = CARD_SYMBOLS[0];
   let firstPick: Card3D | null = null;
   let secondPick: Card3D | null = null;
@@ -474,7 +627,7 @@ export function createMemoryFlipScene(options: {
           firstPick = null;
           secondPick = null;
 
-          if (matchedPairs >= 6) {
+          if (matchedPairs >= PAIR_COUNT) {
             finishGame();
             return;
           }
@@ -521,10 +674,10 @@ export function createMemoryFlipScene(options: {
     startPlay: () => {
       running = true;
       callbacks.onHudUpdate({
-        timeRemainingSec: 45,
+        timeRemainingSec: GAME_SECONDS,
         scores: { ...scores },
-        activeTurnPlayerId: participants[0]?.playerId ?? null,
-        statusTag: '記憶全部牌面 (3s)',
+        activeTurnPlayerId: participants[activeTurnIdx]?.playerId ?? null,
+        statusTag: `記憶全部牌面 (${MEMORIZE_SECONDS}s)`,
       });
     },
     resumeAfterHandoff: () => {},

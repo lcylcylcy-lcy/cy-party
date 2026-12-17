@@ -1,9 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MinigameControlInput, MinigameParticipant } from '../core/types';
 
+export interface CornerScoreInfo {
+  score: number;
+  combo?: number;
+  eliminated?: boolean;
+  active?: boolean;
+}
+
 interface MultiPlayerJoysticksProps {
   humanPlayers: MinigameParticipant[];
   actionLabel?: string;
+  scoreByPlayerId?: Record<string, CornerScoreInfo>;
   onInputChange: (playerId: string, input: MinigameControlInput) => void;
 }
 
@@ -65,6 +73,9 @@ interface PlayerControlPodProps {
   bindings: KeyBindingSet;
   actionLabel: string;
   compact: boolean;
+  /** 2 humans get roomy pods; 3-4 humans shrink so corners never collide. */
+  podSize?: 'large' | 'small';
+  scoreInfo?: CornerScoreInfo;
   mirrorRight?: boolean;
   onInputChange: (playerId: string, input: MinigameControlInput) => void;
 }
@@ -74,6 +85,8 @@ function PlayerControlPod({
   bindings,
   actionLabel,
   compact,
+  podSize = 'large',
+  scoreInfo,
   mirrorRight = false,
   onInputChange,
 }: PlayerControlPodProps) {
@@ -181,9 +194,17 @@ function PlayerControlPod({
     emitCombined();
   };
 
-  const stickOuterSize = compact ? 'w-[84px] h-[84px] sm:w-24 sm:h-24' : 'w-28 h-28 sm:w-32 sm:h-32';
-  const stickInnerWell = compact ? 'w-11 h-11 sm:w-12 sm:h-12' : 'w-16 h-16';
-  const stickCapSize = compact ? 'w-9 h-9 sm:w-10 sm:h-10' : 'w-12 h-12 sm:w-14 sm:h-14';
+  const stickOuterSize = !compact
+    ? 'w-28 h-28 sm:w-32 sm:h-32'
+    : podSize === 'large'
+      ? 'w-[92px] h-[92px] sm:w-24 sm:h-24'
+      : 'w-[76px] h-[76px] sm:w-24 sm:h-24';
+  const stickInnerWell = !compact ? 'w-16 h-16' : podSize === 'large' ? 'w-12 h-12' : 'w-10 h-10 sm:w-12 sm:h-12';
+  const stickCapSize = !compact
+    ? 'w-12 h-12 sm:w-14 sm:h-14'
+    : podSize === 'large'
+      ? 'w-10 h-10'
+      : 'w-8 h-8 sm:w-10 sm:h-10';
 
   const joystickEl = (
     <div
@@ -245,7 +266,11 @@ function PlayerControlPod({
     </div>
   );
 
-  const actionBtnSize = compact ? 'w-14 h-14 sm:w-16 sm:h-16 text-[11px]' : 'w-20 h-20 sm:w-22 sm:h-22 text-sm';
+  const actionBtnSize = !compact
+    ? 'w-20 h-20 sm:w-22 sm:h-22 text-sm'
+    : podSize === 'large'
+      ? 'w-16 h-16 text-[13px]'
+      : 'w-[52px] h-[52px] sm:w-16 sm:h-16 text-[13px]';
 
   const actionBtnEl = (
     <button
@@ -284,18 +309,28 @@ function PlayerControlPod({
   return (
     <div className="flex flex-col gap-1.5 pointer-events-none select-none">
       <div
-        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-xl bg-white/92 shadow-sm text-[10px] font-extrabold text-[#172554] ${
+        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-2xl bg-white/95 shadow-md text-[13px] font-extrabold text-[#172554] ${
           mirrorRight ? 'self-end' : 'self-start'
+        } ${scoreInfo?.eliminated ? 'opacity-50' : ''} ${
+          scoreInfo?.active ? 'ring-2 ring-[#FFB800]' : ''
         }`}
+        style={{ boxShadow: `inset 4px 0 0 ${player.colorHex}, 0 6px 16px rgba(15,23,42,0.18)` }}
+        aria-label={`${player.name} ${scoreInfo ? `${Math.round(scoreInfo.score)} 分` : ''}`}
       >
         <span
-          className="w-2 h-2 rounded-full shrink-0"
+          className="w-2.5 h-2.5 rounded-full shrink-0"
           style={{ backgroundColor: player.colorHex }}
         />
-        <span className="truncate max-w-[68px]">
-          P{player.slotIndex + 1}
-        </span>
-        <span className="hidden lg:inline text-slate-400">{bindings.hint}</span>
+        <span className="truncate max-w-[68px]">P{player.slotIndex + 1}</span>
+        {scoreInfo && (
+          <span className="font-display text-base leading-none tabular-nums">
+            {Math.round(scoreInfo.score)}
+          </span>
+        )}
+        {scoreInfo?.combo !== undefined && scoreInfo.combo >= 3 && (
+          <span className="text-[11px] font-extrabold text-[#A855F7]">x{scoreInfo.combo}</span>
+        )}
+        <span className="hidden lg:inline text-[11px] text-slate-400">{bindings.hint}</span>
       </div>
       <div className={`flex items-center gap-2 ${mirrorRight ? 'flex-row-reverse' : 'flex-row'}`}>
         {joystickEl}
@@ -309,15 +344,16 @@ function PlayerControlPod({
 // spawns on screen: P1 bottom-left, P2 bottom-right, P3 top-left, P4 top-right.
 // (Indexing by human order instead would misplace pods when AI fills a slot.)
 const SLOT_CORNER_CLASS = [
-  'fixed left-2 bottom-2 sm:left-4 sm:bottom-4 pb-safe pl-safe z-20 pointer-events-none select-none',
-  'fixed right-2 bottom-2 sm:right-4 sm:bottom-4 pb-safe pr-safe z-20 pointer-events-none select-none',
-  'fixed left-2 top-14 sm:left-4 sm:top-16 pt-safe pl-safe z-20 pointer-events-none select-none',
-  'fixed right-2 top-14 sm:right-4 sm:top-16 pt-safe pr-safe z-20 pointer-events-none select-none',
+  'fixed left-[max(0.5rem,env(safe-area-inset-left))] bottom-[max(0.5rem,env(safe-area-inset-bottom))] sm:left-4 sm:bottom-4 z-20 pointer-events-none select-none',
+  'fixed right-[max(0.5rem,env(safe-area-inset-right))] bottom-[max(0.5rem,env(safe-area-inset-bottom))] sm:right-4 sm:bottom-4 z-20 pointer-events-none select-none',
+  'fixed left-[max(0.5rem,env(safe-area-inset-left))] top-[calc(env(safe-area-inset-top)+7rem)] sm:left-4 sm:top-20 z-20 pointer-events-none select-none',
+  'fixed right-[max(0.5rem,env(safe-area-inset-right))] top-[calc(env(safe-area-inset-top)+7rem)] sm:right-4 sm:top-20 z-20 pointer-events-none select-none',
 ];
 
 export function MultiPlayerJoysticks({
   humanPlayers,
   actionLabel = '跳躍',
+  scoreByPlayerId,
   onInputChange,
 }: MultiPlayerJoysticksProps) {
   if (humanPlayers.length === 0) return null;
@@ -345,6 +381,8 @@ export function MultiPlayerJoysticks({
               bindings={MULTI_BINDINGS[slot]}
               actionLabel={actionLabel}
               compact={true}
+              podSize={humanPlayers.length <= 2 ? 'large' : 'small'}
+              scoreInfo={scoreByPlayerId?.[player.playerId]}
               mirrorRight={slot % 2 === 1}
               onInputChange={onInputChange}
             />

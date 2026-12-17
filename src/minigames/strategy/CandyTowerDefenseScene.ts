@@ -9,6 +9,7 @@ import type {
   MinigameScoreEntry,
 } from '../core/types';
 import { MinigameArenaBase } from '../scenes/MinigameArenaBase';
+import { box, cloud, cone, cyl, flag, hills, lollipop, mat, mushroom, ringTrim, sphere, torus } from '../scenes/DecorKit';
 
 interface SlimeInvader {
   x: number;
@@ -73,6 +74,60 @@ export function createCandyTowerDefenseScene(options: {
   cakeCrown.position.y = 1.32;
   arena.scene.add(cakeCrown);
 
+
+  // --- Decor: candy kingdom (inside arena only flat paths; props outside r=8) ---
+  const outer = cyl(arena, 17, 17.6, 0.55, '#4ADE80', 0, -0.79, 0, 44, 0.9);
+  outer.castShadow = false;
+  arena.scene.add(outer, ringTrim(arena, ARENA_R + 0.25, '#FF4D8D', -0.02, 0.14));
+  arena.scene.add(hills(arena, 25, '#86EFAC', 6));
+  arena.scene.add(cloud(arena, -12, 8.6, -10, 1.5), cloud(arena, 12, 9.6, -9, 1.7));
+  // flat candy paths from the four gates to the citadel + plaza rings
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    const path = box(arena, 1.15, 0.04, 6.1, i % 2 ? '#FBCFE8' : '#FDE68A',
+      Math.sin(a) * 4.65, 0.005, Math.cos(a) * 4.65, 0.7);
+    path.rotation.y = a;
+    path.castShadow = false;
+    arena.scene.add(path);
+  }
+  arena.scene.add(ringTrim(arena, 5.9, '#F9A8D4', 0.01, 0.07));
+  // citadel icing: rim ring, drip blobs, door, lit windows, mini flag
+  const icing = torus(arena, 1.22, 0.14, '#FFFFFF', 0, 1.08, 0);
+  icing.rotation.x = Math.PI / 2;
+  arena.scene.add(icing);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + 0.3;
+    arena.scene.add(sphere(arena, 0.17, '#FFFFFF', Math.cos(a) * 1.24, 0.92, Math.sin(a) * 1.24, 0.4));
+  }
+  arena.scene.add(box(arena, 0.52, 0.78, 0.12, '#92400E', 0, 0.4, 1.27, 0.7));
+  for (const sx of [-1, 1]) {
+    const win = box(arena, 0.26, 0.34, 0.1, '#FDE68A', sx * 0.72, 0.72, 1.08, 0.3);
+    win.material = mat(arena, '#FDE68A', 0.3, { emissive: '#FACC15', emissiveIntensity: 0.8 });
+    win.rotation.y = sx * 0.6;
+    arena.scene.add(win);
+  }
+  const citadelFlag = flag(arena, 0.62, -0.35, '#FF2E54', 0.62);
+  citadelFlag.position.y = 1.05;
+  arena.scene.add(citadelFlag);
+  // castle gate at the back (-Z): twin towers + arch + flag
+  for (const sx of [-1, 1]) {
+    arena.scene.add(cyl(arena, 0.62, 0.75, 3.1, '#FFF3E0', sx * 1.7, 1.05, -8.9, 14));
+    arena.scene.add(cone(arena, 0.92, 1.25, '#FF4D8D', sx * 1.7, 3.2, -8.9, 14));
+    arena.scene.add(sphere(arena, 0.17, '#FFD21F', sx * 1.7, 3.95, -8.9, 0.3));
+  }
+  arena.scene.add(box(arena, 4.1, 0.75, 0.8, '#F9A8D4', 0, 2.85, -8.9, 0.6));
+  const gateFlag = flag(arena, 0, -8.9, '#38BDF8', 0.8);
+  gateFlag.position.y = 3.2;
+  arena.scene.add(gateFlag);
+  // lollipop trees + low mushrooms around the outside (front pair stays low)
+  arena.scene.add(
+    lollipop(arena, -9.2, -3.6, '#FF4D8D', 1.15),
+    lollipop(arena, 9.2, -3.6, '#38BDF8', 1.15),
+    lollipop(arena, -9.4, 2.6, '#A78BFA', 1.0),
+    lollipop(arena, 9.4, 2.6, '#FFB800', 1.0),
+  );
+  arena.scene.add(mushroom(arena, -6.9, 7.4, '#FF4D6D', 0.85), mushroom(arena, 6.9, 7.4, '#38BDF8', 0.85));
+
   // 4 Defense Turret Pads around Citadel
   const turretCoords: [number, number][] = [
     [-2.6, -2.6],
@@ -93,6 +148,17 @@ export function createCandyTowerDefenseScene(options: {
     const barrel = new THREE.Mesh(barrelGeo, barrelMat);
     barrel.position.set(tx, 0.42, tz);
     barrel.visible = false;
+    // candy-castle tower dressing as barrel children: hidden until built,
+    // and it grows automatically with the existing level scale-up.
+    const towerBody = cyl(arena, 0.48, 0.56, 0.85, '#FFF3E0', 0, -0.08, 0, 14);
+    const towerRoof = cone(arena, 0.68, 0.8, '#FF4D8D', 0, 0.78, 0, 14);
+    const towerTip = sphere(arena, 0.15, '#FFD21F', 0, 1.28, 0, 0.3);
+    const towerTrim = torus(arena, 0.5, 0.07, '#F472B6', 0, 0.36, 0);
+    towerTrim.rotation.x = Math.PI / 2;
+    barrel.add(towerBody, towerRoof, towerTip, towerTrim);
+    const padRing = ringTrim(arena, 0.78, '#F9A8D4', 0.02, 0.06);
+    padRing.position.set(tx, 0.02, tz);
+    arena.scene.add(padRing);
     arena.scene.add(barrel);
     return { x: tx, z: tz, ownerId: null, level: 0, fireCooldown: 0, padMat, barrel };
   });

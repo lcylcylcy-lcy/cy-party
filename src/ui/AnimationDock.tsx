@@ -32,7 +32,7 @@ export function AnimationDock({
           onClick={onToggleCollapsed}
           aria-expanded={!collapsed}
           className={`game-btn game-btn-cream ${
-            compact ? 'min-h-[34px] px-3 rounded-xl text-[11px]' : 'min-h-[40px] px-3.5 rounded-full text-xs'
+            compact ? 'min-h-[44px] px-3 rounded-xl text-[13px]' : 'min-h-[44px] px-3.5 rounded-full text-[13px]'
           } font-extrabold flex items-center gap-1.5 cursor-pointer`}
         >
           {collapsed ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
@@ -44,7 +44,7 @@ export function AnimationDock({
             type="button"
             onClick={onResetCamera}
             className={`game-btn game-btn-sky ${
-              compact ? 'min-h-[34px] px-3 rounded-xl text-[11px]' : 'min-h-[40px] px-3.5 rounded-full text-xs'
+              compact ? 'min-h-[44px] px-3 rounded-xl text-[13px]' : 'min-h-[44px] px-3.5 rounded-full text-[13px]'
             } font-extrabold flex items-center gap-1.5 cursor-pointer`}
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -70,8 +70,8 @@ export function AnimationDock({
                 onClick={() => onSelectAnimation(anim.id)}
                 className={`game-btn ${
                   compact
-                    ? 'min-h-[34px] px-2 rounded-xl text-[11px]'
-                    : 'min-h-[38px] px-3.5 rounded-xl text-xs sm:text-sm whitespace-nowrap'
+                    ? 'min-h-[44px] px-2 rounded-xl text-[13px]'
+                    : 'min-h-[44px] px-3.5 rounded-xl text-[13px] sm:text-sm whitespace-nowrap'
                 } font-extrabold cursor-pointer ${
                   active ? 'game-btn-coral' : 'game-btn-cream'
                 }`}

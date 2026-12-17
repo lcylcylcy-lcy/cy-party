@@ -9,6 +9,7 @@ import type {
   MinigameScoreEntry,
 } from '../core/types';
 import { MinigameArenaBase } from '../scenes/MinigameArenaBase';
+import { box, bush, cloud, cyl, hills, lamp, mushroom, sphere, star, tree } from '../scenes/DecorKit';
 
 interface MazeCell {
   gx: number;
@@ -139,6 +140,49 @@ export function createMemoryMazeScene(options: {
   });
 
   generateStage();
+
+  // --- Garden decor: side garden islands, hedge + lamps behind the goal ---
+  // Nothing sits on the memory tiles or decks; foreground (+Z) props are low stubs.
+  arena.scene.add(hills(arena, 27, '#34D399', 5));
+  arena.scene.add(cloud(arena, -10, 8.5, -12, 1.3), cloud(arena, 10, 9.5, -13, 1.3));
+  // Grassy side islands flanking the tile grid
+  for (const side of [-1, 1]) {
+    arena.scene.add(cyl(arena, 2.0, 2.3, 0.55, '#3DBE6C', side * 7.1, -0.38, -1, 20, 0.8));
+    const gardenTree = tree(arena, side * 7.5, -2.3, '#2FA85C', 1.1);
+    gardenTree.position.y = -0.1;
+    const gardenBush = bush(arena, side * 6.5, 0.3, '#2FA85C', 0.9);
+    gardenBush.position.y = -0.1;
+    const gardenShroom = mushroom(arena, side * 7.7, 0.9, side < 0 ? '#FF4D6D' : '#A855F7', 0.85);
+    gardenShroom.position.y = -0.1;
+    arena.scene.add(gardenTree, gardenBush, gardenShroom);
+  }
+  // Hedge platform behind the goal deck with lamps and a star above the crystal
+  arena.scene.add(box(arena, 11.4, 0.4, 1.7, '#3DBE6C', 0, -0.2, -7.8, 0.8));
+  arena.scene.add(
+    box(arena, 3.6, 0.7, 0.8, '#1E7A46', -2.9, 0.35, -7.8, 0.85),
+    box(arena, 3.6, 0.7, 0.8, '#1E7A46', 2.9, 0.35, -7.8, 0.85),
+    lamp(arena, -5.3, -7.8),
+    lamp(arena, 5.3, -7.8),
+    star(arena, 0, 3.4, -7.8, 0.9),
+  );
+  // Stone pillars on corner islets (tall at the back, low broken stubs in front)
+  for (const side of [-1, 1]) {
+    arena.scene.add(cyl(arena, 1.15, 1.35, 0.5, '#94A3B8', side * 6.3, -0.35, -6.3, 16, 0.85));
+    arena.scene.add(
+      cyl(arena, 0.42, 0.5, 2.3, '#CBD5E1', side * 6.3, 1.15, -6.3, 12, 0.8),
+      box(arena, 1.05, 0.28, 1.05, '#94A3B8', side * 6.3, 2.44, -6.3, 0.8),
+    );
+    arena.scene.add(cyl(arena, 1.0, 1.2, 0.5, '#94A3B8', side * 6.1, -0.35, 6.4, 16, 0.85));
+    arena.scene.add(cyl(arena, 0.45, 0.52, 0.75, '#CBD5E1', side * 6.1, 0.37, 6.4, 12, 0.8));
+  }
+  // Flower dots on the hedges and side islands
+  const flowerColors = ['#FF8FAB', '#FFD21F', '#FF4D6D', '#A855F7', '#FF8A3D', '#FFFFFF'];
+  [[-3.8, 0.82, -7.8], [-2.0, 0.82, -7.8], [2.0, 0.82, -7.8], [3.8, 0.82, -7.8],
+   [-6.4, 0.05, -1.6], [6.4, 0.05, -1.6]].forEach(([fx, fy, fz], i) => {
+    const flower = sphere(arena, 0.15, flowerColors[i], fx, fy, fz, 0.5);
+    flower.scale.y = 0.7;
+    arena.scene.add(flower);
+  });
 
   let running = false;
   let finished = false;

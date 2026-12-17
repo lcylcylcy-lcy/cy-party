@@ -95,7 +95,7 @@ export function BoardSelectScreen({
               onPlaySfx('tap');
               onBack();
             }}
-            className="game-btn game-btn-cream min-h-[44px] px-3.5 rounded-2xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            className="game-btn game-btn-cream min-h-[44px] px-3.5 rounded-2xl text-[13px] font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <BackArrowIcon3D className="w-4 h-4 shrink-0" />
             <span>返回大廳</span>
@@ -104,7 +104,7 @@ export function BoardSelectScreen({
           <button
             type="button"
             onClick={handlePickRandom}
-            className="game-btn game-btn-gold min-h-[44px] px-3.5 rounded-2xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            className="game-btn game-btn-gold min-h-[44px] px-3.5 rounded-2xl text-[13px] font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <Shuffle className="w-4 h-4 shrink-0" />
             <span>隨機地圖</span>
@@ -112,8 +112,8 @@ export function BoardSelectScreen({
         </div>
 
         {/* 3D Camera Angle Preset Strip */}
-        <div className="pointer-events-auto game-panel rounded-2xl p-1 flex items-center gap-1">
-          <span className="hidden sm:inline px-2 text-[11px] font-extrabold text-slate-500">
+        <div className="pointer-events-auto game-panel rounded-2xl p-1 flex flex-wrap items-center gap-1 max-w-full">
+          <span className="hidden sm:inline px-2 text-[13px] font-extrabold text-slate-500">
             3D 視角
           </span>
           {activeConfig.previewPresets.map((preset) => (
@@ -124,7 +124,7 @@ export function BoardSelectScreen({
                 onPlaySfx('tap');
                 onSelectCameraPreset(preset.target, preset.position);
               }}
-              className="game-btn game-btn-cream min-h-[36px] px-2.5 rounded-xl text-[11px] font-extrabold cursor-pointer whitespace-nowrap"
+              className="game-btn game-btn-cream min-h-[44px] px-3 rounded-xl text-[13px] font-extrabold cursor-pointer whitespace-nowrap"
             >
               {preset.label}
             </button>
@@ -133,7 +133,7 @@ export function BoardSelectScreen({
       </div>
 
       {/* Bottom Docked Interactive Map Selector & Details Strip */}
-      <div className="pointer-events-auto grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-end">
+      <div className="pointer-events-auto grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-end min-h-0 max-h-[64dvh] lg:max-h-none overflow-y-auto lg:overflow-visible">
         {/* Left/Bottom: 4 Board Cards Strip */}
         <div className="lg:col-span-7 game-panel rounded-[28px] p-3">
           <div className="flex items-center justify-between gap-2 mb-2 px-1">
@@ -143,7 +143,7 @@ export function BoardSelectScreen({
                 棋盤選擇
               </h2>
             </div>
-            <span className="text-[11px] font-extrabold text-slate-500 tabular-nums">
+            <span className="text-[13px] font-extrabold text-slate-500 tabular-nums">
               {progression.unlockedBoardIds.length}/{configs.length}
             </span>
           </div>
@@ -180,34 +180,34 @@ export function BoardSelectScreen({
                       style={{ backgroundColor: cfg.themeColor }}
                     />
                     <span
-                      className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold whitespace-nowrap ${DIFFICULTY_STYLES[cfg.difficulty]}`}
+                      className={`px-1.5 py-0.5 rounded-md text-[11px] font-extrabold whitespace-nowrap ${DIFFICULTY_STYLES[cfg.difficulty]}`}
                     >
                       {cfg.difficultyLabel}
                     </span>
                   </div>
 
                   <div className="min-w-0">
-                    <div className="font-display text-xs sm:text-sm font-extrabold text-[#0f172a] truncate">
+                    <div className="font-display text-sm font-extrabold text-[#0f172a] truncate">
                       {cfg.name}
                     </div>
-                    <div className="text-[10px] font-bold text-slate-500 tabular-nums mt-0.5">
+                    <div className="text-[11px] font-bold text-slate-500 tabular-nums mt-0.5">
                       {cfg.tileCount} 格
                     </div>
                   </div>
 
                   <div className="flex items-center justify-between gap-1 pt-0.5">
                     {!unlock.unlocked ? (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-rose-600">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-rose-600">
                         <Lock className="w-3 h-3 shrink-0" />
                         <span className="truncate">{unlock.progressText}</span>
                       </span>
                     ) : isRulesSelected ? (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-emerald-700">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-emerald-700">
                         <CheckBadgeIcon3D className="w-3.5 h-3.5 shrink-0" />
                         <span>已選用</span>
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-sky-700">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-sky-700">
                         <Unlock className="w-3 h-3 shrink-0" />
                         <span>已解鎖</span>
                       </span>
@@ -227,12 +227,12 @@ export function BoardSelectScreen({
                 {activeConfig.name}
               </h3>
               <span
-                className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold shrink-0 ${DIFFICULTY_STYLES[activeConfig.difficulty]}`}
+                className={`px-2 py-0.5 rounded-lg text-[11px] font-extrabold shrink-0 ${DIFFICULTY_STYLES[activeConfig.difficulty]}`}
               >
                 {activeConfig.difficultyLabel}
               </span>
             </div>
-            <span className="px-2.5 py-1 rounded-xl bg-slate-100 text-xs font-extrabold text-[#0f172a] tabular-nums shrink-0">
+            <span className="px-2.5 py-1 rounded-xl bg-slate-100 text-[13px] font-extrabold text-[#0f172a] tabular-nums shrink-0">
               {activeConfig.tileCount} 格
             </span>
           </div>
@@ -242,7 +242,7 @@ export function BoardSelectScreen({
             {activeConfig.features.map((feat) => (
               <span
                 key={feat.label}
-                className="game-card-soft inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-extrabold text-[#0f172a]"
+                className="game-card-soft inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[13px] font-extrabold text-[#0f172a]"
               >
                 {renderFeatureIcon(feat.icon)}
                 <span>{feat.label}</span>
@@ -258,14 +258,14 @@ export function BoardSelectScreen({
                 onPlaySfx('confirm');
                 onConfirmBoardToSetup(activeConfig.id);
               }}
-              className="game-btn game-btn-coral w-full min-h-[46px] rounded-2xl font-display text-sm sm:text-base font-extrabold flex items-center justify-center gap-2 cursor-pointer"
+              className="game-btn game-btn-coral w-full min-h-[48px] rounded-2xl font-display text-base font-extrabold flex items-center justify-center gap-2 cursor-pointer px-3"
             >
               <PlayBadgeIcon3D className="w-5 h-5 shrink-0" />
               <span>選用「{activeConfig.name}」</span>
             </button>
           ) : (
             <div className="p-2.5 rounded-2xl bg-rose-50/90 space-y-1.5">
-              <div className="flex items-center justify-between text-xs font-extrabold text-rose-700">
+              <div className="flex items-center justify-between text-[13px] font-extrabold text-rose-700">
                 <span className="flex items-center gap-1">
                   <Lock className="w-3.5 h-3.5 shrink-0" />
                   <span>未解鎖</span>

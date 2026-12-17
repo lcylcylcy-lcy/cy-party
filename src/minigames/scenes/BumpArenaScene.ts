@@ -9,6 +9,7 @@ import type {
   MinigameScoreEntry,
 } from '../core/types';
 import { MinigameArenaBase, type MinigameActor } from './MinigameArenaBase';
+import { balloon, box, cloudRing, cyl, flag, ringTrim, sphere } from './DecorKit';
 
 export function createBumpArenaScene(options: {
   container: HTMLElement;
@@ -76,6 +77,80 @@ export function createBumpArenaScene(options: {
   const hazardRing = new THREE.Mesh(hazardRingGeo, hazardRingMat);
   hazardRing.position.y = 0.1;
   arena.scene.add(hazardRing);
+
+  // --- Decor: sumo / wrestling ring (all outside the bump area) ---
+  // Wooden apron stage under the octagon so the rope posts have a base.
+  arena.scene.add(cyl(arena, 7.7, 7.95, 0.65, '#8A5A33', 0, -0.95, 0, 28, 0.8));
+  arena.scene.add(ringTrim(arena, 7.5, '#FFD21F', -0.6, 0.07));
+  // Dohyo markings painted on the frosting: outer ring, inner circle,
+  // centre disc and the two shikiri-sen start lines.
+  arena.scene.add(ringTrim(arena, 5.9, '#E63946', 0.11, 0.05));
+  arena.scene.add(ringTrim(arena, 3.6, '#FFFFFF', 0.11, 0.055));
+  arena.scene.add(cyl(arena, 1.1, 1.1, 0.04, '#FFF3E0', 0, 0.1, 0, 24));
+  arena.scene.add(box(arena, 0.18, 0.04, 1.15, '#FFFFFF', -0.48, 0.12, 0));
+  arena.scene.add(box(arena, 0.18, 0.04, 1.15, '#FFFFFF', 0.48, 0.12, 0));
+  // Straw tawara bales marking the dohyo edge (low, players bump over them).
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    const bale = sphere(
+      arena, 0.26, i % 2 ? '#E9C46A' : '#D9A441',
+      Math.cos(a) * 5.5, 0.15, Math.sin(a) * 5.5, 0.85,
+    );
+    bale.scale.set(1.6, 0.55, 0.85);
+    bale.rotation.y = -a;
+    arena.scene.add(bale);
+  }
+  // Rope posts around the apron with turnbuckle pads; two rope heights on
+  // the back/side chords only — the front (+Z) stays open so ring-outs and
+  // the camera view are never blocked.
+  const postPts: [number, number][] = [];
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    const px = Math.cos(a) * 6.95;
+    const pz = Math.sin(a) * 6.95;
+    postPts.push([px, pz]);
+    arena.scene.add(cyl(arena, 0.09, 0.11, 2.0, '#3A4356', px, 0.35, pz, 10, 0.4));
+    const pad = box(arena, 0.44, 0.62, 0.2, i % 2 ? '#2563EB' : '#E63946', px * 0.965, 0.78, pz * 0.965, 0.5);
+    pad.rotation.y = Math.atan2(-px, -pz);
+    arena.scene.add(pad);
+  }
+  for (let i = 0; i < 8; i++) {
+    const [x1, z1] = postPts[i];
+    const [x2, z2] = postPts[(i + 1) % 8];
+    if ((z1 + z2) / 2 > 3.4) continue; // front opening
+    const len = Math.hypot(x2 - x1, z2 - z1);
+    for (const ry of [0.62, 1.08]) {
+      const rope = box(
+        arena, len, 0.07, 0.07, ry > 0.8 ? '#E63946' : '#FFFFFF',
+        (x1 + x2) / 2, ry, (z1 + z2) / 2, 0.5,
+      );
+      rope.rotation.y = Math.atan2(-(z2 - z1), x2 - x1);
+      arena.scene.add(rope);
+    }
+  }
+  // Tiered audience stands behind the ring with colourful crowd blobs.
+  const tierColors = ['#1D4ED8', '#0E7490', '#6D28D9'];
+  const crowdColors = ['#FF4D6D', '#FFD21F', '#00C2FF', '#4AD968', '#FF8A3D', '#F9A8D4'];
+  for (let t = 0; t < 3; t++) {
+    arena.scene.add(box(arena, 15, 1.4 + t * 0.8, 1.5, tierColors[t], 0, -0.55 + t * 0.4, -10.2 - t * 1.45, 0.8));
+  }
+  for (let i = 0; i < 12; i++) {
+    const t = i % 3;
+    const fan = sphere(
+      arena, 0.3, crowdColors[i % crowdColors.length],
+      -6.2 + Math.floor(i / 3) * 4.1 + t * 0.7, 0.55 + t * 0.8, -10.2 - t * 1.45, 0.7,
+    );
+    fan.scale.y = 1.4;
+    arena.scene.add(fan);
+  }
+  const flagL = flag(arena, -6.6, -13.1, '#E63946', 1.1);
+  flagL.position.y = 1.75;
+  const flagR = flag(arena, 6.6, -13.1, '#2563EB', 1.1);
+  flagR.position.y = 1.75;
+  arena.scene.add(flagL, flagR);
+  arena.scene.add(balloon(arena, -8.4, 4.3, -6.5, '#FF4D6D', 1.15));
+  arena.scene.add(balloon(arena, 8.4, 4.7, -6.5, '#00C2FF', 1.15));
+  arena.scene.add(cloudRing(arena, 18, 3, 9.5));
 
     // Spawn corners match joystick corners (camera looks from +Z, so
   // screen bottom = +Z): P1 bottom-left, P2 bottom-right, P3 top-left, P4 top-right.

@@ -9,6 +9,15 @@ import type {
   MinigameScoreEntry,
 } from '../core/types';
 import { MinigameArenaBase } from '../scenes/MinigameArenaBase';
+import {
+  box,
+  cloud,
+  cone,
+  cyl,
+  sphere,
+  star,
+  torus,
+} from '../scenes/DecorKit';
 
 interface PaintTile {
   gx: number;
@@ -47,6 +56,167 @@ export function createColorSplashScene(options: {
   baseMesh.position.y = -0.35;
   baseMesh.receiveShadow = true;
   arena.scene.add(baseMesh);
+
+  // --- Paint-studio set dressing (visual only; tile grid, spawn corners and
+  // the ±(HALF_SPAN+0.3) movement clamp are unchanged. Everything sits outside
+  // the base slab; front props stay low.) ---
+  const add = (...objs: THREE.Object3D[]) => objs.forEach((o) => arena.scene.add(o));
+  const GROUND_Y = -0.62;
+
+  // Dark studio floor speckled with paint dots (canvas texture, one mesh).
+  const studioCanvas = document.createElement('canvas');
+  studioCanvas.width = 512;
+  studioCanvas.height = 512;
+  const sctx = studioCanvas.getContext('2d');
+  if (sctx) {
+    sctx.fillStyle = '#312E4A';
+    sctx.fillRect(0, 0, 512, 512);
+    const dotColors = ['#FF4D8D', '#22D3EE', '#FFD21F', '#A3E635', '#A78BFA', '#FB923C'];
+    for (let i = 0; i < 160; i++) {
+      sctx.fillStyle = dotColors[i % dotColors.length];
+      sctx.beginPath();
+      sctx.arc((i * 211) % 512, (i * 337) % 512, 3 + (i % 4) * 2.5, 0, Math.PI * 2);
+      sctx.fill();
+    }
+  }
+  const studioTex = arena.trackTexture(new THREE.CanvasTexture(studioCanvas));
+  studioTex.colorSpace = THREE.SRGBColorSpace;
+  studioTex.wrapS = THREE.RepeatWrapping;
+  studioTex.wrapT = THREE.RepeatWrapping;
+  studioTex.repeat.set(3, 3);
+  studioTex.anisotropy = 4;
+  const studioFloor = new THREE.Mesh(
+    arena.trackGeometry(new THREE.BoxGeometry(38, 0.4, 38)),
+    arena.trackMaterial(new THREE.MeshStandardMaterial({ map: studioTex, roughness: 0.8 })),
+  );
+  studioFloor.position.set(0, GROUND_Y - 0.2, -3);
+  studioFloor.receiveShadow = true;
+  arena.scene.add(studioFloor);
+
+  // Rainbow arcs + clouds + a star as the backdrop (lower arc hides in floor).
+  const rainbow: [number, string][] = [
+    [4.6, '#FF4D6D'],
+    [3.95, '#FFD21F'],
+    [3.3, '#38BDF8'],
+  ];
+  for (const [radius, color] of rainbow) {
+    const arc = torus(arena, radius, 0.3, color, 0, 0.4, -10.5);
+    arc.castShadow = false;
+    add(arc);
+  }
+  add(cloud(arena, -9.5, 6.8, -11, 1.6), cloud(arena, 9.5, 7.6, -12, 1.35));
+  add(star(arena, 6.8, 4.6, -9.5, 0.9, '#FFD21F'));
+
+  // Colourful trim strips around the top edge of the base slab.
+  const trimSpan = GRID_N * TILE_STEP + 0.9;
+  const trimDefs: [number, number, number, number, string][] = [
+    [trimSpan, 0.34, 0, -trimSpan / 2 + 0.17, '#FF4D8D'],
+    [trimSpan, 0.34, 0, trimSpan / 2 - 0.17, '#22D3EE'],
+    [0.34, trimSpan, -trimSpan / 2 + 0.17, 0, '#FFD21F'],
+    [0.34, trimSpan, trimSpan / 2 - 0.17, 0, '#A3E635'],
+  ];
+  for (const [w, d, tx, tz, color] of trimDefs) {
+    const trim = box(arena, w, 0.1, d, color, tx, -0.02, tz, 0.5);
+    trim.castShadow = false;
+    add(trim);
+  }
+
+  // Giant paint buckets at the four outside corners (front pair kept short).
+  function paintBucket(x: number, z: number, paint: string, s: number): void {
+    const g = new THREE.Group();
+    g.add(cyl(arena, 0.62, 0.5, 1.05, '#E5E7EB', 0, 0.52, 0, 16, 0.45));
+    g.add(cyl(arena, 0.56, 0.56, 0.1, paint, 0, 1.06, 0, 16, 0.3)); // paint surface
+    const rim = torus(arena, 0.62, 0.06, '#9CA3AF', 0, 1.05, 0);
+    rim.rotation.x = Math.PI / 2;
+    g.add(rim);
+    const drip = sphere(arena, 0.16, paint, 0.42, 0.82, 0.42, 0.3);
+    drip.scale.set(0.7, 1.7, 0.7);
+    g.add(drip);
+    g.add(box(arena, 0.85, 0.34, 0.05, paint, 0, 0.45, 0.56, 0.5)); // label
+    g.position.set(x, GROUND_Y, z);
+    g.scale.setScalar(s);
+    add(g);
+  }
+  paintBucket(-7.7, -5.6, '#FF4D8D', 1.25);
+  paintBucket(7.7, -5.6, '#22D3EE', 1.25);
+  paintBucket(-7.7, 4.6, '#FFD21F', 0.9);
+  paintBucket(7.7, 4.6, '#A3E635', 0.9);
+
+  // Easels with splattered canvases behind the board, facing the camera.
+  function easel(x: number, blobs: [string, number, number][]): void {
+    const g = new THREE.Group();
+    for (const lx of [-0.62, 0.62]) {
+      const leg = box(arena, 0.13, 2.7, 0.13, '#8A5A33', lx, 1.3, 0, 0.8);
+      leg.rotation.z = lx > 0 ? 0.1 : -0.1;
+      g.add(leg);
+    }
+    g.add(box(arena, 1.7, 0.14, 0.2, '#A9713D', 0, 0.72, 0.12, 0.8)); // canvas ledge
+    const canvas = box(arena, 1.65, 1.5, 0.09, '#FFFFFF', 0, 1.62, 0.1, 0.7);
+    canvas.rotation.x = -0.07;
+    g.add(canvas);
+    for (const [color, bx, by] of blobs) {
+      const blob = sphere(arena, 0.3, color, bx, by, 0.18, 0.35);
+      blob.scale.set(1, 0.85, 0.3);
+      blob.castShadow = false;
+      g.add(blob);
+    }
+    g.position.set(x, GROUND_Y, -7.6);
+    add(g);
+  }
+  easel(-4.4, [['#FF4D8D', -0.35, 1.85], ['#FFD21F', 0.38, 1.45], ['#22D3EE', 0.05, 1.95]]);
+  easel(4.4, [['#A3E635', 0.35, 1.85], ['#A78BFA', -0.38, 1.45], ['#FB923C', -0.05, 1.95]]);
+
+  // Oversized brushes leaning between the easels.
+  function bigBrush(x: number, paint: string, tilt: number): void {
+    const g = new THREE.Group();
+    g.add(cyl(arena, 0.09, 0.11, 1.9, '#E7C08A', 0, 1.45, 0, 10, 0.6)); // handle
+    g.add(cyl(arena, 0.15, 0.13, 0.42, '#9CA3AF', 0, 0.42, 0, 10, 0.3)); // ferrule
+    const bristle = cone(arena, 0.17, 0.55, paint, 0, 0.05, 0, 10);
+    bristle.rotation.x = Math.PI;
+    g.add(bristle);
+    g.position.set(x, GROUND_Y + 0.25, -7.3);
+    g.rotation.z = tilt;
+    add(g);
+  }
+  bigBrush(-1.5, '#FF4D8D', 0.22);
+  bigBrush(1.5, '#22D3EE', -0.22);
+
+  // Squeezed paint tubes lying on their sides beside the board.
+  function paintTube(x: number, z: number, paint: string, ry: number): void {
+    const g = new THREE.Group();
+    const body = cyl(arena, 0.3, 0.42, 1.5, '#F8FAFC', 0, 0.34, 0, 12, 0.5);
+    body.rotation.z = Math.PI / 2;
+    g.add(body);
+    g.add(box(arena, 0.7, 0.5, 0.66, paint, -0.1, 0.34, 0, 0.5)); // label band
+    const cap = cyl(arena, 0.17, 0.17, 0.3, paint, 0.9, 0.34, 0, 10, 0.4);
+    cap.rotation.z = Math.PI / 2;
+    g.add(cap);
+    g.position.set(x, GROUND_Y, z);
+    g.rotation.y = ry;
+    add(g);
+  }
+  paintTube(-7.5, 1.9, '#A78BFA', 0.5);
+  paintTube(7.5, 1.7, '#FB923C', -0.6);
+
+  // Flat paint splats + droplets spilled on the studio floor around the base.
+  const splats: [number, number, number, string][] = [
+    [-7.2, 0.5, 0.85, '#FF4D8D'],
+    [7.3, -0.8, 0.95, '#22D3EE'],
+    [-5.2, 7.0, 0.8, '#FFD21F'],
+    [5.4, 7.1, 0.75, '#A78BFA'],
+    [0.4, 7.4, 0.65, '#A3E635'],
+    [-7.4, -3.2, 0.6, '#FB923C'],
+  ];
+  for (const [sx, sz, sr, color] of splats) {
+    const splat = sphere(arena, sr, color, sx, GROUND_Y + 0.05, sz, 0.35);
+    splat.scale.y = 0.12;
+    splat.castShadow = false;
+    add(splat);
+    const drop = sphere(arena, sr * 0.32, color, sx + sr * 1.15, GROUND_Y + 0.04, sz + 0.35, 0.35);
+    drop.scale.y = 0.15;
+    drop.castShadow = false;
+    add(drop);
+  }
 
   const tileGeo = arena.trackGeometry(new THREE.BoxGeometry(TILE_STEP - 0.12, 0.16, TILE_STEP - 0.12));
   const tiles: PaintTile[] = [];

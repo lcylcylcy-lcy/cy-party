@@ -118,7 +118,7 @@ export function VirtualJoystick({
   };
 
   return (
-    <div className="w-full px-4 sm:px-7 pb-4 sm:pb-5 flex items-end justify-between pointer-events-none select-none">
+    <div className="w-full px-safe pb-safe flex items-end justify-between pointer-events-none select-none">
       {/* Left Thumb Virtual Joystick */}
       <div
         ref={padRef}

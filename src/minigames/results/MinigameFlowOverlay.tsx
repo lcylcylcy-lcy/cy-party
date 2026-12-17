@@ -9,7 +9,10 @@ import type {
   MinigameSessionResult,
   RhythmLane,
 } from '../core/types';
-import { MultiPlayerJoysticks } from '../controls/MultiPlayerJoysticks';
+import {
+  MultiPlayerJoysticks,
+  type CornerScoreInfo,
+} from '../controls/MultiPlayerJoysticks';
 import { MultiPlayerRhythmPads } from '../controls/MultiPlayerRhythmPads';
 import { MinigameRegistry } from '../registry/MinigameRegistry';
 import { MinigameCoverArt } from './MinigameCoverArt';
@@ -49,6 +52,48 @@ function getActionLabel(minigameId: MinigameId): string {
   return '跳躍';
 }
 
+const CORNER_BADGE_CLASS = [
+  'left-[max(0.5rem,env(safe-area-inset-left))] bottom-[calc(env(safe-area-inset-bottom)+7.5rem)] sm:left-4 sm:bottom-36',
+  'right-[max(0.5rem,env(safe-area-inset-right))] bottom-[calc(env(safe-area-inset-bottom)+7.5rem)] sm:right-4 sm:bottom-36',
+  'left-[max(0.5rem,env(safe-area-inset-left))] top-[calc(env(safe-area-inset-top)+7rem)] sm:left-4 sm:top-20',
+  'right-[max(0.5rem,env(safe-area-inset-right))] top-[calc(env(safe-area-inset-top)+7rem)] sm:right-4 sm:top-20',
+];
+
+function CornerScoreBadge({
+  participant,
+  info,
+}: {
+  participant: MinigameParticipant;
+  info: CornerScoreInfo;
+}) {
+  const slot = Math.min(Math.max(participant.slotIndex, 0), 3);
+  return (
+    <div
+      className={`fixed z-20 pointer-events-none inline-flex items-center gap-1.5 px-2.5 py-1 rounded-2xl bg-white/95 shadow-md text-[13px] font-extrabold text-[#172554] ${CORNER_BADGE_CLASS[slot]} ${
+        info.eliminated ? 'opacity-50' : ''
+      } ${info.active ? 'ring-2 ring-[#FFB800]' : ''}`}
+      style={{
+        boxShadow: `inset ${slot % 2 === 1 ? -4 : 4}px 0 0 ${participant.colorHex}, 0 6px 16px rgba(15,23,42,0.18)`,
+      }}
+      aria-label={`${participant.name} ${Math.round(info.score)} 分`}
+    >
+      <PlayerBadgeAvatar
+        colorHex={participant.colorHex}
+        hatId={participant.cosmeticIds.hatId}
+        slotNumber={participant.slotIndex + 1}
+        className="w-6 h-6 shrink-0"
+      />
+      <span className="truncate max-w-[68px]">P{participant.slotIndex + 1}</span>
+      <span className="font-display text-base leading-none tabular-nums">
+        {Math.round(info.score)}
+      </span>
+      {info.combo !== undefined && info.combo >= 3 && (
+        <span className="text-[11px] font-extrabold text-[#A855F7]">x{info.combo}</span>
+      )}
+    </div>
+  );
+}
+
 export function MinigameFlowOverlay({
   phase,
   minigame,
@@ -75,9 +120,9 @@ export function MinigameFlowOverlay({
   // 1. Selecting Roulette Wheel
   if (phase === 'selecting') {
     return (
-      <div className="fixed inset-0 z-30 bg-slate-950/45 flex items-center justify-center p-4 pointer-events-auto">
-        <div className="game-panel animate-pop-in w-full max-w-md rounded-[28px] p-4 sm:p-5 text-center">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-100 text-[#1689FF] text-xs font-extrabold">
+      <div className="fixed inset-0 z-30 bg-slate-950/45 flex items-center justify-center px-safe pt-safe pb-safe pointer-events-auto">
+        <div className="game-panel animate-pop-in w-full max-w-md rounded-[28px] p-4 sm:p-5 text-center max-h-full overflow-y-auto">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-100 text-[#1689FF] text-[13px] font-extrabold">
             <SparkleMagicIcon3D className="w-4 h-4" />
             <span>第 {currentRound} 輪 · 派對小遊戲抽選中</span>
           </div>
@@ -95,7 +140,7 @@ export function MinigameFlowOverlay({
                   }`}
                 >
                   <MinigameCoverArt minigameId={g.id} className="w-8 h-8 sm:w-9 sm:h-9" />
-                  <span className="text-[9px] font-extrabold text-[#172554] truncate w-full">
+                  <span className="text-[11px] font-extrabold text-[#172554] truncate w-full">
                     {g.name.slice(0, 4)}
                   </span>
                 </div>
@@ -114,13 +159,13 @@ export function MinigameFlowOverlay({
   // 2. Cover Intro Card
   if (phase === 'cover-intro') {
     return (
-      <div className="fixed inset-0 z-30 bg-slate-950/50 flex items-center justify-center p-3 sm:p-4 pointer-events-auto">
-        <div className="game-panel animate-pop-in w-full max-w-sm rounded-[28px] p-4 sm:p-5 text-center">
+      <div className="fixed inset-0 z-30 bg-slate-950/50 flex items-center justify-center px-safe pt-safe pb-safe pointer-events-auto">
+        <div className="game-panel animate-pop-in w-full max-w-sm rounded-[28px] p-4 sm:p-5 text-center max-h-full overflow-y-auto">
           <div className="flex items-center justify-center gap-3">
             <MinigameCoverArt minigameId={minigame.id} className="w-16 h-16 shrink-0" />
             <div className="text-left min-w-0">
               <span
-                className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-extrabold text-white"
+                className="inline-block px-2.5 py-0.5 rounded-full text-[13px] font-extrabold text-white"
                 style={{ backgroundColor: minigame.accentHex }}
               >
                 {minigame.categoryLabel}
@@ -143,7 +188,7 @@ export function MinigameFlowOverlay({
                   slotNumber={p.slotIndex + 1}
                   className="w-5 h-5"
                 />
-                <span className="text-xs font-extrabold text-[#172554] max-w-[64px] truncate">
+                <span className="text-[13px] font-extrabold text-[#172554] max-w-[64px] truncate">
                   {p.name}
                 </span>
               </div>
@@ -167,8 +212,8 @@ export function MinigameFlowOverlay({
   if (phase === 'handoff' && handoffRequest) {
     const nextP = participants.find((p) => p.playerId === handoffRequest.nextPlayerId);
     return (
-      <div className="fixed inset-0 z-40 bg-slate-950/65 flex items-center justify-center p-4 pointer-events-auto">
-        <div className="game-panel animate-pop-in w-full max-w-xs rounded-[28px] p-5 text-center">
+      <div className="fixed inset-0 z-40 bg-slate-950/65 flex items-center justify-center px-safe pt-safe pb-safe pointer-events-auto">
+        <div className="game-panel animate-pop-in w-full max-w-xs rounded-[28px] p-5 text-center max-h-full overflow-y-auto">
           {nextP && (
             <h3 className="font-display text-xl font-extrabold text-[#172554]">
               輪到 {nextP.name}
@@ -187,79 +232,73 @@ export function MinigameFlowOverlay({
   }
 
   // 3. Countdown & Live Simultaneous Gameplay HUD
+  // Corner layout (2/3/4-player games style): each player owns one corner
+  // (P1 bottom-left, P2 bottom-right, P3 top-left, P4 top-right) with their
+  // controls and score badge inside it; the center arena stays clear and
+  // only small shared info (timer / objective) sits at the top center.
   if (phase === 'countdown' || phase === 'playing') {
     const eliminatedSet = new Set(hudState.eliminatedIds ?? []);
+    const scoreByPlayerId: Record<string, CornerScoreInfo> = Object.fromEntries(
+      participants.map((p) => [
+        p.playerId,
+        {
+          score: hudState.scores[p.playerId] ?? 0,
+          combo: hudState.comboByPlayer?.[p.playerId] ?? 0,
+          eliminated: eliminatedSet.has(p.playerId),
+          active: hudState.activeTurnPlayerId === p.playerId,
+        },
+      ]),
+    );
+    // Human pods carry their score badge inside the corner; everyone else
+    // (AI slots, countdown before pods mount, card-tap, solo) gets a
+    // standalone badge pinned to the same corner.
+    const integratedIds =
+      phase === 'playing' &&
+      humanPlayers.length > 1 &&
+      (minigame.controlKind === 'joystick-action' || minigame.controlKind === 'rhythm-pads')
+        ? new Set(humanPlayers.map((p) => p.playerId))
+        : new Set<string>();
+    const standaloneBadgePlayers = participants.filter((p) => !integratedIds.has(p.playerId));
 
     return (
       <div className="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between pt-safe">
-        {/* Compact Top Bar: Timer + Scores */}
-        <div className="w-full px-2.5 sm:px-5 pt-1 flex items-start justify-between gap-2">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {participants.map((p) => {
-              const score = Math.round(hudState.scores[p.playerId] ?? 0);
-              const isActive = hudState.activeTurnPlayerId === p.playerId;
-              const isOut = eliminatedSet.has(p.playerId);
-              const combo = hudState.comboByPlayer?.[p.playerId] ?? 0;
-              return (
-                <div
-                  key={p.playerId}
-                  className={`game-panel px-2.5 py-1 rounded-2xl flex items-center gap-1.5 transition-transform ${
-                    isOut
-                      ? 'opacity-50'
-                      : isActive
-                        ? 'ring-2 ring-[#FFB800] scale-105'
-                        : ''
-                  }`}
-                >
-                  <PlayerBadgeAvatar
-                    colorHex={p.colorHex}
-                    hatId={p.cosmeticIds.hatId}
-                    slotNumber={p.slotIndex + 1}
-                    className="w-5 h-5 shrink-0"
-                  />
-                  <span className="text-[11px] font-extrabold text-[#0f172a] max-w-[52px] truncate hidden sm:inline">
-                    {p.name}
-                  </span>
-                  <span className="font-display text-xs sm:text-sm font-extrabold text-[#0f172a] tabular-nums">
-                    {score}
-                  </span>
-                  {combo >= 3 && (
-                    <span className="text-[10px] font-extrabold text-[#A855F7]">
-                      x{combo}
-                    </span>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+        {standaloneBadgePlayers.map((p) => (
+          <CornerScoreBadge key={p.playerId} participant={p} info={scoreByPlayerId[p.playerId]} />
+        ))}
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            {hudState.comboCount && hudState.comboCount >= 2 ? (
-              <span className="px-2.5 py-1 rounded-2xl bg-[#A855F7] text-white font-display text-xs font-extrabold shadow">
-                {hudState.comboCount} COMBO
-              </span>
-            ) : null}
-            {hudState.objectiveLabel && (
-              <span className="px-2.5 py-1 rounded-2xl bg-emerald-600 text-white text-[11px] sm:text-xs font-extrabold shadow whitespace-nowrap">
-                {hudState.objectiveLabel}
-                {typeof hudState.teamScore === 'number' ? ` · ${Math.round(hudState.teamScore)}分` : ''}
-              </span>
-            )}
-            {hudState.statusTag && (
-              <span className="px-2.5 py-1 rounded-2xl bg-[#0f172a] text-white text-[11px] sm:text-xs font-extrabold shadow max-w-[180px] truncate">
-                {hudState.statusTag}
-              </span>
-            )}
-            <div
-              className={`px-3 py-1 rounded-2xl font-display text-base sm:text-lg font-extrabold tabular-nums shadow ${
-                Math.max(0, Math.ceil(hudState.timeRemainingSec)) <= 5
-                  ? 'bg-[#FF2E54] text-white animate-pulse'
-                  : 'game-panel text-[#0f172a]'
-              }`}
-            >
-              {Math.max(0, Math.ceil(hudState.timeRemainingSec))}s
-            </div>
+        {/* Shared info only, small and centered: timer + objective/team score */}
+        <div className="w-full px-safe pt-1 flex flex-col items-center gap-1.5">
+          <div
+            className={`px-3 py-1 rounded-2xl font-display text-base sm:text-lg font-extrabold tabular-nums shadow shrink-0 ${
+              Math.max(0, Math.ceil(hudState.timeRemainingSec)) <= 5
+                ? 'bg-[#FF2E54] text-white animate-pulse'
+                : 'game-panel text-[#0f172a]'
+            }`}
+          >
+            {Math.max(0, Math.ceil(hudState.timeRemainingSec))}s
           </div>
+          {(hudState.objectiveLabel || hudState.statusTag || (hudState.comboCount ?? 0) >= 2) && (
+            <div className="flex flex-wrap items-center justify-center gap-1.5 max-w-[92vw]">
+              {hudState.comboCount && hudState.comboCount >= 2 ? (
+                <span className="px-2.5 py-1 rounded-2xl bg-[#A855F7] text-white font-display text-[13px] font-extrabold shadow whitespace-nowrap">
+                  {hudState.comboCount} COMBO
+                </span>
+              ) : null}
+              {hudState.objectiveLabel && (
+                <span className="px-2.5 py-1 rounded-2xl bg-emerald-600 text-white text-[13px] font-extrabold shadow max-w-[70vw] truncate">
+                  {hudState.objectiveLabel}
+                  {typeof hudState.teamScore === 'number'
+                    ? ` · ${Math.round(hudState.teamScore)}分`
+                    : ''}
+                </span>
+              )}
+              {hudState.statusTag && (
+                <span className="px-2.5 py-1 rounded-2xl bg-[#0f172a] text-white text-[13px] font-extrabold shadow max-w-[70vw] sm:max-w-[220px] truncate">
+                  {hudState.statusTag}
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Center Countdown Banner */}
@@ -280,15 +319,20 @@ export function MinigameFlowOverlay({
               <MultiPlayerJoysticks
                 humanPlayers={humanPlayers}
                 actionLabel={minigame.actionLabel ?? getActionLabel(minigame.id)}
+                scoreByPlayerId={scoreByPlayerId}
                 onInputChange={onJoystickInput}
               />
             )}
             {minigame.controlKind === 'rhythm-pads' && (
-              <MultiPlayerRhythmPads humanPlayers={humanPlayers} onTapLane={onRhythmPadTap} />
+              <MultiPlayerRhythmPads
+                humanPlayers={humanPlayers}
+                scoreByPlayerId={scoreByPlayerId}
+                onTapLane={onRhythmPadTap}
+              />
             )}
             {minigame.controlKind === 'card-tap' && hudState.activeTurnPlayerId && (
               <div className="pb-safe flex justify-center">
-                <span className="game-panel px-3.5 py-1.5 rounded-full text-xs font-extrabold text-[#0f172a]">
+                <span className="game-panel px-3.5 py-1.5 rounded-full text-[13px] font-extrabold text-[#0f172a]">
                   {participants.find((p) => p.playerId === hudState.activeTurnPlayerId)?.name ?? ''}
                 </span>
               </div>
@@ -302,18 +346,18 @@ export function MinigameFlowOverlay({
   // 4. Result Podium Card
   if (phase === 'result' && result) {
     return (
-      <div className="fixed inset-0 z-30 bg-slate-950/50 flex items-center justify-center p-3 sm:p-4 pointer-events-auto">
-        <div className="game-panel animate-pop-in w-full max-w-md rounded-[30px] p-4 sm:p-5">
+      <div className="fixed inset-0 z-30 bg-slate-950/50 flex items-center justify-center px-safe pt-safe pb-safe pointer-events-auto">
+        <div className="game-panel animate-pop-in w-full max-w-md rounded-[30px] p-4 sm:p-5 max-h-full overflow-y-auto">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <div className="w-11 h-11 rounded-2xl bg-amber-50 flex items-center justify-center shrink-0">
                 <TrophyIcon3D className="w-7 h-7" />
               </div>
               <div>
-                <div className="text-[11px] font-extrabold text-[#1471e6] flex items-center gap-1.5">
+                <div className="text-[13px] font-extrabold text-[#1471e6] flex items-center gap-1.5">
                   <span>{minigame.name}</span>
                   {result.isCooperative && (
-                    <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[10px]">
+                    <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[11px]">
                       總分 {Math.round(result.teamScore ?? 0)}
                     </span>
                   )}
@@ -351,19 +395,19 @@ export function MinigameFlowOverlay({
                           {p.name}
                         </span>
                         {entry.isTied && (
-                          <span className="px-1.5 py-0.5 rounded-md bg-sky-100 text-[#1471e6] text-[10px] font-extrabold">
+                          <span className="px-1.5 py-0.5 rounded-md bg-sky-100 text-[#1471e6] text-[11px] font-extrabold">
                             並列
                           </span>
                         )}
                       </div>
-                      <div className="text-[11px] font-bold text-slate-500 tabular-nums">
+                      <div className="text-[13px] font-bold text-slate-500 tabular-nums">
                         {Math.round(entry.score)} 分
                       </div>
                     </div>
                   </div>
 
                   {!practiceMode && (
-                    <span className="flex items-center gap-1 text-xs font-extrabold text-amber-800 bg-amber-100/90 px-2.5 py-1 rounded-xl tabular-nums shrink-0">
+                    <span className="flex items-center gap-1 text-[13px] font-extrabold text-amber-800 bg-amber-100/90 px-2.5 py-1 rounded-xl tabular-nums shrink-0">
                       <CoinIcon3D className="w-4 h-4" />
                       <span>+{entry.coinsAwarded}</span>
                     </span>

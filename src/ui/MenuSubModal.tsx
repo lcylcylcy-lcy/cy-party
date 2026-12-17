@@ -115,8 +115,8 @@ export function MenuSubModal({
   };
 
   return (
-    <div className="pointer-events-auto w-full md:w-[460px] lg:w-[490px] max-h-[82vh] flex flex-col animate-pop-in">
-      <div className="game-panel rounded-[30px] p-4 sm:p-5 flex flex-col gap-3.5 overflow-hidden">
+    <div className="pointer-events-auto w-full max-w-full md:w-[460px] lg:w-[490px] max-h-[82dvh] flex flex-col animate-pop-in">
+      <div className="game-panel rounded-[30px] p-3.5 sm:p-5 flex flex-col gap-3.5 overflow-hidden max-h-full min-h-0">
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"
@@ -124,7 +124,7 @@ export function MenuSubModal({
               onPlaySfx('tap');
               onBack();
             }}
-            className="game-btn game-btn-cream min-h-[40px] px-3.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+            className="game-btn game-btn-cream min-h-[44px] px-3.5 rounded-xl text-[13px] font-extrabold flex items-center gap-1.5 cursor-pointer"
           >
             <BackArrowIcon3D className="w-4 h-4" />
             <span>返回</span>
@@ -140,7 +140,7 @@ export function MenuSubModal({
           </div>
         </div>
 
-        <div className="space-y-3 overflow-y-auto pr-1 max-h-[58vh]">
+        <div className="space-y-3 overflow-y-auto pr-1 flex-1 min-h-0 max-h-[62dvh]">
 
           {screen === 'minigames' && (
             <div className="space-y-2.5">
@@ -156,7 +156,7 @@ export function MenuSubModal({
                         onPlaySfx('tap');
                         setMinigameFilter(tab.id);
                       }}
-                      className={`min-h-[30px] px-2.5 rounded-xl text-[11px] font-extrabold cursor-pointer transition ${
+                      className={`min-h-[44px] px-2.5 rounded-xl text-[13px] font-extrabold cursor-pointer transition ${
                         active
                           ? 'bg-[#1689FF] text-white shadow-xs'
                           : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
@@ -181,12 +181,12 @@ export function MenuSubModal({
                       </h3>
                       <div className="flex items-center gap-1.5 flex-wrap mt-1">
                         <span
-                          className="px-2 py-0.5 rounded-lg text-white text-[10px] font-extrabold"
+                          className="px-2 py-0.5 rounded-lg text-white text-[11px] font-extrabold"
                           style={{ backgroundColor: mg.accentHex }}
                         >
                           {mg.categoryLabel}
                         </span>
-                        <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-extrabold">
+                        <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-extrabold">
                           {mg.minPlayers}-{mg.maxPlayers}人
                         </span>
                       </div>
@@ -198,7 +198,7 @@ export function MenuSubModal({
                       onPlaySfx('confirm');
                       onLaunchPracticeMinigame(mg.id);
                     }}
-                    className="game-btn game-btn-coral min-h-[40px] px-3.5 rounded-xl text-xs font-extrabold shrink-0 cursor-pointer"
+                    className="game-btn game-btn-coral min-h-[44px] px-3.5 rounded-xl text-[13px] font-extrabold shrink-0 cursor-pointer"
                   >
                     試玩
                   </button>
@@ -231,21 +231,21 @@ export function MenuSubModal({
                                 {item.name}
                               </span>
                               <span
-                                className="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold text-white"
+                                className="px-1.5 py-0.5 rounded-md text-[11px] font-extrabold text-white"
                                 style={{ backgroundColor: catMeta.color }}
                               >
                                 {item.categoryLabel}
                               </span>
-                              <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-extrabold">
+                              <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-extrabold">
                                 {item.rarityLabel}
                               </span>
                             </div>
-                            <span className="px-2 py-0.5 rounded-lg bg-amber-100 text-amber-800 text-[11px] font-extrabold tabular-nums flex items-center gap-1 shrink-0">
+                            <span className="px-2 py-0.5 rounded-lg bg-amber-100 text-amber-800 text-[13px] font-extrabold tabular-nums flex items-center gap-1 shrink-0">
                               <CoinIcon3D className="w-3.5 h-3.5" />
                               <span>{item.price}</span>
                             </span>
                           </div>
-                          <p className="text-xs font-medium text-slate-600 mt-1">
+                          <p className="text-[13px] font-medium text-slate-600 mt-1">
                             {item.effectSummary}
                           </p>
                         </div>
@@ -281,7 +281,7 @@ export function MenuSubModal({
                           {ach.title}
                         </div>
                       </div>
-                      <span className="px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-[11px] font-extrabold text-[#172554] tabular-nums shrink-0">
+                      <span className="px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-[13px] font-extrabold text-[#172554] tabular-nums shrink-0">
                         {Math.min(ach.currentValue, ach.targetValue)}/{ach.targetValue}
                       </span>
                     </div>
@@ -329,7 +329,7 @@ export function MenuSubModal({
                         />
                         <span className="text-sm font-extrabold text-[#172554]">{p.name}</span>
                       </div>
-                      <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-xs font-extrabold text-slate-600 flex items-center gap-1">
+                      <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-[13px] font-extrabold text-slate-600 flex items-center gap-1">
                         {p.controlType === 'human' ? (
                           <HumanControlIcon3D className="w-3.5 h-3.5 text-[#FF2E54]" />
                         ) : (
@@ -364,12 +364,12 @@ export function MenuSubModal({
                             <div className="font-display text-sm font-extrabold text-[#172554] truncate">
                               冠軍：{rec.winnerName}
                             </div>
-                            <div className="text-[11px] font-bold text-slate-500">
+                            <div className="text-[13px] font-bold text-slate-500">
                               {rec.boardName} · {rec.playerCount} 人 · {rec.turns} 輪
                             </div>
                           </div>
                         </div>
-                        <span className="text-[11px] font-bold text-slate-400 shrink-0">
+                        <span className="text-[13px] font-bold text-slate-400 shrink-0">
                           {rec.playedAt}
                         </span>
                       </div>
@@ -380,7 +380,7 @@ export function MenuSubModal({
                         onPlaySfx('tap');
                         onClearRecords();
                       }}
-                      className="game-btn game-btn-cream w-full min-h-[40px] rounded-xl text-rose-600 text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="game-btn game-btn-cream w-full min-h-[44px] rounded-xl text-rose-600 text-[13px] font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       <span>清除對戰紀錄</span>
@@ -395,7 +395,7 @@ export function MenuSubModal({
             <div className="space-y-2.5">
               {/* Master Volume */}
               <div className="game-card-soft p-3 rounded-2xl space-y-1.5">
-                <div className="flex items-center justify-between text-xs sm:text-sm font-extrabold text-[#0f172a]">
+                <div className="flex items-center justify-between text-[13px] sm:text-sm font-extrabold text-[#0f172a]">
                   <span className="flex items-center gap-2">
                     <SoundSpeakerIcon3D enabled={settings.masterVolume > 0} className="w-5 h-5 shrink-0" />
                     <span>主音量</span>
@@ -414,7 +414,7 @@ export function MenuSubModal({
                   onChange={(e) =>
                     onUpdateSettings({ ...settings, masterVolume: Number(e.target.value) })
                   }
-                  className="w-full accent-[#FF2E54] cursor-pointer"
+                  className="w-full h-11 accent-[#FF2E54] cursor-pointer"
                 />
               </div>
 
@@ -423,7 +423,7 @@ export function MenuSubModal({
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
                     <MusicNoteIcon3D className="w-5 h-5 shrink-0" />
-                    <span className="font-display text-xs sm:text-sm font-extrabold text-[#0f172a]">背景音樂</span>
+                    <span className="font-display text-[13px] sm:text-sm font-extrabold text-[#0f172a]">背景音樂</span>
                   </div>
                   <button
                     type="button"
@@ -431,7 +431,7 @@ export function MenuSubModal({
                       onPlaySfx('tap');
                       onUpdateSettings({ ...settings, bgmEnabled: !settings.bgmEnabled });
                     }}
-                    className={`game-btn min-h-[34px] px-3.5 rounded-xl text-xs font-extrabold cursor-pointer ${
+                    className={`game-btn min-h-[44px] px-3.5 rounded-xl text-[13px] font-extrabold cursor-pointer ${
                       settings.bgmEnabled ? 'game-btn-sky' : 'game-btn-cream'
                     }`}
                   >
@@ -450,9 +450,9 @@ export function MenuSubModal({
                     onChange={(e) =>
                       onUpdateSettings({ ...settings, bgmVolume: Number(e.target.value) })
                     }
-                    className="flex-1 accent-[#1689FF] cursor-pointer disabled:opacity-45"
+                    className="flex-1 min-w-0 h-11 accent-[#1689FF] cursor-pointer disabled:opacity-45"
                   />
-                  <span className="text-xs font-extrabold tabular-nums text-[#1689FF] w-10 text-right">
+                  <span className="text-[13px] font-extrabold tabular-nums text-[#1689FF] w-10 text-right">
                     {Math.round(settings.bgmVolume * 100)}%
                   </span>
                 </div>
@@ -463,7 +463,7 @@ export function MenuSubModal({
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
                     <SoundSpeakerIcon3D enabled={settings.sfxEnabled} className="w-5 h-5 shrink-0" />
-                    <span className="font-display text-xs sm:text-sm font-extrabold text-[#0f172a]">派對音效</span>
+                    <span className="font-display text-[13px] sm:text-sm font-extrabold text-[#0f172a]">派對音效</span>
                   </div>
                   <button
                     type="button"
@@ -471,7 +471,7 @@ export function MenuSubModal({
                       onPlaySfx('tap');
                       onUpdateSettings({ ...settings, sfxEnabled: !settings.sfxEnabled });
                     }}
-                    className={`game-btn min-h-[34px] px-3.5 rounded-xl text-xs font-extrabold cursor-pointer ${
+                    className={`game-btn min-h-[44px] px-3.5 rounded-xl text-[13px] font-extrabold cursor-pointer ${
                       settings.sfxEnabled ? 'game-btn-mint' : 'game-btn-cream'
                     }`}
                   >
@@ -490,19 +490,19 @@ export function MenuSubModal({
                     onChange={(e) =>
                       onUpdateSettings({ ...settings, sfxVolume: Number(e.target.value) })
                     }
-                    className="flex-1 accent-[#0AC470] cursor-pointer disabled:opacity-45"
+                    className="flex-1 min-w-0 h-11 accent-[#0AC470] cursor-pointer disabled:opacity-45"
                   />
-                  <span className="text-xs font-extrabold tabular-nums text-[#0AC470] w-10 text-right">
+                  <span className="text-[13px] font-extrabold tabular-nums text-[#0AC470] w-10 text-right">
                     {Math.round(settings.sfxVolume * 100)}%
                   </span>
                 </div>
               </div>
 
               {/* 3D Quality (Low / Medium / High) */}
-              <div className="game-card-soft p-3 rounded-2xl flex items-center justify-between gap-2">
+              <div className="game-card-soft p-3 rounded-2xl flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <GearSettingsIcon3D className="w-5 h-5 shrink-0" />
-                  <span className="font-display text-xs sm:text-sm font-extrabold text-[#0f172a]">3D 畫質</span>
+                  <span className="font-display text-[13px] sm:text-sm font-extrabold text-[#0f172a]">3D 畫質</span>
                 </div>
                 <div className="flex items-center gap-1">
                   {(['low', 'medium', 'high'] as const).map((q) => (
@@ -513,7 +513,7 @@ export function MenuSubModal({
                         onPlaySfx('tap');
                         onUpdateSettings({ ...settings, graphicsQuality: q });
                       }}
-                      className={`game-btn min-h-[34px] px-2.5 rounded-xl text-xs font-extrabold cursor-pointer ${
+                      className={`game-btn min-h-[44px] px-2.5 rounded-xl text-[13px] font-extrabold cursor-pointer ${
                         settings.graphicsQuality === q ? 'game-btn-coral' : 'game-btn-cream'
                       }`}
                     >
@@ -524,10 +524,10 @@ export function MenuSubModal({
               </div>
 
               {/* Effects Quality (Low / Medium / High) */}
-              <div className="game-card-soft p-3 rounded-2xl flex items-center justify-between gap-2">
+              <div className="game-card-soft p-3 rounded-2xl flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <SparkleMagicIcon3D className="w-5 h-5 shrink-0" />
-                  <span className="font-display text-xs sm:text-sm font-extrabold text-[#0f172a]">特效品質</span>
+                  <span className="font-display text-[13px] sm:text-sm font-extrabold text-[#0f172a]">特效品質</span>
                 </div>
                 <div className="flex items-center gap-1">
                   {(['low', 'medium', 'high'] as const).map((q) => (
@@ -538,7 +538,7 @@ export function MenuSubModal({
                         onPlaySfx('tap');
                         onUpdateSettings({ ...settings, effectsQuality: q });
                       }}
-                      className={`game-btn min-h-[34px] px-2.5 rounded-xl text-xs font-extrabold cursor-pointer ${
+                      className={`game-btn min-h-[44px] px-2.5 rounded-xl text-[13px] font-extrabold cursor-pointer ${
                         settings.effectsQuality === q ? 'game-btn-gold' : 'game-btn-cream'
                       }`}
                     >
@@ -549,10 +549,10 @@ export function MenuSubModal({
               </div>
 
               {/* Camera Shake */}
-              <div className="game-card-soft p-3 rounded-2xl flex items-center justify-between gap-2">
+              <div className="game-card-soft p-3 rounded-2xl flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <CameraModeIcon3D className="w-5 h-5 shrink-0" />
-                  <span className="font-display text-xs sm:text-sm font-extrabold text-[#0f172a]">鏡頭晃動</span>
+                  <span className="font-display text-[13px] sm:text-sm font-extrabold text-[#0f172a]">鏡頭晃動</span>
                 </div>
                 <div className="flex items-center gap-1">
                   {(['off', 'subtle', 'normal'] as const).map((lvl) => (
@@ -563,7 +563,7 @@ export function MenuSubModal({
                         onPlaySfx('tap');
                         onUpdateSettings({ ...settings, cameraShake: lvl });
                       }}
-                      className={`game-btn min-h-[34px] px-2.5 rounded-xl text-xs font-extrabold cursor-pointer ${
+                      className={`game-btn min-h-[44px] px-2.5 rounded-xl text-[13px] font-extrabold cursor-pointer ${
                         settings.cameraShake === lvl ? 'game-btn-sky' : 'game-btn-cream'
                       }`}
                     >
@@ -581,7 +581,7 @@ export function MenuSubModal({
                     onPlaySfx('tap');
                     onUpdateSettings({ ...settings, autoRotateStage: !settings.autoRotateStage });
                   }}
-                  className={`game-btn min-h-[42px] px-2 rounded-2xl text-[11px] font-extrabold cursor-pointer ${
+                  className={`game-btn min-h-[44px] px-2 rounded-2xl text-[13px] font-extrabold cursor-pointer ${
                     settings.autoRotateStage ? 'game-btn-sky' : 'game-btn-cream'
                   }`}
                 >
@@ -594,7 +594,7 @@ export function MenuSubModal({
                     onPlaySfx('tap');
                     onUpdateSettings({ ...settings, showControlHints: !settings.showControlHints });
                   }}
-                  className={`game-btn min-h-[42px] px-2 rounded-2xl text-[11px] font-extrabold cursor-pointer ${
+                  className={`game-btn min-h-[44px] px-2 rounded-2xl text-[13px] font-extrabold cursor-pointer ${
                     settings.showControlHints ? 'game-btn-mint' : 'game-btn-cream'
                   }`}
                 >
@@ -607,7 +607,7 @@ export function MenuSubModal({
                     onPlaySfx('tap');
                     onUpdateSettings({ ...settings, hapticsEnabled: !settings.hapticsEnabled });
                   }}
-                  className={`game-btn min-h-[42px] px-2 rounded-2xl text-[11px] font-extrabold cursor-pointer ${
+                  className={`game-btn min-h-[44px] px-2 rounded-2xl text-[13px] font-extrabold cursor-pointer ${
                     settings.hapticsEnabled ? 'game-btn-gold' : 'game-btn-cream'
                   }`}
                 >

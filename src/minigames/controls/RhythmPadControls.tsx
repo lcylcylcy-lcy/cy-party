@@ -54,7 +54,7 @@ export function RhythmPadControls({ onTapLane }: RhythmPadControlsProps) {
   }, [onTapLane]);
 
   return (
-    <div className="w-full px-3 sm:px-6 pb-4 sm:pb-5 flex justify-center pointer-events-none select-none">
+    <div className="w-full px-safe pb-safe flex justify-center pointer-events-none select-none">
       <div className="pointer-events-auto grid grid-cols-4 gap-2.5 sm:gap-4 w-full max-w-md">
         {PAD_ITEMS.map((pad) => {
           const isPressed = activeLane === pad.lane;

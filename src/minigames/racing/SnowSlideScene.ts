@@ -9,6 +9,7 @@ import type {
   MinigameScoreEntry,
 } from '../core/types';
 import { MinigameArenaBase } from '../scenes/MinigameArenaBase';
+import { box, cloud, cone, flag, sphere, torus, tree } from '../scenes/DecorKit';
 
 interface SkierState {
   x: number;
@@ -158,6 +159,84 @@ export function createSnowSlideScene(options: {
     resetSlopeEntity(ent, -6 - i * 2.1);
     entities.push(ent);
   }
+
+  // --- Snow decor: side snow banks, pines, snowmen, cabin, distant peaks ---
+  // Everything sits outside the rails (|x| > 7.4) so the slope stays clear;
+  // foreground (+Z) props are low or pushed to the sides.
+  arena.scene.add(
+    box(arena, 5.6, 0.5, 42, '#E0F2FE', -10.4, -0.3, -8, 0.85),
+    box(arena, 5.6, 0.5, 42, '#E0F2FE', 10.4, -0.3, -8, 0.85),
+    // Icy lane lines flat on the slope edges (visual only)
+    box(arena, 0.18, 0.03, 34, '#BAE6FD', -5.9, 0.02, -10, 0.35),
+    box(arena, 0.18, 0.03, 34, '#BAE6FD', 5.9, 0.02, -10, 0.35),
+  );
+  // Distant snow-capped peaks behind the slope end
+  [[-12, -27, 5, 8], [0, -31, 6, 9.5], [12, -27, 5, 8]].forEach(([mx, mz, mr, mh]) => {
+    arena.scene.add(cone(arena, mr, mh, '#93C5FD', mx, mh / 2 - 0.5, mz, 7));
+    arena.scene.add(cone(arena, mr * 0.42, mh * 0.42, '#FFFFFF', mx, mh - mh * 0.21 - 0.5, mz, 7));
+  });
+  arena.scene.add(cloud(arena, -10, 8, -20, 1.3), cloud(arena, 10, 9, -22, 1.3));
+  // Pine trees lining both banks
+  const pines: [number, number, number][] = [
+    [-8.7, -18, 1.3], [8.8, -15, 1.2], [-9.2, -10, 1.1],
+    [8.7, -5, 1.25], [-8.8, 0.5, 0.95], [9.0, 3.8, 0.8],
+  ];
+  for (const [px, pz, ps] of pines) {
+    const pine = tree(arena, px, pz, '#1E7A46', ps, true);
+    pine.position.y = -0.05;
+    arena.scene.add(pine);
+  }
+  // Wooden cabin on the left bank
+  const cabin = new THREE.Group();
+  const cabinRoof = cone(arena, 2.15, 1.25, '#F8FAFC', 0, 2.3, 0, 4);
+  cabinRoof.rotation.y = Math.PI / 4;
+  cabin.add(
+    box(arena, 2.7, 1.7, 2.3, '#A9713D', 0, 0.85, 0, 0.8),
+    cabinRoof,
+    box(arena, 0.6, 1.05, 0.08, '#6B3F1D', -0.55, 0.52, 1.19),
+    box(arena, 0.55, 0.55, 0.08, '#FFE9A8', 0.7, 1.05, 1.19),
+    box(arena, 0.4, 0.8, 0.4, '#94A3B8', -0.8, 2.5, -0.4),
+  );
+  cabin.position.set(-10.6, -0.05, -14);
+  cabin.rotation.y = 0.35;
+  arena.scene.add(cabin);
+  // Snowmen: three stacked spheres, carrot nose, scarf
+  function snowman(x: number, z: number, s: number): THREE.Group {
+    const g = new THREE.Group();
+    const nose = cone(arena, 0.09, 0.42, '#FF8A3D', 0, 1.82, 0.45, 8);
+    nose.rotation.x = Math.PI / 2;
+    const scarf = torus(arena, 0.34, 0.09, '#FF2E54', 0, 1.55, 0);
+    scarf.rotation.x = Math.PI / 2;
+    g.add(
+      sphere(arena, 0.55, '#FFFFFF', 0, 0.5, 0, 0.85),
+      sphere(arena, 0.42, '#FFFFFF', 0, 1.22, 0, 0.85),
+      sphere(arena, 0.32, '#FFFFFF', 0, 1.82, 0, 0.85),
+      nose,
+      sphere(arena, 0.045, '#1E293B', -0.11, 1.92, 0.29),
+      sphere(arena, 0.045, '#1E293B', 0.11, 1.92, 0.29),
+      scarf,
+    );
+    g.position.set(x, -0.05, z);
+    g.scale.setScalar(s);
+    return g;
+  }
+  arena.scene.add(snowman(-8.8, 3.4, 0.8), snowman(8.9, -9.5, 1));
+  // Ice crystal spikes just outside the rails
+  [[-7.75, -2], [7.75, -7], [-7.75, -12], [7.75, -17], [-7.75, 2.5], [7.75, 1]].forEach(([ix, iz], i) => {
+    const spike = cone(arena, 0.27, 1.05, '#67E8F9', ix, 0.48, iz, 7);
+    spike.rotation.z = i % 2 === 0 ? 0.12 : -0.12;
+    arena.scene.add(spike);
+  });
+  // Low snow piles (foreground ones stay flat and to the sides)
+  const pileSpots: [number, number, number][] = [
+    [-8.0, 5.6, 0.8], [8.0, 5.8, 0.7], [-8.1, -6.5, 0.9], [8.1, -12, 0.8], [-8.0, -15.5, 0.7],
+  ];
+  pileSpots.forEach(([px, pz, pr], i) => {
+    const pile = sphere(arena, pr, i % 2 === 0 ? '#FFFFFF' : '#E0F2FE', px, 0.02, pz, 0.9);
+    pile.scale.y = 0.32;
+    arena.scene.add(pile);
+  });
+  arena.scene.add(flag(arena, -7.9, -20, '#FF2E54'), flag(arena, 7.9, -20, '#22D3EE'));
 
   let running = false;
   let finished = false;
