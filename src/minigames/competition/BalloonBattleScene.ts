@@ -9,6 +9,20 @@ import type {
   MinigameScoreEntry,
 } from '../core/types';
 import { MinigameArenaBase } from '../scenes/MinigameArenaBase';
+import {
+  balloon,
+  box,
+  cloud,
+  cloudRing,
+  cone,
+  crate,
+  cyl,
+  flag,
+  lamp,
+  ringTrim,
+  sphere,
+  star,
+} from '../scenes/DecorKit';
 
 interface SkyBalloon {
   x: number;
@@ -41,22 +55,123 @@ export function createBalloonBattleScene(options: {
   const ARENA_R = 7.4;
   const MATCH_DURATION = 22;
 
-  // Festive floating terrace
+  // --- Balloon-party set dressing (visual only; ARENA_R clamp and balloon
+  // spawn/pop rules below are unchanged. Decor balloons are larger, higher,
+  // anchored at the rim and in purple/teal/orange so they never read as the
+  // pink/gold/blue/black poppable ones.) ---
+  const add = (...objs: THREE.Object3D[]) => objs.forEach((o) => arena.scene.add(o));
+
+  // Confetti terrace floor (canvas texture) on a floating-island underside.
+  const confettiCanvas = document.createElement('canvas');
+  confettiCanvas.width = 512;
+  confettiCanvas.height = 512;
+  const fctx = confettiCanvas.getContext('2d');
+  if (fctx) {
+    fctx.fillStyle = '#FEF3C7';
+    fctx.fillRect(0, 0, 512, 512);
+    const confettiColors = ['#FB7185', '#38BDF8', '#FFD21F', '#34D399', '#A78BFA'];
+    for (let i = 0; i < 220; i++) {
+      fctx.fillStyle = confettiColors[i % confettiColors.length];
+      fctx.save();
+      fctx.translate((i * 197) % 512, (i * 311) % 512);
+      fctx.rotate(i * 0.7);
+      fctx.fillRect(-7, -2.5, 14, 5);
+      fctx.restore();
+    }
+  }
+  const confettiTex = arena.trackTexture(new THREE.CanvasTexture(confettiCanvas));
+  confettiTex.colorSpace = THREE.SRGBColorSpace;
+  confettiTex.anisotropy = 4;
   const floorGeo = arena.trackGeometry(new THREE.CylinderGeometry(ARENA_R, ARENA_R + 0.4, 0.6, 36));
   const floorMat = arena.trackMaterial(
-    new THREE.MeshStandardMaterial({ color: '#FEF3C7', roughness: 0.45 }),
+    new THREE.MeshStandardMaterial({ map: confettiTex, roughness: 0.45 }),
   );
   const floor = new THREE.Mesh(floorGeo, floorMat);
   floor.position.y = -0.3;
   floor.receiveShadow = true;
   arena.scene.add(floor);
 
-  const ringMat = arena.trackMaterial(new THREE.MeshStandardMaterial({ color: '#FB7185', roughness: 0.35 }));
-  const rimGeo = arena.trackGeometry(new THREE.TorusGeometry(ARENA_R - 0.1, 0.16, 10, 36));
-  rimGeo.rotateX(Math.PI / 2);
-  const rim = new THREE.Mesh(rimGeo, ringMat);
-  rim.position.y = 0.05;
-  arena.scene.add(rim);
+  const islandTip = cone(arena, 5.2, 3.6, '#C08497', 0, -2.35, 0, 24);
+  islandTip.rotation.x = Math.PI;
+  islandTip.castShadow = false;
+  add(islandTip);
+  add(ringTrim(arena, ARENA_R - 0.1, '#FB7185', 0.05, 0.16));
+  add(ringTrim(arena, 4.6, '#FBCFE8', 0.03, 0.07));
+  const centerStar = star(arena, 0, 0.06, 0, 1.15);
+  centerStar.rotation.x = -Math.PI / 2;
+  add(centerStar);
+
+  // Sky: cloud ring plus two low clouds drifting beside the island.
+  add(cloudRing(arena, 16, 4, 7.5));
+  add(cloud(arena, -11.5, -0.6, -6, 2.0));
+
+  // Balloon bundles anchored to crates at the two back rim corners.
+  function balloonBundle(x: number, z: number, colors: [string, string, string]): void {
+    add(crate(arena, x, z, 0.8, 0.3));
+    const offsets: [number, number, number][] = [
+      [-0.55, 3.55, 0.1],
+      [0.5, 3.95, -0.25],
+      [0, 4.45, 0.3],
+    ];
+    offsets.forEach(([ox, oy, oz], i) => {
+      add(balloon(arena, x + ox, oy, z + oz, colors[i], 1.35));
+    });
+  }
+  balloonBundle(-6.3, -3.6, ['#A855F7', '#14B8A6', '#FB923C']);
+  balloonBundle(6.3, -3.6, ['#14B8A6', '#FB923C', '#A855F7']);
+
+  // Bunting strung between the bundle corners across the back.
+  const buntLine = cyl(arena, 0.025, 0.025, 12.6, '#FFFFFF', 0, 3.35, -3.75, 6, 0.6);
+  buntLine.rotation.z = Math.PI / 2;
+  buntLine.castShadow = false;
+  add(buntLine);
+  const buntColors = ['#FF4D6D', '#FFD21F', '#38BDF8', '#34D399', '#A78BFA'];
+  buntColors.forEach((color, i) => {
+    const pennant = cone(arena, 0.3, 0.7, color, -5.4 + i * 2.7, 2.95, -3.75, 4);
+    pennant.rotation.z = Math.PI;
+    pennant.scale.z = 0.18;
+    pennant.castShadow = false;
+    add(pennant);
+  });
+
+  // Party flags + lamps on the side rim (outside the movement clamp).
+  add(flag(arena, -7.15, 0.6, '#FF4D6D', 1.05), flag(arena, 7.15, 0.6, '#38BDF8', 1.05));
+  add(lamp(arena, -5.1, -5.35), lamp(arena, 5.1, -5.35));
+
+  // Birthday-cake islet floating behind the terrace.
+  const islet = cyl(arena, 1.7, 1.45, 0.45, '#FDE68A', 0, -0.22, -9.3, 20, 0.6);
+  islet.castShadow = false;
+  const isletTip = cone(arena, 1.25, 1.5, '#C08497', 0, -1.15, -9.3, 16);
+  isletTip.rotation.x = Math.PI;
+  isletTip.castShadow = false;
+  add(islet, isletTip);
+  const cakeTable = new THREE.Group();
+  cakeTable.add(box(arena, 1.7, 0.12, 1.0, '#FFFFFF', 0, 0.78, 0, 0.5));
+  cakeTable.add(box(arena, 0.14, 0.78, 0.14, '#E5E7EB', -0.7, 0.39, 0, 0.5));
+  cakeTable.add(box(arena, 0.14, 0.78, 0.14, '#E5E7EB', 0.7, 0.39, 0, 0.5));
+  cakeTable.add(cyl(arena, 0.52, 0.56, 0.34, '#F9A8D4', 0, 1.01, 0, 18, 0.5));
+  cakeTable.add(cyl(arena, 0.4, 0.44, 0.28, '#FFF7ED', 0, 1.32, 0, 18, 0.5));
+  cakeTable.add(sphere(arena, 0.14, '#FF2E54', 0, 1.56, 0, 0.3));
+  for (const cx of [0.24]) {
+    cakeTable.add(cyl(arena, 0.04, 0.04, 0.34, '#38BDF8', cx, 1.58, 0.18, 8, 0.4));
+    const flame = cone(arena, 0.07, 0.18, '#FFD21F', cx, 1.84, 0.18, 8);
+    flame.castShadow = false;
+    cakeTable.add(flame);
+  }
+  cakeTable.position.set(0, 0, -9.3);
+  add(cakeTable);
+
+  // Low gift boxes at the front rim corners (kept short, clear of the view).
+  function gift(x: number, z: number, body: string, ribbon: string): void {
+    const g = new THREE.Group();
+    g.add(box(arena, 0.85, 0.62, 0.85, body, 0, 0.31, 0, 0.55));
+    g.add(box(arena, 0.9, 0.14, 0.9, ribbon, 0, 0.66, 0, 0.5));
+    g.position.set(x, 0, z);
+    g.rotation.y = 0.4;
+    add(g);
+  }
+  gift(-6.55, 3.4, '#A78BFA', '#FFD21F');
+  gift(6.55, 3.4, '#34D399', '#FF4D6D');
 
     // Spawn corners match joystick corners (camera looks from +Z, so
   // screen bottom = +Z): P1 bottom-left, P2 bottom-right, P3 top-left, P4 top-right.
