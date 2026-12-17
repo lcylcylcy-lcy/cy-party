@@ -9,6 +9,7 @@ import type {
   MinigameScoreEntry,
 } from '../core/types';
 import { MinigameArenaBase } from '../scenes/MinigameArenaBase';
+import { balloon, box, bush, cloud, cone, cyl, flag, hills, lollipop, sphere, torus } from '../scenes/DecorKit';
 
 interface KartState {
   progress: number; // continuous angle radians around oval
@@ -180,6 +181,50 @@ export function createCandyKartRushScene(options: {
       mesh,
     });
   }
+
+  // --- Candy decor: infield gingerbread house, lollipop trees, tire-candy stacks ---
+  // All props sit inside the infield ellipse or beyond the outer curb, never on the track.
+  arena.scene.add(hills(arena, 26, '#8FE388', 7));
+  arena.scene.add(cloud(arena, -11, 8.5, -11, 1.3), cloud(arena, 0, 10, -14, 1.5), cloud(arena, 11, 8.5, -11, 1.3));
+  // Gingerbread house in the infield centre
+  const houseRoof = cone(arena, 1.85, 1.1, '#FF4D8D', 0, 2.05, -0.4, 4);
+  houseRoof.rotation.y = Math.PI / 4;
+  arena.scene.add(
+    box(arena, 2.2, 1.5, 1.8, '#B06A32', 0, 0.75, -0.4, 0.75),
+    houseRoof,
+    box(arena, 0.55, 0.9, 0.08, '#6B3F1D', 0, 0.45, 0.54),
+    box(arena, 0.4, 0.4, 0.08, '#FFF3B0', -0.68, 0.98, 0.54),
+    box(arena, 0.4, 0.4, 0.08, '#FFF3B0', 0.68, 0.98, 0.54),
+    box(arena, 0.35, 0.7, 0.35, '#8A5A33', 0.65, 2.2, -0.75),
+    sphere(arena, 0.16, '#FFD21F', -0.7, 1.6, 0.55),
+    sphere(arena, 0.16, '#22D3EE', 0, 1.68, 0.55),
+    sphere(arena, 0.16, '#A3E635', 0.7, 1.6, 0.55),
+  );
+  // Lollipop trees: two infield, two beyond the back straight
+  arena.scene.add(
+    lollipop(arena, -3.4, 0.6, '#FF4D8D', 0.85),
+    lollipop(arena, 3.5, -0.9, '#22D3EE', 0.85),
+    lollipop(arena, -6.5, -8.6, '#A855F7', 1.1),
+    lollipop(arena, 6.5, -8.6, '#FFB800', 1.1),
+  );
+  // Stacked candy-ring tires outside the four corners (flat, foreground stays low)
+  const tireColors = ['#FF4D8D', '#FFFDF7', '#22D3EE', '#FFD21F'];
+  [[-7.9, -5.7], [7.9, -5.7], [-7.9, 5.7], [7.9, 5.7]].forEach(([tx, tz], i) => {
+    for (let lvl = 0; lvl < 2; lvl++) {
+      const tire = torus(arena, 0.42, 0.17, tireColors[(i + lvl) % 4], tx, 0.18 + lvl * 0.34, tz);
+      tire.rotation.x = Math.PI / 2;
+      arena.scene.add(tire);
+    }
+  });
+  // Start-line pennant flags beside the arch (right side, clear of the racing line)
+  arena.scene.add(flag(arena, 11.3, 1.7, '#FF4D8D'), flag(arena, 11.3, -1.7, '#22D3EE'));
+  // Low candy bushes in the infield front + sprinkles scattered on the infield grass
+  arena.scene.add(bush(arena, -2.0, 1.5, '#2FA85C', 0.8), bush(arena, 2.1, 1.3, '#2FA85C', 0.8));
+  const sprinkleColors = ['#FF4D8D', '#FFD21F', '#22D3EE', '#A855F7', '#FF8A3D', '#FFFDF7'];
+  [[-4.6, -0.8], [-2.6, -1.8], [4.7, 0.6], [2.8, 1.9], [-0.8, 2.2], [0.9, -2.3]].forEach(([px, pz], i) => {
+    arena.scene.add(cyl(arena, 0.14, 0.14, 0.07, sprinkleColors[i], px, 0.06, pz, 10));
+  });
+  arena.scene.add(balloon(arena, -10.8, 4.4, -6.5, '#FF4D8D', 1.1));
 
   // Spawn characters seated in candy karts
   const spawnCoords: [number, number, number][] = participants.map((_, idx) => {
