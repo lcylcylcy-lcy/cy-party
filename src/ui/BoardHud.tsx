@@ -15,12 +15,12 @@ import {
   ItemArtIcon,
   PlayerBadgeAvatar,
   RankMedalIcon,
-  SoundSpeakerIcon3D,
   StarIcon3D,
 } from './GameIcons';
 
 interface BoardHudProps {
   match: MatchState;
+  // Kept for caller compatibility; sound toggle lives in the settings page, not the HUD.
   sfxEnabled: boolean;
   stopButtonLocked: boolean;
   onToggleSfx: () => void;
@@ -33,9 +33,7 @@ interface BoardHudProps {
 
 export function BoardHud({
   match,
-  sfxEnabled,
   stopButtonLocked,
-  onToggleSfx,
   onStartDiceSpin,
   onStopDiceRoll,
   onConfirmDiceResult,
@@ -102,11 +100,11 @@ export function BoardHud({
   );
   const rankEntryById = new Map(liveEntries.map((r) => [r.playerId, r]));
 
+  // 'choosing-branch' excluded: the branch modal already shows remaining steps.
   const showStepCounter =
     (match.phase === 'rolling-dice' ||
       match.phase === 'dice-result' ||
-      match.phase === 'moving' ||
-      match.phase === 'choosing-branch') &&
+      match.phase === 'moving') &&
     match.diceValues.length > 0;
 
   const focusedProfilePlayer = selectedProfileId
@@ -119,9 +117,9 @@ export function BoardHud({
   return (
     <div className="relative z-10 w-full h-full pointer-events-none flex flex-col justify-between pt-safe pb-safe px-safe">
       {/* Compact Single-Row Top Bar (zero pill clutter) */}
-      <header className="flex flex-wrap items-center justify-between gap-2">
-        <div className="pointer-events-auto flex items-center gap-1.5 relative">
-          <div className="game-title-banner rounded-2xl px-3 py-1.5 min-h-[44px] flex items-center gap-1.5 text-white shrink-0">
+      <header className="flex flex-wrap landscape:flex-nowrap items-center justify-between gap-2 landscape:gap-1.5">
+        <div className="pointer-events-auto flex items-center gap-1.5 relative shrink-0">
+          <div className="game-title-banner rounded-2xl px-3 landscape:px-2.5 py-1.5 min-h-[44px] flex items-center gap-1.5 text-white shrink-0">
             <span className="font-display text-sm font-extrabold tabular-nums whitespace-nowrap">
               {match.currentRound}/{match.totalRounds} 輪
             </span>
@@ -130,7 +128,7 @@ export function BoardHud({
           <button
             type="button"
             onClick={() => setStarHintOpen((prev) => !prev)}
-            className="game-panel min-h-[44px] min-w-[44px] px-3 py-1.5 rounded-2xl flex items-center justify-center gap-1.5 text-sm font-extrabold text-[#422006] cursor-pointer shrink-0"
+            className="game-panel min-h-[44px] min-w-[44px] px-3 landscape:px-2.5 py-1.5 rounded-2xl flex items-center justify-center gap-1.5 text-sm font-extrabold text-[#422006] cursor-pointer shrink-0"
             aria-label={`星星商店：${starTileName}，${starPrice} 金幣`}
           >
             <StarIcon3D className="w-4 h-4 shrink-0" />
@@ -138,16 +136,16 @@ export function BoardHud({
           </button>
 
           {starHintOpen && (
-            <div className="absolute top-[calc(100%+0.5rem)] left-0 game-panel rounded-2xl px-3 py-2 text-[13px] font-extrabold text-[#172554] whitespace-nowrap max-w-[calc(100vw-1.5rem)] flex items-center gap-1.5 z-20">
+            <div className="absolute top-[calc(100%+0.5rem)] left-0 game-panel rounded-2xl px-3 py-2 text-[13px] font-extrabold text-[#172554] whitespace-nowrap max-w-[calc(100vw-1.5rem)] landscape:max-w-[50vw] flex items-center gap-1.5 z-20">
               <IslandMapIcon3D className="w-4 h-4 shrink-0" />
-              <span>{starTileName}</span>
+              <span className="truncate">{starTileName}</span>
             </div>
           )}
         </div>
 
-        {/* Right: Clickable Player Standings + Audio + Menu */}
-        <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5 flex-1 min-w-0">
-          <div className="order-3 sm:order-none basis-full sm:basis-auto game-panel min-h-[44px] px-1.5 py-1 rounded-2xl flex items-center justify-between sm:justify-start gap-1">
+        {/* Right: Clickable Player Standings + Menu */}
+        <div className="pointer-events-auto flex flex-wrap landscape:flex-nowrap items-center justify-end gap-1.5 landscape:gap-1 flex-1 min-w-0">
+          <div className="order-3 sm:order-none basis-full sm:basis-auto game-panel min-h-[44px] px-1.5 landscape:px-1 py-1 rounded-2xl flex items-center justify-between sm:justify-start gap-1 landscape:gap-0.5 min-w-0">
             {match.players.map((p, idx) => {
               const active = idx === match.currentPlayerIndex;
               const rankInfo = rankEntryById.get(p.config.id);
@@ -165,7 +163,7 @@ export function BoardHud({
                     );
                   }}
                   aria-label={`查看 ${p.config.name} 詳細狀態（第 ${rankNum} 名）`}
-                  className={`flex items-center justify-center gap-1 min-h-[44px] min-w-[44px] px-1.5 py-1 rounded-xl transition cursor-pointer ${
+                  className={`flex items-center justify-center gap-1 landscape:gap-0.5 min-h-[44px] min-w-[44px] landscape:min-w-0 px-1.5 landscape:px-1 py-1 rounded-xl transition cursor-pointer ${
                     isInspecting
                       ? 'bg-amber-100/90 ring-2 ring-amber-400'
                       : active
@@ -184,27 +182,18 @@ export function BoardHud({
                     colorHex={p.config.colorHex}
                     hatId={p.config.cosmeticIds.hatId}
                     slotNumber={p.config.slotIndex + 1}
-                    className="w-6 h-6 shrink-0"
+                    className="w-6 h-6 landscape:w-5 landscape:h-5 shrink-0"
                   />
                   <span className="text-[13px] font-extrabold text-[#172554] tabular-nums hidden sm:inline">
                     ★{p.stars}
                   </span>
-                  <span className="text-[11px] font-extrabold text-amber-700 tabular-nums hidden md:inline">
+                  <span className="text-[11px] font-extrabold text-amber-700 tabular-nums hidden lg:inline">
                     {p.coins}
                   </span>
                 </button>
               );
             })}
           </div>
-
-          <button
-            type="button"
-            onClick={onToggleSfx}
-            className="game-btn game-btn-cream min-h-[44px] min-w-[44px] rounded-2xl flex items-center justify-center cursor-pointer"
-            aria-label={sfxEnabled ? '關閉音效' : '開啟音效'}
-          >
-            <SoundSpeakerIcon3D enabled={sfxEnabled} className="w-5 h-5" />
-          </button>
 
           <button
             type="button"
@@ -222,7 +211,7 @@ export function BoardHud({
 
       {/* Expandable Player Detail & Live Rankings Popover */}
       {focusedProfilePlayer && focusedRankEntry && (
-        <div className="pointer-events-auto self-end w-full max-w-sm game-panel animate-pop-in rounded-[26px] p-4 z-20 max-h-[68dvh] overflow-y-auto flex flex-col gap-2.5">
+        <div className="pointer-events-auto self-end w-full max-w-sm landscape:max-w-[340px] game-panel animate-pop-in rounded-[26px] p-4 landscape:p-3 z-20 max-h-[68dvh] landscape:max-h-[calc(100dvh-10rem)] overflow-y-auto flex flex-col gap-2.5 landscape:gap-2">
           <div className="flex items-center justify-between shrink-0">
             <span className="font-display text-sm font-extrabold text-[#172554]">
               玩家戰績檔案
@@ -237,7 +226,7 @@ export function BoardHud({
             </button>
           </div>
 
-          <div className="space-y-1.5 overflow-y-auto max-h-[26dvh] pr-0.5">
+          <div className="space-y-1.5 overflow-y-auto max-h-[26dvh] landscape:max-h-[18dvh] pr-0.5">
             {liveEntries.map((entry) => {
               const p = match.players.find((pl) => pl.config.id === entry.playerId);
               if (!p) return null;
@@ -362,7 +351,7 @@ export function BoardHud({
 
       {/* Compact Quick Menu Popover (Camera option removed per user request) */}
       {quickMenuOpen && (
-        <div className="pointer-events-auto self-end w-[min(232px,100%)] game-panel animate-pop-in rounded-[26px] p-3.5 z-20 space-y-2.5">
+        <div className="pointer-events-auto self-end w-[min(232px,100%)] game-panel animate-pop-in rounded-[26px] p-3.5 landscape:p-3 z-20 space-y-2.5 max-h-[68dvh] landscape:max-h-[calc(100dvh-10rem)] overflow-y-auto">
           <div className="flex items-center justify-between">
             <span className="font-display text-sm font-extrabold text-[#172554]">棋盤選單</span>
             <button
@@ -388,7 +377,7 @@ export function BoardHud({
       {/* Bottom Control Dock */}
       {match.phase !== 'turn-order-roll' && (
         <footer className="flex items-end justify-between gap-2">
-          <div className="flex flex-col gap-1.5 min-w-0 flex-1 sm:max-w-xs">
+          <div className="flex flex-col gap-1.5 min-w-0 flex-1 sm:max-w-[300px]">
             {showStepCounter && (
               <div className="pointer-events-auto game-panel-dark inline-flex items-center gap-2 self-start px-3 py-1.5 rounded-2xl text-white text-[13px] font-extrabold tabular-nums">
                 <div className="flex items-center gap-1">
@@ -414,7 +403,7 @@ export function BoardHud({
                   prev === displayedPlayer.config.id ? null : displayedPlayer.config.id,
                 )
               }
-              className="pointer-events-auto game-panel rounded-2xl px-3 py-2 min-h-[56px] w-full flex items-center gap-2.5 text-left cursor-pointer min-w-0"
+              className="pointer-events-auto game-panel rounded-2xl px-3 py-2 landscape:py-1.5 min-h-[56px] landscape:min-h-[50px] w-full flex items-center gap-2.5 text-left cursor-pointer min-w-0"
               style={{
                 boxShadow: `0 12px 28px rgba(15,23,42,0.14), inset 3px 0 0 ${displayedPlayer.config.colorHex}`,
               }}
@@ -423,7 +412,7 @@ export function BoardHud({
                 colorHex={displayedPlayer.config.colorHex}
                 hatId={displayedPlayer.config.cosmeticIds.hatId}
                 slotNumber={displayedPlayer.config.slotIndex + 1}
-                className="w-9 h-9 shrink-0"
+                className="w-9 h-9 landscape:w-8 landscape:h-8 shrink-0"
               />
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
@@ -469,8 +458,8 @@ export function BoardHud({
               </div>
             </button>
 
-            {match.lastNotice && !isHumanSpinning && (
-              <div className="pointer-events-auto game-panel px-3 py-1.5 rounded-xl text-[13px] font-extrabold text-[#172554] truncate">
+            {match.lastNotice && !isHumanSpinning && match.phase !== 'battle-duel' && (
+              <div className="pointer-events-auto game-panel px-3 py-1.5 rounded-xl text-[13px] font-extrabold text-[#172554] leading-snug break-words line-clamp-2">
                 {match.lastNotice.title}
               </div>
             )}
@@ -501,7 +490,7 @@ export function BoardHud({
                 <button
                   type="button"
                   onClick={onStartDiceSpin}
-                  className="game-btn game-btn-coral min-h-[54px] px-4 sm:px-5 rounded-2xl font-display font-extrabold text-base flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                  className="game-btn game-btn-coral min-h-[54px] landscape:min-h-[48px] px-4 sm:px-5 rounded-2xl font-display font-extrabold text-base flex items-center gap-2 cursor-pointer whitespace-nowrap"
                 >
                   <DiceD10Icon3D
                     value={
@@ -523,7 +512,7 @@ export function BoardHud({
                 type="button"
                 disabled={stopButtonLocked}
                 onClick={onStopDiceRoll}
-                className={`game-btn game-btn-gold min-h-[58px] px-7 rounded-2xl font-display font-extrabold text-lg flex items-center gap-2.5 whitespace-nowrap ${
+                className={`game-btn game-btn-gold min-h-[58px] landscape:min-h-[50px] px-7 rounded-2xl font-display font-extrabold text-lg flex items-center gap-2.5 whitespace-nowrap ${
                   stopButtonLocked ? 'opacity-65 cursor-not-allowed' : 'cursor-pointer'
                 }`}
               >
@@ -543,7 +532,7 @@ export function BoardHud({
               <button
                 type="button"
                 onClick={onConfirmDiceResult}
-                className="game-btn game-btn-mint min-h-[54px] px-4 sm:px-5 rounded-2xl font-display font-extrabold text-base flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                className="game-btn game-btn-mint min-h-[54px] landscape:min-h-[48px] px-4 sm:px-5 rounded-2xl font-display font-extrabold text-base flex items-center gap-2 cursor-pointer whitespace-nowrap"
               >
                 <CheckBadgeIcon3D className="w-6 h-6" />
                 <span>前進 {match.totalRolledSteps} 步</span>

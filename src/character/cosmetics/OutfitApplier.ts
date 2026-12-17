@@ -79,6 +79,100 @@ export function applyCharacterOutfit(
   });
   materials.push(mainMat, secondaryMat, trimMat, goldMat, darkLensMat, cyanGlassMat);
 
+  // Shared toy-palette materials + builders for the newer styles. Every
+  // geometry/material created through these helpers is registered in the
+  // arrays above, so the returned handle disposes all of them.
+  const makeMat = (color: string, roughness = 0.36, metalness = 0.05) => {
+    const mat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(color),
+      roughness,
+      metalness,
+    });
+    materials.push(mat);
+    return mat;
+  };
+  const pinkMat = makeMat('#FF8FAB');
+  const mintMat = makeMat('#2FD3A6');
+  const greenMat = makeMat('#34B36B');
+  const skyMat = makeMat('#38BDF8');
+  const purpleMat = makeMat('#8B5CF6');
+  const orangeMat = makeMat('#FF9F1C');
+  const redMat = makeMat('#F43F5E');
+  const cocoaMat = makeMat('#9A5B33', 0.5);
+  const bubbleMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color('#BAE6FD'),
+    roughness: 0.08,
+    metalness: 0,
+    transparent: true,
+    opacity: 0.38,
+    depthWrite: false,
+    clearcoat: 0.8,
+  });
+  materials.push(bubbleMat);
+
+  type Vec3 = [number, number, number];
+  const track = <T extends THREE.BufferGeometry>(geo: T): T => {
+    geometries.push(geo);
+    return geo;
+  };
+  const addMesh = (
+    parent: THREE.Group,
+    geo: THREE.BufferGeometry,
+    mat: THREE.Material,
+    pos: Vec3 = [0, 0, 0],
+    rot: Vec3 = [0, 0, 0],
+    scale: Vec3 = [1, 1, 1],
+  ): THREE.Mesh => {
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(pos[0], pos[1], pos[2]);
+    mesh.rotation.set(rot[0], rot[1], rot[2]);
+    mesh.scale.set(scale[0], scale[1], scale[2]);
+    mesh.castShadow = true;
+    parent.add(mesh);
+    return mesh;
+  };
+  // Flat 5-point star (extruded shape), centred on z=0.
+  const starGeo = (outer = 0.08, depth = 0.03): THREE.BufferGeometry => {
+    const shape = new THREE.Shape();
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 === 0 ? outer : outer * 0.48;
+      const a = (i / 10) * Math.PI * 2 + Math.PI / 2;
+      const x = Math.cos(a) * r;
+      const y = Math.sin(a) * r;
+      if (i === 0) shape.moveTo(x, y);
+      else shape.lineTo(x, y);
+    }
+    shape.closePath();
+    const geo = new THREE.ExtrudeGeometry(shape, {
+      depth,
+      bevelEnabled: true,
+      bevelThickness: 0.006,
+      bevelSize: 0.006,
+      bevelSegments: 1,
+    });
+    geo.translate(0, 0, -depth / 2);
+    return track(geo);
+  };
+  // Torso shell matching the vest profile, slightly proud of the body.
+  const torsoShellGeo = (): THREE.BufferGeometry => {
+    const points = [
+      new THREE.Vector2(0.268, 0.01),
+      new THREE.Vector2(0.32, 0.09),
+      new THREE.Vector2(0.314, 0.2),
+      new THREE.Vector2(0.283, 0.31),
+      new THREE.Vector2(0.233, 0.395),
+      new THREE.Vector2(0.173, 0.43),
+    ];
+    const geo = new THREE.LatheGeometry(points, 24);
+    geo.scale(1.02, 1, 0.95);
+    return track(geo);
+  };
+  const flatTorusGeo = (radius: number, tube: number, segments = 24): THREE.BufferGeometry => {
+    const geo = new THREE.TorusGeometry(radius, tube, 10, segments);
+    geo.rotateX(Math.PI / 2);
+    return track(geo);
+  };
+
   // 1. HAT
   const hatId = cosmetics.hatId ?? 'none';
   if (hatId === 'party-cone') {
@@ -165,6 +259,58 @@ export function applyCharacterOutfit(
       inner.rotation.z = -side * 0.18;
       hatMount.add(ear, inner);
     });
+    hatMount.rotation.set(0.05, 0, 0);
+  } else if (hatId === 'frog-cap') {
+    const capGeo = track(new THREE.SphereGeometry(0.33, 22, 16));
+    const eyeGeo = track(new THREE.SphereGeometry(0.085, 16, 12));
+    const pupilGeo = track(new THREE.SphereGeometry(0.036, 12, 10));
+    const blushGeo = track(new THREE.SphereGeometry(0.05, 12, 10));
+    addMesh(hatMount, capGeo, mintMat, [0, 0, -0.01], [0, 0, 0], [1.05, 0.62, 1.02]);
+    [-1, 1].forEach((side) => {
+      addMesh(hatMount, eyeGeo, trimMat, [side * 0.15, 0.19, 0.16]);
+      addMesh(hatMount, pupilGeo, darkLensMat, [side * 0.15, 0.2, 0.235]);
+      addMesh(
+        hatMount, blushGeo, pinkMat,
+        [side * 0.27, 0.02, 0.17], [0, side * 0.5, 0], [1, 0.55, 0.35],
+      );
+    });
+    hatMount.rotation.set(0.04, 0, 0);
+  } else if (hatId === 'cat-ear-headband') {
+    const bandGeo = track(new THREE.TorusGeometry(0.32, 0.028, 10, 28, Math.PI));
+    const earGeo = track(new THREE.ConeGeometry(0.11, 0.24, 14));
+    const innerGeo = track(new THREE.ConeGeometry(0.06, 0.14, 12));
+    addMesh(hatMount, bandGeo, mainMat, [0, -0.22, 0]);
+    [-1, 1].forEach((side) => {
+      addMesh(
+        hatMount, earGeo, mainMat,
+        [side * 0.19, 0.13, 0], [0, 0, -side * 0.22], [1, 1, 0.55],
+      );
+      addMesh(
+        hatMount, innerGeo, pinkMat,
+        [side * 0.19, 0.11, 0.045], [0, 0, -side * 0.22], [1, 1, 0.4],
+      );
+    });
+    addMesh(hatMount, starGeo(0.045, 0.02), goldMat, [0, 0.1, 0.05]);
+    hatMount.rotation.set(0.05, 0, 0);
+  } else if (hatId === 'mushroom-cap') {
+    const capGeo = track(new THREE.SphereGeometry(0.36, 24, 16));
+    const spotGeo = track(new THREE.SphereGeometry(0.055, 12, 10));
+    addMesh(hatMount, capGeo, redMat, [0, 0.03, 0], [0, 0, 0], [1.08, 0.58, 1.08]);
+    addMesh(hatMount, flatTorusGeo(0.34, 0.035), trimMat, [0, -0.06, 0]);
+    addMesh(hatMount, spotGeo, trimMat, [0, 0.215, 0.16], [0.5, 0, 0], [1, 0.35, 1]);
+    addMesh(hatMount, spotGeo, trimMat, [-0.18, 0.19, 0.14], [0.4, 0, 0.5], [1, 0.35, 1]);
+    addMesh(hatMount, spotGeo, trimMat, [0.19, 0.185, -0.05], [0, 0, -0.55], [1, 0.35, 1]);
+    addMesh(hatMount, spotGeo, trimMat, [-0.08, 0.2, -0.2], [-0.5, 0, 0.25], [0.8, 0.3, 0.8]);
+    hatMount.rotation.set(0.03, 0, 0.04);
+  } else if (hatId === 'wizard-hat') {
+    // Registered (locked) in the catalog before; model it so it shows if unlocked.
+    const brimGeo = track(new THREE.CylinderGeometry(0.34, 0.36, 0.035, 24));
+    const coneGeo = track(new THREE.ConeGeometry(0.21, 0.48, 20));
+    addMesh(hatMount, brimGeo, purpleMat, [0, -0.02, 0]);
+    addMesh(hatMount, coneGeo, purpleMat, [0.03, 0.22, 0], [0, 0, 0.12]);
+    addMesh(hatMount, flatTorusGeo(0.205, 0.025), goldMat, [0, 0.02, 0]);
+    addMesh(hatMount, starGeo(0.07, 0.025), goldMat, [0, 0.16, 0.19]);
+    addMesh(hatMount, starGeo(0.04, 0.02), trimMat, [-0.13, 0.3, 0.12], [0, -0.5, 0.3]);
     hatMount.rotation.set(0.05, 0, 0);
   } else {
     hatMount.rotation.set(0, 0, 0);
@@ -261,12 +407,67 @@ export function applyCharacterOutfit(
     cape.rotation.x = 0.22;
     cape.castShadow = true;
     backMount.add(cape);
+  } else if (outfitId === 'sailor-collar') {
+    addMesh(torsoMount, torsoShellGeo(), trimMat);
+    addMesh(neckMount, flatTorusGeo(0.19, 0.045), skyMat, [0, 0, 0], [0, 0, 0], [1, 1, 0.9]);
+    const flapGeo = track(new THREE.BoxGeometry(0.2, 0.16, 0.03));
+    addMesh(torsoMount, flapGeo, skyMat, [0, 0.33, 0.255], [-0.15, 0, 0]);
+    const bowGeo = track(new THREE.ConeGeometry(0.05, 0.085, 10));
+    const knotGeo = track(new THREE.SphereGeometry(0.03, 12, 10));
+    [-1, 1].forEach((side) => {
+      addMesh(neckMount, bowGeo, pinkMat, [side * 0.05, -0.04, 0.17], [0, 0, side * Math.PI / 2]);
+    });
+    addMesh(neckMount, knotGeo, redMat, [0, -0.04, 0.18]);
+  } else if (outfitId === 'candy-hoodie') {
+    addMesh(torsoMount, torsoShellGeo(), mainMat);
+    const hoodGeo = track(new THREE.SphereGeometry(0.19, 18, 14));
+    addMesh(neckMount, hoodGeo, secondaryMat, [0, 0.02, -0.17], [0, 0, 0], [1.15, 0.85, 0.7]);
+    const pocketGeo = track(new THREE.BoxGeometry(0.24, 0.13, 0.045));
+    addMesh(torsoMount, pocketGeo, trimMat, [0, 0.13, 0.27], [-0.08, 0, 0]);
+    const stringGeo = track(new THREE.CapsuleGeometry(0.014, 0.11, 4, 8));
+    const tipGeo = track(new THREE.SphereGeometry(0.022, 10, 8));
+    [-1, 1].forEach((side) => {
+      addMesh(neckMount, stringGeo, trimMat, [side * 0.055, -0.09, 0.165], [0.15, 0, side * 0.1]);
+      addMesh(neckMount, tipGeo, goldMat, [side * 0.065, -0.17, 0.18]);
+    });
+  } else if (outfitId === 'rainbow-sweater') {
+    addMesh(torsoMount, torsoShellGeo(), trimMat);
+    const bands: Array<[number, number, THREE.Material]> = [
+      [0.1, 0.322, pinkMat],
+      [0.19, 0.315, orangeMat],
+      [0.28, 0.29, mintMat],
+      [0.36, 0.25, skyMat],
+    ];
+    bands.forEach(([by, radius, mat]) => {
+      addMesh(torsoMount, flatTorusGeo(radius, 0.026), mat, [0, by, 0], [0, 0, 0], [1.02, 1, 0.95]);
+    });
+    addMesh(torsoMount, flatTorusGeo(0.165, 0.024), mainMat, [0, 0.42, 0]);
+  } else if (outfitId === 'royal-tunic') {
+    // Registered (locked) in the catalog before; model it so it shows if unlocked.
+    addMesh(torsoMount, torsoShellGeo(), purpleMat);
+    addMesh(torsoMount, flatTorusGeo(0.165, 0.026), goldMat, [0, 0.42, 0]);
+    addMesh(torsoMount, flatTorusGeo(0.285, 0.024), goldMat, [0, 0.08, 0], [0, 0, 0], [1.02, 1, 0.95]);
+    const gemGeo = track(new THREE.OctahedronGeometry(0.045, 0));
+    addMesh(torsoMount, gemGeo, redMat, [0, 0.3, 0.275], [0, 0, 0], [1, 1.25, 0.6]);
+    const padGeo = track(new THREE.SphereGeometry(0.085, 14, 12));
+    [-1, 1].forEach((side) => {
+      addMesh(torsoMount, padGeo, goldMat, [side * 0.24, 0.38, 0], [0, 0, 0], [1, 0.75, 1]);
+    });
   }
 
   // 3. PANTS
   const pantsId = cosmetics.pantsId ?? 'none';
   if (pantsId && pantsId !== 'none') {
-    const pantsMat = pantsId === 'royal-trousers' ? secondaryMat : mainMat;
+    const pantsMat =
+      pantsId === 'royal-trousers'
+        ? secondaryMat
+        : pantsId === 'bubble-shorts'
+          ? pinkMat
+          : pantsId === 'mint-cargo'
+            ? mintMat
+            : pantsId === 'star-pajama'
+              ? purpleMat
+              : mainMat;
     const pelvisCoverGeo = new THREE.SphereGeometry(0.256, 22, 16);
     pelvisCoverGeo.scale(1.06, 0.78, 0.95);
     const thighShortGeo = new THREE.CylinderGeometry(0.106, 0.095, 0.16, 18);
@@ -287,11 +488,37 @@ export function applyCharacterOutfit(
       waistMount.add(belt);
     }
 
-    [leftHipMount, rightHipMount].forEach((mount) => {
+    // Waist extras for the newer styles.
+    if (pantsId === 'bubble-shorts') {
+      const bowGeo = track(new THREE.ConeGeometry(0.045, 0.08, 10));
+      const knotGeo = track(new THREE.SphereGeometry(0.028, 12, 10));
+      [-1, 1].forEach((side) => {
+        addMesh(
+          waistMount, bowGeo, redMat,
+          [side * 0.055, 0.05, 0.24], [0, 0, side * Math.PI / 2], [1, 1, 0.6],
+        );
+      });
+      addMesh(waistMount, knotGeo, goldMat, [0, 0.05, 0.25]);
+    } else if (pantsId === 'mint-cargo') {
+      addMesh(waistMount, flatTorusGeo(0.252, 0.022), trimMat, [0, 0.07, 0]);
+      const buckleGeo = track(new THREE.BoxGeometry(0.07, 0.05, 0.03));
+      addMesh(waistMount, buckleGeo, goldMat, [0, 0.07, 0.25]);
+    } else if (pantsId === 'star-pajama') {
+      const waistStarGeo = track(new THREE.OctahedronGeometry(0.032, 0));
+      [-0.12, 0, 0.12].forEach((sx) => {
+        addMesh(waistMount, waistStarGeo, goldMat, [sx, -0.02, 0.235], [0, 0, 0], [1, 1, 0.45]);
+      });
+    }
+
+    [leftHipMount, rightHipMount].forEach((mount, sideIdx) => {
+      const side = sideIdx === 0 ? -1 : 1;
       const legWrap = new THREE.Mesh(thighShortGeo, pantsMat);
       legWrap.position.y = -0.08;
       mount.add(legWrap);
-      const cuff = new THREE.Mesh(cuffGeo, pantsId === 'royal-trousers' ? goldMat : trimMat);
+      const cuff = new THREE.Mesh(
+        cuffGeo,
+        pantsId === 'royal-trousers' || pantsId === 'star-pajama' ? goldMat : trimMat,
+      );
       cuff.position.y = -0.155;
       mount.add(cuff);
 
@@ -299,6 +526,17 @@ export function applyCharacterOutfit(
         const stripe = new THREE.Mesh(cuffGeo, trimMat);
         stripe.position.y = -0.08;
         mount.add(stripe);
+      } else if (pantsId === 'bubble-shorts') {
+        const puffGeo = track(new THREE.SphereGeometry(0.125, 16, 12));
+        addMesh(mount, puffGeo, pinkMat, [0, -0.07, 0], [0, 0, 0], [1.05, 0.85, 1.05]);
+      } else if (pantsId === 'mint-cargo') {
+        const pocketGeo = track(new THREE.BoxGeometry(0.055, 0.085, 0.1));
+        const flapGeo = track(new THREE.BoxGeometry(0.06, 0.03, 0.105));
+        addMesh(mount, pocketGeo, greenMat, [side * 0.105, -0.09, 0.01]);
+        addMesh(mount, flapGeo, trimMat, [side * 0.105, -0.04, 0.01]);
+      } else if (pantsId === 'star-pajama') {
+        const legStarGeo = track(new THREE.OctahedronGeometry(0.03, 0));
+        addMesh(mount, legStarGeo, goldMat, [0, -0.07, 0.1], [0, 0, 0], [1, 1, 0.45]);
       }
     });
   }
@@ -306,7 +544,16 @@ export function applyCharacterOutfit(
   // 4. SHOES
   const shoesId = cosmetics.shoesId ?? 'none';
   if (shoesId && shoesId !== 'none') {
-    const shoeMat = shoesId === 'star-boots' ? goldMat : mainMat;
+    const shoeMat =
+      shoesId === 'star-boots'
+        ? goldMat
+        : shoesId === 'strawberry-shoes'
+          ? pinkMat
+          : shoesId === 'rocket-boots'
+            ? skyMat
+            : shoesId === 'cloud-slippers'
+              ? trimMat
+              : mainMat;
     const overlayGeo = new THREE.CapsuleGeometry(0.09, 0.11, 8, 16);
     overlayGeo.rotateX(Math.PI / 2);
     overlayGeo.scale(1.04, 0.65, 1.06);
@@ -319,7 +566,16 @@ export function applyCharacterOutfit(
       cover.position.set(0, 0.005, 0.012);
       mount.add(cover);
 
-      const strap = new THREE.Mesh(strapGeo, trimMat);
+      const strap = new THREE.Mesh(
+        strapGeo,
+        shoesId === 'cloud-slippers'
+          ? pinkMat
+          : shoesId === 'strawberry-shoes'
+            ? greenMat
+            : shoesId === 'rocket-boots'
+              ? orangeMat
+              : trimMat,
+      );
       strap.position.set(0, 0.052, -0.032);
       mount.add(strap);
 
@@ -330,6 +586,24 @@ export function applyCharacterOutfit(
         wing.position.set(sideIdx === 0 ? -0.1 : 0.1, 0.04, -0.04);
         wing.rotation.set(-0.5, 0, sideIdx === 0 ? 0.5 : -0.5);
         mount.add(wing);
+      } else if (shoesId === 'strawberry-shoes') {
+        const leafGeo = track(new THREE.ConeGeometry(0.045, 0.07, 10));
+        addMesh(mount, leafGeo, greenMat, [0, 0.085, 0.07], [1.1, 0, 0]);
+        const dotGeo = track(new THREE.SphereGeometry(0.014, 8, 8));
+        addMesh(mount, dotGeo, trimMat, [-0.05, 0.045, 0.09]);
+        addMesh(mount, dotGeo, trimMat, [0.05, 0.045, 0.09]);
+        addMesh(mount, dotGeo, trimMat, [0, 0.06, 0.13]);
+      } else if (shoesId === 'rocket-boots') {
+        const side = sideIdx === 0 ? -1 : 1;
+        const flameGeo = track(new THREE.ConeGeometry(0.045, 0.13, 12));
+        addMesh(mount, flameGeo, orangeMat, [0, 0, -0.16], [-Math.PI / 2, 0, 0]);
+        const finGeo = track(new THREE.BoxGeometry(0.02, 0.07, 0.09));
+        addMesh(mount, finGeo, redMat, [side * 0.095, 0.02, -0.06], [0, 0, side * 0.3]);
+      } else if (shoesId === 'cloud-slippers') {
+        const puffGeo = track(new THREE.SphereGeometry(0.055, 14, 12));
+        addMesh(mount, puffGeo, trimMat, [-0.05, 0.055, 0.03], [0, 0, 0], [1, 0.75, 1]);
+        addMesh(mount, puffGeo, trimMat, [0.05, 0.055, 0.03], [0, 0, 0], [1, 0.75, 1]);
+        addMesh(mount, puffGeo, trimMat, [0, 0.07, 0.09], [0, 0, 0], [1, 0.75, 1]);
       }
     });
   }
@@ -387,6 +661,52 @@ export function applyCharacterOutfit(
       faceMount.add(pod);
     });
     faceMount.add(rim, rimBottom);
+  } else if (accessoryId === 'heart-shades') {
+    const lobeGeo = track(new THREE.SphereGeometry(0.047, 14, 12));
+    const pointGeo = track(new THREE.ConeGeometry(0.058, 0.1, 14));
+    const bridgeGeo = track(new THREE.BoxGeometry(0.05, 0.018, 0.02));
+    [-1, 1].forEach((side) => {
+      const cx = side * 0.108;
+      // Pink frame slightly larger, behind the dark lens.
+      [-1, 1].forEach((lobe) => {
+        addMesh(faceMount, lobeGeo, pinkMat, [cx + lobe * 0.036, 0.025, 0.012], [0, 0, 0], [1.18, 1.18, 0.45]);
+        addMesh(faceMount, lobeGeo, darkLensMat, [cx + lobe * 0.036, 0.025, 0.03], [0, 0, 0], [1, 1, 0.45]);
+      });
+      addMesh(faceMount, pointGeo, pinkMat, [cx, -0.04, 0.012], [0, 0, Math.PI], [1.18, 1.1, 0.4]);
+      addMesh(faceMount, pointGeo, darkLensMat, [cx, -0.04, 0.03], [0, 0, Math.PI], [1, 1, 0.4]);
+    });
+    addMesh(faceMount, bridgeGeo, pinkMat, [0, 0.03, 0.025]);
+  } else if (accessoryId === 'star-glasses') {
+    const frameGeo = starGeo(0.085, 0.028);
+    const lensGeo = track(new THREE.CylinderGeometry(0.032, 0.032, 0.02, 16));
+    lensGeo.rotateX(Math.PI / 2);
+    const bridgeGeo = track(new THREE.BoxGeometry(0.05, 0.016, 0.02));
+    [-1, 1].forEach((side) => {
+      addMesh(faceMount, frameGeo, goldMat, [side * 0.105, 0.01, 0.02], [0, side * 0.12, 0.15]);
+      addMesh(faceMount, lensGeo, darkLensMat, [side * 0.105, 0.01, 0.045]);
+    });
+    addMesh(faceMount, bridgeGeo, goldMat, [0, 0.025, 0.03]);
+  } else if (accessoryId === 'cat-eye-glasses') {
+    const rimGeo = track(new THREE.TorusGeometry(0.068, 0.014, 10, 22));
+    const lensGeo = track(new THREE.CylinderGeometry(0.055, 0.055, 0.012, 18));
+    lensGeo.rotateX(Math.PI / 2);
+    const wingGeo = track(new THREE.ConeGeometry(0.028, 0.07, 10));
+    const bridgeGeo = track(new THREE.BoxGeometry(0.05, 0.014, 0.018));
+    [-1, 1].forEach((side) => {
+      addMesh(
+        faceMount, lensGeo, cyanGlassMat,
+        [side * 0.105, 0.01, 0.008], [0, 0, side * 0.28], [1.25, 0.8, 1],
+      );
+      addMesh(
+        faceMount, rimGeo, pinkMat,
+        [side * 0.105, 0.01, 0.02], [0, 0, side * 0.28], [1.3, 0.85, 1],
+      );
+      addMesh(
+        faceMount, wingGeo, pinkMat,
+        [side * 0.195, 0.055, 0.015], [0, 0, -side * 1.1], [1, 1, 0.5],
+      );
+    });
+    addMesh(faceMount, bridgeGeo, pinkMat, [0, 0.02, 0.02]);
   }
 
   // 6. BACK ACCESSORY
@@ -446,6 +766,58 @@ export function applyCharacterOutfit(
     const loopR = new THREE.Mesh(loopGeo, goldMat);
     loopR.position.set(0.07, -0.07, -0.17);
     backMount.add(stem, loopL, loopR);
+  } else if (backId === 'butterfly-wings') {
+    const upperGeo = track(new THREE.SphereGeometry(0.16, 18, 14));
+    const lowerGeo = track(new THREE.SphereGeometry(0.13, 16, 12));
+    const spotGeo = track(new THREE.SphereGeometry(0.04, 12, 10));
+    const bodyGeo = track(new THREE.CapsuleGeometry(0.035, 0.22, 6, 12));
+    const headGeo = track(new THREE.SphereGeometry(0.045, 12, 10));
+    [-1, 1].forEach((side) => {
+      addMesh(
+        backMount, upperGeo, pinkMat,
+        [side * 0.2, 0.12, -0.06], [0, -side * 0.25, side * 0.45], [1.25, 0.75, 0.16],
+      );
+      addMesh(
+        backMount, lowerGeo, skyMat,
+        [side * 0.17, -0.1, -0.06], [0, -side * 0.25, -side * 0.35], [1.15, 0.7, 0.16],
+      );
+      addMesh(
+        backMount, spotGeo, trimMat,
+        [side * 0.3, 0.18, -0.09], [0, 0, 0], [1, 1, 0.35],
+      );
+    });
+    addMesh(backMount, bodyGeo, purpleMat, [0, 0, -0.07]);
+    addMesh(backMount, headGeo, purpleMat, [0, 0.18, -0.07]);
+  } else if (backId === 'rocket-jetpack') {
+    const bodyGeo = track(new THREE.CapsuleGeometry(0.11, 0.18, 8, 16));
+    const tipGeo = track(new THREE.ConeGeometry(0.1, 0.14, 16));
+    const tankGeo = track(new THREE.CapsuleGeometry(0.045, 0.16, 6, 12));
+    const windowGeo = track(new THREE.CylinderGeometry(0.055, 0.055, 0.03, 16));
+    windowGeo.rotateX(Math.PI / 2);
+    const flameGeo = track(new THREE.ConeGeometry(0.07, 0.16, 14));
+    const innerFlameGeo = track(new THREE.ConeGeometry(0.04, 0.1, 12));
+    addMesh(backMount, bodyGeo, skyMat, [0, 0, -0.1]);
+    addMesh(backMount, tipGeo, orangeMat, [0, 0.24, -0.1]);
+    [-1, 1].forEach((side) => {
+      addMesh(backMount, tankGeo, trimMat, [side * 0.15, -0.02, -0.09]);
+    });
+    addMesh(backMount, windowGeo, cyanGlassMat, [0, 0.06, -0.2]);
+    addMesh(backMount, track(new THREE.TorusGeometry(0.06, 0.014, 8, 18)), goldMat, [0, 0.06, -0.205]);
+    addMesh(backMount, flameGeo, orangeMat, [0, -0.27, -0.1], [0, 0, Math.PI]);
+    addMesh(backMount, innerFlameGeo, goldMat, [0, -0.25, -0.1], [0, 0, Math.PI]);
+  } else if (backId === 'turtle-shell') {
+    const shellGeo = track(new THREE.SphereGeometry(0.24, 22, 16));
+    const rimGeo = track(new THREE.TorusGeometry(0.235, 0.028, 10, 26));
+    const plateGeo = track(new THREE.CylinderGeometry(0.09, 0.09, 0.035, 6));
+    plateGeo.rotateX(Math.PI / 2);
+    const spotGeo = track(new THREE.SphereGeometry(0.04, 12, 10));
+    addMesh(backMount, shellGeo, greenMat, [0, 0, -0.08], [0, 0, 0], [1.05, 1.15, 0.55]);
+    addMesh(backMount, rimGeo, mintMat, [0, 0, -0.16], [0, 0, 0], [1, 1.12, 1]);
+    addMesh(backMount, plateGeo, mintMat, [0, 0, -0.2]);
+    [-1, 1].forEach((side) => {
+      addMesh(backMount, spotGeo, mintMat, [side * 0.13, 0.13, -0.19], [0, 0, 0], [1, 1, 0.35]);
+      addMesh(backMount, spotGeo, mintMat, [side * 0.14, -0.14, -0.185], [0, 0, 0], [1, 1, 0.35]);
+    });
   }
 
   // 7. HAND PROP (mounted cleanly in left hand)
@@ -492,6 +864,35 @@ export function applyCharacterOutfit(
     const swirl = new THREE.Mesh(swirlGeo, trimMat);
     swirl.position.set(0, 0.3, 0.102);
     leftHandMount.add(stick, candy, swirl);
+  } else if (handId === 'bubble-wand') {
+    const stickGeo = track(new THREE.CylinderGeometry(0.014, 0.014, 0.34, 10));
+    const ringGeo = track(new THREE.TorusGeometry(0.075, 0.016, 10, 22));
+    const bubbleGeo = track(new THREE.SphereGeometry(0.055, 16, 12));
+    addMesh(leftHandMount, stickGeo, trimMat, [0, 0.13, 0.04], [0.25, 0, 0]);
+    addMesh(leftHandMount, ringGeo, pinkMat, [0, 0.32, 0.085], [0.25, 0, 0]);
+    addMesh(leftHandMount, bubbleGeo, bubbleMat, [0.08, 0.43, 0.1]).castShadow = false;
+    addMesh(leftHandMount, bubbleGeo, bubbleMat, [-0.07, 0.4, 0.09], [0, 0, 0], [0.65, 0.65, 0.65])
+      .castShadow = false;
+  } else if (handId === 'ice-cream') {
+    const coneGeo = track(new THREE.ConeGeometry(0.075, 0.2, 16));
+    const scoopGeo = track(new THREE.SphereGeometry(0.085, 18, 14));
+    const topScoopGeo = track(new THREE.SphereGeometry(0.07, 16, 12));
+    const cherryGeo = track(new THREE.SphereGeometry(0.03, 12, 10));
+    const sprinkleGeo = track(new THREE.SphereGeometry(0.012, 8, 8));
+    addMesh(leftHandMount, coneGeo, cocoaMat, [0, 0.18, 0.05], [0.2, 0, Math.PI]);
+    addMesh(leftHandMount, scoopGeo, pinkMat, [0, 0.32, 0.07]);
+    addMesh(leftHandMount, topScoopGeo, trimMat, [0.02, 0.41, 0.08]);
+    addMesh(leftHandMount, cherryGeo, redMat, [0.02, 0.49, 0.08]);
+    addMesh(leftHandMount, sprinkleGeo, skyMat, [-0.04, 0.35, 0.14]);
+    addMesh(leftHandMount, sprinkleGeo, goldMat, [0.045, 0.3, 0.14]);
+    addMesh(leftHandMount, sprinkleGeo, mintMat, [0.01, 0.43, 0.145]);
+  } else if (handId === 'toy-microphone') {
+    const handleGeo = track(new THREE.CapsuleGeometry(0.032, 0.18, 6, 12));
+    const headGeo = track(new THREE.SphereGeometry(0.085, 18, 14));
+    addMesh(leftHandMount, handleGeo, purpleMat, [0, 0.1, 0.04], [0.25, 0, 0]);
+    addMesh(leftHandMount, headGeo, skyMat, [0, 0.3, 0.085]);
+    addMesh(leftHandMount, flatTorusGeo(0.085, 0.014, 20), goldMat, [0, 0.3, 0.085], [0.25, 0, 0]);
+    addMesh(leftHandMount, starGeo(0.04, 0.018), goldMat, [0, 0.3, 0.17]);
   }
 
   // 8. SPECIAL ACCESSORY
@@ -511,6 +912,51 @@ export function applyCharacterOutfit(
       s.position.set(side * 0.56, 0.52, 0.06);
       specialMount.add(s);
     });
+  } else if (specialId === 'rainbow-orbit') {
+    const rings: Array<[number, THREE.Material, number]> = [
+      [0.36, pinkMat, 0.42],
+      [0.43, orangeMat, 0.34],
+      [0.5, mintMat, 0.5],
+    ];
+    rings.forEach(([radius, mat, tilt]) => {
+      addMesh(
+        specialMount, flatTorusGeo(radius, 0.017, 36), mat,
+        [0, 0.58, 0], [tilt, 0, 0.1],
+      ).castShadow = false;
+    });
+  } else if (specialId === 'bubble-orbit') {
+    const bubbleGeo = track(new THREE.SphereGeometry(0.05, 14, 12));
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const scale = 0.7 + (i % 3) * 0.3;
+      addMesh(
+        specialMount, bubbleGeo, bubbleMat,
+        [Math.cos(a) * 0.52, 0.55 + Math.sin(a * 2) * 0.16, Math.sin(a) * 0.3],
+        [0, 0, 0], [scale, scale, scale],
+      ).castShadow = false;
+    }
+  } else if (specialId === 'mini-planets') {
+    const planetGeo = track(new THREE.SphereGeometry(0.11, 18, 14));
+    const planet2Geo = track(new THREE.SphereGeometry(0.085, 16, 12));
+    const moonGeo = track(new THREE.SphereGeometry(0.035, 12, 10));
+    const ringGeo = track(new THREE.TorusGeometry(0.17, 0.018, 10, 26));
+    addMesh(specialMount, planetGeo, purpleMat, [-0.56, 0.68, 0.02]);
+    addMesh(specialMount, ringGeo, goldMat, [-0.56, 0.68, 0.02], [1.15, 0.3, 0]);
+    addMesh(specialMount, planet2Geo, orangeMat, [0.56, 0.46, 0.05]);
+    addMesh(specialMount, moonGeo, trimMat, [0.69, 0.58, 0.08]);
+    addMesh(specialMount, starGeo(0.045, 0.02), goldMat, [0.1, 0.95, -0.05]);
+  } else if (specialId === 'champion-aura') {
+    // Registered (locked) in the catalog before; model it so it shows if unlocked.
+    addMesh(specialMount, flatTorusGeo(0.3, 0.03, 32), redMat, [0, 0.96, 0.01]);
+    addMesh(specialMount, flatTorusGeo(0.235, 0.018, 28), goldMat, [0, 0.96, 0.01]);
+    const sparkGeo = track(new THREE.OctahedronGeometry(0.045, 0));
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      addMesh(
+        specialMount, sparkGeo, goldMat,
+        [Math.cos(a) * 0.38, 0.96, 0.01 + Math.sin(a) * 0.38],
+      );
+    }
   }
 
   return {

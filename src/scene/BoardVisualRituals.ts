@@ -12,7 +12,7 @@ export interface ActiveVisualRitual {
   dispose: () => void;
 }
 
-class MeshBucket {
+export class MeshBucket {
   readonly root = new THREE.Group();
   readonly geometries: THREE.BufferGeometry[] = [];
   readonly materials: THREE.Material[] = [];
@@ -40,7 +40,7 @@ class MeshBucket {
   };
 }
 
-function makeStarMesh(bucket: MeshBucket, radius: number, color: string): THREE.Group {
+export function makeStarMesh(bucket: MeshBucket, radius: number, color: string): THREE.Group {
   const g = new THREE.Group();
   const mat = bucket.trackMat(
     new THREE.MeshStandardMaterial({

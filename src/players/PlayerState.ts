@@ -69,6 +69,8 @@ export interface PlayerBoardStats {
   specialTilesVisited: SpecialTileVisitRecord[];
   pearlsCollected?: number;
   mechanicTriggersCount?: number;
+  /** Undersea octopus grab: skip this player's next turn (consumed on advance). */
+  skipNextTurn?: boolean;
 }
 
 export interface PlayerState {

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { AnimationManager } from '../animation/AnimationManager';
+import { audioManager } from '../audio/AudioManager';
 import { createBoardEnvironment } from '../board/environment/BoardEnvironmentFactory';
 import type { BoardEnvironmentHandles } from '../board/environment/types';
 import type { BoardDefinition, BoardTileDefinition } from '../board/types';
@@ -18,11 +19,20 @@ import {
   createCeremonyCrown,
   createDuelArenaStage,
   createItemUsageRitual,
-  createTeleportPortalRig,
   type ActiveVisualRitual,
   type DuelStageRig,
 } from './BoardVisualRituals';
 import { Dice3D } from './Dice3D';
+import { MapMonsterRig } from './MapMonsterRig';
+import {
+  createTileEffectRitual,
+  createWarpCarryRitual,
+  resolveTileEffectKind,
+  resolveWarpCarryKind,
+  type TileActorPose,
+  type TileEffectContext,
+  type TileEffectKind,
+} from './TileEffectAnimations';
 
 export type BoardCameraMode =
   | 'overview'
@@ -52,6 +62,9 @@ interface BoardActor {
   scaleMul: number;
   ritualYOffset: number;
   ritualSpinYaw: number;
+  ritualSquashY: number;
+  ritualSquashXZ: number;
+  ritualWorldPos: THREE.Vector3 | null;
   isHopping: boolean;
   hopStartMs: number;
   hopStartPos: THREE.Vector3;
@@ -147,6 +160,7 @@ export class BoardGameScene {
   private camera: THREE.PerspectiveCamera;
   private controls: OrbitControls;
   private island: BoardEnvironmentHandles;
+  private monsterRig: MapMonsterRig;
   private dice: Dice3D;
   private turnOrderDiceMap = new Map<string, Dice3D>();
   private turnOrderLineupActive = false;
@@ -154,6 +168,27 @@ export class BoardGameScene {
 
   // Active transient 3D visual rituals (items, teleport portals)
   private activeRituals: ActiveVisualRitual[] = [];
+
+  // Dedicated per-tile landing performance + warp carry (TileEffectAnimations).
+  // At most one of each; both are safety-timed so flow can never stall on them.
+  private activeTileEffect: {
+    playerId: string;
+    kind: TileEffectKind;
+    poseDetached: boolean;
+    finish: (fireCallbacks: boolean) => void;
+  } | null = null;
+  private activeWarpCarry: { finish: (fireCallbacks: boolean) => void } | null = null;
+  private lastTileEffectKey = '';
+  private lastTileEffectAtMs = 0;
+  // Outcome signals App already emits around a landing (coin gain/loss, item
+  // received, celebrate/fall hint), used to pick e.g. hammer vs clover shield.
+  private landingSignals: {
+    playerId: string;
+    coinDeltaSign: -1 | 0 | 1;
+    receivedItem: boolean;
+    hint: 'celebrate' | 'fall' | 'idle' | null;
+    atMs: number;
+  } | null = null;
 
   // Battle Duel 3D Stage & Twin Dice
   private duelActive = false;
@@ -285,6 +320,8 @@ export class BoardGameScene {
     this.camera.position.copy(this.desiredCamPos);
     this.controls.target.copy(this.desiredTarget);
     this.scene.add(this.island.group);
+    this.monsterRig = new MapMonsterRig(this.board);
+    this.scene.add(this.monsterRig.group);
 
     this.dice = new Dice3D(maxAniso);
     this.scene.add(this.dice.root);
@@ -339,6 +376,7 @@ export class BoardGameScene {
   }
 
   setRoundTheme(round: number, totalRounds: number): void {
+    this.monsterRig.setRound(round);
     this.island.setRoundTheme(round, totalRounds);
     const sky = this.island.getSkyLightingState(round, totalRounds);
     this.scene.background = new THREE.Color(sky.backgroundHex);
@@ -409,6 +447,9 @@ export class BoardGameScene {
         scaleMul: 1,
         ritualYOffset: 0,
         ritualSpinYaw: 0,
+        ritualSquashY: 1,
+        ritualSquashXZ: 1,
+        ritualWorldPos: null,
         isHopping: false,
         hopStartMs: 0,
         hopStartPos: new THREE.Vector3(),
@@ -463,6 +504,9 @@ export class BoardGameScene {
       return;
     }
 
+    // Hopping onward (pass-through / extra steps) releases tile-effect pose
+    // control; its props finish at the tile they belong to.
+    this.detachTileEffectPose(playerId);
     actor.currentTileId = nextTileId;
     this.syncTileOccupancyPositions(false);
 
@@ -513,6 +557,198 @@ export class BoardGameScene {
     this.activeRituals.push(ritual);
   }
 
+  /* ---------------------------------------------------------------- */
+  /* Dedicated tile-effect performances (TileEffectAnimations)         */
+  /* ---------------------------------------------------------------- */
+
+  private resetActorPose(actor: BoardActor): void {
+    actor.scaleMul = 1;
+    actor.ritualYOffset = 0;
+    actor.ritualSpinYaw = 0;
+    actor.ritualSquashY = 1;
+    actor.ritualSquashXZ = 1;
+    actor.ritualWorldPos = null;
+  }
+
+  private applyActorPose(actor: BoardActor, pose: TileActorPose): void {
+    if (pose.scaleMul !== undefined) actor.scaleMul = pose.scaleMul;
+    if (pose.squashY !== undefined) actor.ritualSquashY = pose.squashY;
+    if (pose.squashXZ !== undefined) actor.ritualSquashXZ = pose.squashXZ;
+    if (pose.yOffset !== undefined) actor.ritualYOffset = pose.yOffset;
+    if (pose.spinYaw !== undefined) actor.ritualSpinYaw = pose.spinYaw;
+    if (pose.worldPos !== undefined) {
+      actor.ritualWorldPos = pose.worldPos ? pose.worldPos.clone() : null;
+    }
+  }
+
+  private makeTileEffectContext(
+    actor: BoardActor,
+    anchor: THREE.Vector3,
+    headingYaw: number,
+    signals: { coinDeltaSign: -1 | 0 | 1; receivedItem: boolean; hint: 'celebrate' | 'fall' | 'idle' | null },
+    poseGate: () => boolean,
+  ): TileEffectContext {
+    return {
+      anchor,
+      headingYaw,
+      playerColorHex: actor.colorHex,
+      coinDeltaSign: signals.coinDeltaSign,
+      receivedItem: signals.receivedItem,
+      hint: signals.hint,
+      pose: (pose) => {
+        if (poseGate()) this.applyActorPose(actor, pose);
+      },
+      anim: (id, durSec) => {
+        AnimationManager.triggerContextAnimation(actor.animator, id, {
+          oneShot: true,
+          durationSec: durSec,
+          returnTo: 'idle',
+        });
+      },
+      emit: (effect, pos, colorHex) => {
+        this.particles.emit(effect, pos, colorHex ? { overrideColor: colorHex } : undefined);
+      },
+      sfx: (id) => audioManager.play(id),
+      shake: (magnitude, durSec) => this.cameraTransition.triggerShake(magnitude, durSec),
+      haptic: (level) => audioManager.haptic(level),
+    };
+  }
+
+  /**
+   * Run a ritual with a hard safety timeout: if the render loop stalls
+   * (hidden tab, GPU hitch) the ritual is force-finished and its callbacks
+   * still fire exactly once, so game flow never waits on an animation.
+   */
+  private startManagedRitual(
+    ritual: ActiveVisualRitual,
+    onDone: () => void,
+  ): (fireCallbacks: boolean) => void {
+    let finished = false;
+    const finish = (fireCallbacks: boolean) => {
+      if (finished) return;
+      finished = true;
+      window.clearTimeout(safetyTimer);
+      const idx = this.activeRituals.indexOf(ritual);
+      if (idx >= 0) this.activeRituals.splice(idx, 1);
+      try {
+        ritual.dispose();
+      } catch {
+        // Disposal must never break flow.
+      }
+      if (fireCallbacks) onDone();
+    };
+    const safetyTimer = window.setTimeout(() => finish(true), ritual.durationMs + 600);
+    const loopComplete = ritual.onComplete;
+    ritual.onComplete = () => {
+      loopComplete?.();
+      finish(true);
+    };
+    this.scene.add(ritual.root);
+    this.activeRituals.push(ritual);
+    return finish;
+  }
+
+  /**
+   * Play the dedicated landing performance for a tile. Called automatically
+   * from triggerTilePulse on landings; also public so flow code can trigger
+   * a specific kind (e.g. 'star-purchase') explicitly. Returns false when
+   * the actor/tile is unknown — callers never need to wait on it.
+   */
+  playTileEffectAnimation(
+    playerId: string,
+    tileId: string,
+    options?: {
+      kind?: TileEffectKind;
+      coinDeltaSign?: -1 | 0 | 1;
+      receivedItem?: boolean;
+      hint?: 'celebrate' | 'fall' | 'idle' | null;
+      onComplete?: () => void;
+    },
+  ): boolean {
+    const actor = this.actors.get(playerId);
+    const tile = this.board.tiles.find((t) => t.id === tileId);
+    if (!actor || !tile || this.disposed) {
+      options?.onComplete?.();
+      return false;
+    }
+    // One tile performance at a time; a new landing supersedes the old one
+    // (its completion callback still fires so nothing can stall on it).
+    this.activeTileEffect?.finish(true);
+    this.activeTileEffect = null;
+    this.resetActorPose(actor);
+
+    const kind = options?.kind ?? resolveTileEffectKind(tile);
+    const entry: NonNullable<BoardGameScene['activeTileEffect']> = {
+      playerId,
+      kind,
+      poseDetached: false,
+      finish: () => {},
+    };
+    try {
+      const ctx = this.makeTileEffectContext(
+        actor,
+        actor.model.joints.root.position.clone(),
+        actor.desiredHeadingYaw,
+        {
+          coinDeltaSign: options?.coinDeltaSign ?? 0,
+          receivedItem: options?.receivedItem ?? false,
+          hint: options?.hint ?? null,
+        },
+        () => !entry.poseDetached && this.activeTileEffect === entry,
+      );
+      const ritual = createTileEffectRitual(kind, ctx, performance.now());
+      entry.finish = this.startManagedRitual(ritual, () => {
+        if (this.activeTileEffect === entry) this.activeTileEffect = null;
+        if (!entry.poseDetached) this.resetActorPose(actor);
+        options?.onComplete?.();
+      });
+      this.activeTileEffect = entry;
+      this.lastTileEffectKey = `${playerId}:${tileId}:${kind}`;
+      this.lastTileEffectAtMs = performance.now();
+      return true;
+    } catch {
+      this.resetActorPose(actor);
+      options?.onComplete?.();
+      return false;
+    }
+  }
+
+  /** Release pose control (actor is about to hop / duel / podium) while
+   *  letting the props finish and dispose on schedule. */
+  private detachTileEffectPose(playerId?: string): void {
+    const entry = this.activeTileEffect;
+    if (!entry || entry.poseDetached) return;
+    if (playerId && entry.playerId !== playerId) return;
+    entry.poseDetached = true;
+    const actor = this.actors.get(entry.playerId);
+    if (actor) this.resetActorPose(actor);
+  }
+
+  private recordLandingSignal(
+    playerId: string,
+    patch: Partial<{ coinDeltaSign: -1 | 0 | 1; receivedItem: boolean; hint: 'celebrate' | 'fall' | 'idle' | null }>,
+  ): void {
+    const now = performance.now();
+    const prev = this.landingSignals;
+    if (!prev || prev.playerId !== playerId || now - prev.atMs > 600) {
+      this.landingSignals = {
+        playerId,
+        coinDeltaSign: 0,
+        receivedItem: false,
+        hint: null,
+        atMs: now,
+      };
+    }
+    Object.assign(this.landingSignals!, patch, { atMs: now });
+  }
+
+  /**
+   * Warp performance: the actor is physically grabbed and flown to the
+   * destination — crane claw for warp tiles, tornado for random-warp,
+   * giant bubble for sea portals (also used by the warp-feather item).
+   * onMidpoint fires mid-flight (actor relocated), onComplete on set-down;
+   * both are guaranteed by the managed-ritual safety timeout.
+   */
   playTeleportRitual(
     playerId: string,
     destTileId: string,
@@ -525,55 +761,90 @@ export class BoardGameScene {
       onComplete?.();
       return;
     }
+    // The carry supersedes any landing performance on the source tile.
+    this.activeTileEffect?.finish(true);
+    this.activeTileEffect = null;
+    this.activeWarpCarry?.finish(true);
+    this.activeWarpCarry = null;
+    this.resetActorPose(actor);
 
+    const srcTile = this.board.tiles.find((t) => t.id === actor.currentTileId);
+    const kind = resolveWarpCarryKind(srcTile);
     const srcPos = actor.model.joints.root.position.clone();
     const destPos = this.getTilePositionVec(destTileId);
     this.setCameraMode('event-focus', playerId);
-    AnimationManager.triggerContextAnimation(actor.animator, 'teleport', {
-      oneShot: true,
-      durationSec: 1.45,
-      returnTo: 'idle',
-    });
+    const dx = destPos.x - srcPos.x;
+    const dz = destPos.z - srcPos.z;
+    if (dx * dx + dz * dz > 0.001) {
+      actor.desiredHeadingYaw = Math.atan2(dx, dz);
+    }
+    actor.isHopping = false;
     this.particles.emit('teleport', { x: srcPos.x, y: srcPos.y + 0.9, z: srcPos.z });
-    this.cameraTransition.triggerShake(0.24, 0.22);
+    this.cameraTransition.triggerShake(0.2, 0.2);
 
-    const rig = createTeleportPortalRig(
-      srcPos,
-      destPos,
-      performance.now(),
-      () => {
-        actor.isHopping = false;
+    let midpointFired = false;
+    const fireMidpoint = () => {
+      if (midpointFired) return;
+      midpointFired = true;
+      // Factory claw-swap: the rival on the destination tile is moved back
+      // to the monster danger tile the actor was grabbed from.
+      const originTileId = actor.currentTileId;
+      if (originTileId !== destTileId && this.monsterRig.isDangerTile(originTileId)) {
+        for (const other of this.actors.values()) {
+          if (other !== actor && other.currentTileId === destTileId) {
+            other.isHopping = false;
+            other.currentTileId = originTileId;
+          }
+        }
+      }
+      actor.currentTileId = destTileId;
+      this.syncTileOccupancyPositions(false);
+      this.island.triggerTilePulse(destTileId, '#00B8D9');
+      onMidpoint?.();
+    };
+
+    try {
+      const ctx = this.makeTileEffectContext(
+        actor,
+        srcPos,
+        actor.desiredHeadingYaw,
+        { coinDeltaSign: 0, receivedItem: false, hint: null },
+        () => true,
+      );
+      const ritual = createWarpCarryRitual(
+        kind,
+        srcPos,
+        destPos,
+        ctx,
+        performance.now(),
+        fireMidpoint,
+        () => {},
+      );
+      const finish = this.startManagedRitual(ritual, () => {
+        fireMidpoint();
+        this.activeWarpCarry = null;
+        this.resetActorPose(actor);
         actor.currentTileId = destTileId;
         this.syncTileOccupancyPositions(true);
-        const landedPos = actor.model.joints.root.position;
-        this.particles.emit('teleport', { x: landedPos.x, y: landedPos.y + 0.9, z: landedPos.z });
-        this.island.triggerTilePulse(destTileId, '#00B8D9');
-        this.cameraTransition.triggerShake(0.26, 0.25);
-        onMidpoint?.();
-      },
-      (scaleMul, yOffset, spinYaw) => {
-        actor.scaleMul = scaleMul;
-        actor.ritualYOffset = yOffset;
-        actor.ritualSpinYaw = spinYaw;
-      },
-      () => {
-        actor.scaleMul = 1;
-        actor.ritualYOffset = 0;
-        actor.ritualSpinYaw = 0;
+        actor.desiredHeadingYaw = this.getOutgoingHeadingYaw(destTileId);
         AnimationManager.triggerContextAnimation(actor.animator, 'land', {
           oneShot: true,
           durationSec: 0.35,
           returnTo: 'idle',
         });
         onComplete?.();
-      },
-    );
-
-    this.scene.add(rig.root);
-    this.activeRituals.push(rig);
+      });
+      this.activeWarpCarry = { finish };
+    } catch {
+      this.resetActorPose(actor);
+      fireMidpoint();
+      this.syncTileOccupancyPositions(true);
+      onComplete?.();
+    }
   }
 
   startBattleDuelCeremony(challengerId: string, opponentId: string | null): void {
+    this.detachTileEffectPose();
     this.endBattleDuelCeremony(false);
     this.duelActive = true;
     this.duelChallengerId = challengerId;
@@ -726,6 +997,13 @@ export class BoardGameScene {
   playActorOneShot(playerId: string, anim: CharacterAnimationId, durationSec?: number): void {
     const actor = this.actors.get(playerId);
     if (!actor) return;
+    // Map monster attack: lunge at the player who fell on its danger tile.
+    if (anim === 'fall') {
+      this.monsterRig.lungeIfDanger(actor.currentTileId, actor.model.joints.root.position);
+    }
+    if (anim === 'celebrate' || anim === 'fall') {
+      this.recordLandingSignal(playerId, { hint: anim });
+    }
     AnimationManager.triggerContextAnimation(actor.animator, anim, {
       oneShot: true,
       durationSec,
@@ -739,6 +1017,11 @@ export class BoardGameScene {
     tileId?: string,
     overrideColor?: string,
   ): void {
+    if (playerId) {
+      if (effectId === 'coin-gain') this.recordLandingSignal(playerId, { coinDeltaSign: 1 });
+      else if (effectId === 'coin-loss') this.recordLandingSignal(playerId, { coinDeltaSign: -1 });
+      else if (effectId === 'item-use') this.recordLandingSignal(playerId, { receivedItem: true });
+    }
     let origin = { x: 0, y: 1.0, z: 0 };
     if (playerId) {
       const actor = this.actors.get(playerId);
@@ -771,6 +1054,49 @@ export class BoardGameScene {
 
   triggerTilePulse(tileId: string, colorHex?: string): void {
     this.island.triggerTilePulse(tileId, colorHex);
+    this.scheduleTileEffectForPulse(tileId);
+  }
+
+  /**
+   * Landing hook without flow changes: App pulses the landed tile on every
+   * tile resolution (and the start/star tile when passing through). Defer
+   * one microtask so the outcome signals App emits in the same synchronous
+   * block (coin gain/loss, item, celebrate/fall, warp carry, duel start)
+   * are known before choosing the performance. Pulses that are not a
+   * landing — e.g. the relocated star tile, where the focused actor is
+   * standing elsewhere — are ignored.
+   */
+  private scheduleTileEffectForPulse(tileId: string): void {
+    queueMicrotask(() => {
+      if (this.disposed || this.activeWarpCarry) return;
+      if (this.duelActive || this.podiumActive || this.turnOrderLineupActive) return;
+      const tile = this.board.tiles.find((t) => t.id === tileId);
+      if (!tile) return;
+      // Warp tiles are performed by the carry rig, not a stationary effect.
+      if (tile.type === 'warp' || tile.type === 'random-warp') return;
+
+      let actor = this.focusedPlayerId ? this.actors.get(this.focusedPlayerId) : undefined;
+      if (!actor || actor.currentTileId !== tileId) {
+        const onTile = [...this.actors.values()].filter((a) => a.currentTileId === tileId);
+        const signalled = onTile.find((a) => this.landingSignals?.playerId === a.playerId);
+        actor = signalled ?? (onTile.length === 1 ? onTile[0] : undefined);
+      }
+      if (!actor || actor.currentTileId !== tileId || actor.isHopping) return;
+
+      const kind = resolveTileEffectKind(tile);
+      const key = `${actor.playerId}:${tileId}:${kind}`;
+      const now = performance.now();
+      if (key === this.lastTileEffectKey && now - this.lastTileEffectAtMs < 700) return;
+
+      const signals = this.landingSignals;
+      const fresh = signals && signals.playerId === actor.playerId && now - signals.atMs < 600;
+      this.playTileEffectAnimation(actor.playerId, tileId, {
+        kind,
+        coinDeltaSign: fresh ? signals.coinDeltaSign : 0,
+        receivedItem: fresh ? signals.receivedItem : false,
+        hint: fresh ? signals.hint : null,
+      });
+    });
   }
 
   triggerStarCelebration(playerId: string): void {
@@ -780,10 +1106,17 @@ export class BoardGameScene {
     this.particles.emit('star-gain', { x: pos.x, y: pos.y + 1.15, z: pos.z });
     this.cameraTransition.triggerShake(0.42, 0.34);
     if (actor) {
-      AnimationManager.triggerContextAnimation(actor.animator, 'celebrate', {
-        oneShot: true,
-        durationSec: 1.8,
+      // Full star performance: descending giant star, halo, reach-up pose.
+      const played = this.playTileEffectAnimation(playerId, actor.currentTileId, {
+        kind: 'star-purchase',
+        hint: 'celebrate',
       });
+      if (!played) {
+        AnimationManager.triggerContextAnimation(actor.animator, 'celebrate', {
+          oneShot: true,
+          durationSec: 1.8,
+        });
+      }
     }
   }
 
@@ -868,6 +1201,7 @@ export class BoardGameScene {
   }
 
   enterTurnOrderLineup(players: PlayerConfig[]): void {
+    this.detachTileEffectPose();
     this.disposeTurnOrderDice();
     this.turnOrderLineupActive = true;
     const [ax, ay, az] = this.island.getLineupAnchor?.() ?? [0, 0.68, 5.8];
@@ -945,10 +1279,23 @@ export class BoardGameScene {
     this.turnOrderDiceMap.clear();
   }
 
+  /** Podium slot X by sorted position: visual order 2-1-3 (4 players: 4-2-1-3). */
+  private podiumSlotX(sortedIndex: number, count: number, spacing: number): number {
+    const visualPosBySorted: Record<number, number[]> = {
+      1: [0],
+      2: [1, 0],
+      3: [1, 0, 2],
+      4: [2, 1, 3, 0],
+    };
+    const visualPos = visualPosBySorted[count]?.[sortedIndex] ?? sortedIndex;
+    return (visualPos - (count - 1) / 2) * spacing;
+  }
+
   enterPodiumCeremony(
     playersInOrder: { playerId: string; stars: number; rank: number }[],
     stage: 'grounded' | 'stars' | 'award-reveal' | 'crowned' = 'grounded',
   ): void {
+    this.detachTileEffectPose();
     this.exitPodiumCeremony(false);
     this.endBattleDuelCeremony(false);
     this.turnOrderLineupActive = false;
@@ -988,9 +1335,17 @@ export class BoardGameScene {
     rimGeo.rotateX(Math.PI / 2);
     this.podiumGeometries.push(unitColGeo, rimGeo);
 
-    playersInOrder.forEach((entry, idx) => {
+    const sortedByRank = [...playersInOrder].sort((a, b) => a.rank - b.rank);
+    const slotXByPlayerId = new Map(
+      sortedByRank.map((entry, sortedIdx) => [
+        entry.playerId,
+        this.podiumSlotX(sortedIdx, count, spacing),
+      ]),
+    );
+
+    playersInOrder.forEach((entry) => {
       const actor = this.actors.get(entry.playerId);
-      const slotX = (idx - (count - 1) / 2) * spacing;
+      const slotX = slotXByPlayerId.get(entry.playerId) ?? 0;
       const slotZ = 0.12;
       const playerTint = actor ? actor.colorHex : '#94A3B8';
 
@@ -1066,12 +1421,39 @@ export class BoardGameScene {
     let championSlotZ = 0.12;
     let foundChamp = false;
 
+    // Crowned: re-slot by final rank (bonus-star awards may have flipped the
+    // order since the ceremony started) and settle onto the 1/2/3 podium.
+    if (stage === 'crowned') {
+      const count = Math.max(1, rankedPlayers.length);
+      const spacing = count >= 4 ? 1.65 : 1.95;
+      [...rankedPlayers]
+        .sort((a, b) => a.rank - b.rank)
+        .forEach((entry, sortedIdx) => {
+          const col = this.podiumColumns.get(entry.playerId);
+          if (!col) return;
+          col.slotX = this.podiumSlotX(sortedIdx, count, spacing);
+          const actor = this.actors.get(entry.playerId);
+          if (actor) {
+            actor.targetWorldPos.x = this.podiumAnchor.x + col.slotX;
+            actor.targetWorldPos.z = this.podiumAnchor.z + col.slotZ;
+          }
+        });
+    }
+
+    const podiumHeightByRank = (rank: number): number =>
+      rank === 1 ? 1.6 : rank === 2 ? 1.1 : rank === 3 ? 0.72 : 0.3;
+
     for (const entry of rankedPlayers) {
       const col = this.podiumColumns.get(entry.playerId);
       const actor = this.actors.get(entry.playerId);
       if (!col) continue;
 
-      const targetH = stage === 'grounded' ? 0.06 : 0.08 + entry.stars * unitPerStar;
+      const targetH =
+        stage === 'grounded'
+          ? 0.06
+          : stage === 'crowned'
+            ? podiumHeightByRank(entry.rank)
+            : 0.08 + entry.stars * unitPerStar;
       col.targetHeight = targetH;
 
       const isChamp = entry.rank === 1 && stage === 'crowned';
@@ -1080,6 +1462,12 @@ export class BoardGameScene {
       if (isChamp) {
         col.targetBodyColor.set('#FFBA08');
         col.targetRimColor.set('#FFE066');
+      } else if (stage === 'crowned' && entry.rank === 2) {
+        col.targetBodyColor.set('#CBD5E1');
+        col.targetRimColor.set('#F1F5F9');
+      } else if (stage === 'crowned' && entry.rank === 3) {
+        col.targetBodyColor.set('#CD7F32');
+        col.targetRimColor.set('#E8A15C');
       } else if (isHighlighted) {
         col.targetBodyColor.set('#FDE047');
         col.targetRimColor.set('#F59E0B');
@@ -1141,6 +1529,14 @@ export class BoardGameScene {
           y: this.podiumAnchor.y + 3.2,
           z: this.podiumAnchor.z,
         });
+        // Firework volley over the whole podium (periodic bursts continue in animate)
+        for (const dx of [-2.4, 0, 2.4]) {
+          this.particles.emit('firework', {
+            x: this.podiumAnchor.x + dx,
+            y: this.podiumAnchor.y + 3.1 + Math.abs(dx) * 0.18,
+            z: this.podiumAnchor.z - 0.8,
+          });
+        }
       } else {
         this.podiumCrownVisible = false;
         this.podiumCrown.group.visible = false;
@@ -1454,6 +1850,7 @@ export class BoardGameScene {
     const dt = Math.min(delta, 0.05);
 
     this.island.update(elapsed, dt);
+    this.monsterRig.update(dt, elapsed);
     this.dice.updateCameraReference(this.camera.position, this.camera.up);
     this.dice.update(dt);
     for (const die of this.turnOrderDiceMap.values()) {
@@ -1473,11 +1870,23 @@ export class BoardGameScene {
       }
     }
 
-    // Update transient 3D visual rituals (items & teleport portals)
+    // Update transient 3D visual rituals (items, tile effects, warp carry)
     for (let i = this.activeRituals.length - 1; i >= 0; i--) {
       const ritual = this.activeRituals[i];
       const normT = Math.min(1, Math.max(0, (now - ritual.startedAtMs) / ritual.durationMs));
-      ritual.update(normT, dt, elapsed);
+      try {
+        ritual.update(normT, dt, elapsed);
+      } catch {
+        // A broken performance ends immediately; flow callbacks still fire.
+        if (!ritual.completed) {
+          ritual.completed = true;
+          const cb = ritual.onComplete;
+          ritual.dispose();
+          this.activeRituals.splice(i, 1);
+          cb?.();
+        }
+        continue;
+      }
       if (normT >= 1 && !ritual.completed) {
         ritual.completed = true;
         const cb = ritual.onComplete;
@@ -1500,7 +1909,14 @@ export class BoardGameScene {
         );
         col.cylinderMesh.scale.y = Math.max(0.04, col.currentHeight);
         col.cylinderMesh.position.y = col.currentHeight * 0.5;
+        col.cylinderMesh.position.x = THREE.MathUtils.damp(
+          col.cylinderMesh.position.x,
+          col.slotX,
+          heightLambda,
+          dt,
+        );
         col.rimMesh.position.y = col.currentHeight;
+        col.rimMesh.position.x = col.cylinderMesh.position.x;
         col.bodyMat.color.lerp(col.targetBodyColor, colorFactor);
         col.rimMat.color.lerp(col.targetRimColor, colorFactor);
 
@@ -1540,9 +1956,16 @@ export class BoardGameScene {
         12,
         dt,
       );
-      actor.model.joints.root.scale.setScalar(0.62 * actor.scaleMul);
+      actor.model.joints.root.scale.set(
+        0.62 * actor.scaleMul * actor.ritualSquashXZ,
+        0.62 * actor.scaleMul * actor.ritualSquashY,
+        0.62 * actor.scaleMul * actor.ritualSquashXZ,
+      );
 
-      if (actor.isHopping) {
+      if (actor.ritualWorldPos) {
+        // Warp carry: the rig drives the actor through the air.
+        actor.model.joints.root.position.copy(actor.ritualWorldPos);
+      } else if (actor.isHopping) {
         const t = Math.min(1, (now - actor.hopStartMs) / 330);
         actor.model.joints.root.position.lerpVectors(actor.hopStartPos, actor.hopEndPos, t);
         actor.model.joints.root.position.y += Math.sin(t * Math.PI) * 0.7;
@@ -1615,6 +2038,10 @@ export class BoardGameScene {
     window.removeEventListener('resize', this.handleResize);
     this.resizeObserver?.disconnect();
 
+    this.activeTileEffect?.finish(false);
+    this.activeTileEffect = null;
+    this.activeWarpCarry?.finish(false);
+    this.activeWarpCarry = null;
     for (const ritual of this.activeRituals) {
       ritual.dispose();
     }
@@ -1630,6 +2057,7 @@ export class BoardGameScene {
 
     this.exitPodiumCeremony(false);
     this.particles.dispose();
+    this.monsterRig.dispose();
     this.dice.dispose();
     this.disposeTurnOrderDice();
     this.island.dispose();

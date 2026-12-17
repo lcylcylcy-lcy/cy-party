@@ -483,11 +483,11 @@ export function BoardModals({
     const activePreviewId = focusedBranchId ?? previews[0]?.optionTileId ?? null;
 
     return (
-      <div className="fixed inset-0 z-30 flex items-end sm:items-center justify-center sm:justify-end px-safe pt-safe pb-safe pointer-events-none">
-        <div className="pointer-events-auto game-panel animate-pop-in w-full max-w-sm rounded-[28px] p-4 max-h-[86dvh] overflow-y-auto">
+      <div className="fixed inset-0 z-30 flex items-end sm:items-center landscape:items-center justify-center sm:justify-end landscape:justify-end px-safe pt-safe pb-safe pointer-events-none">
+        <div className="pointer-events-auto game-panel animate-pop-in w-full max-w-sm landscape:max-w-[400px] rounded-[28px] p-4 landscape:p-3 max-h-[86dvh] landscape:max-h-[calc(100dvh-7.5rem)] overflow-y-auto">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="font-display text-base sm:text-lg font-extrabold text-[#172554] flex items-center gap-2">
-              <CompassSignpostIcon3D className="w-6 h-6" />
+            <h3 className="font-display text-base sm:text-lg landscape:text-sm font-extrabold text-[#172554] flex items-center gap-2">
+              <CompassSignpostIcon3D className="w-6 h-6 landscape:w-5 landscape:h-5" />
               <span>路線選擇</span>
             </h3>
             <span className="px-2.5 py-1 rounded-xl bg-[#FFD43B] text-[#422006] text-[13px] font-extrabold tabular-nums">
@@ -495,7 +495,7 @@ export function BoardModals({
             </span>
           </div>
 
-          <div className="mt-3 space-y-2 max-h-[54dvh] overflow-y-auto pr-0.5">
+          <div className="mt-3 landscape:mt-2 space-y-2 landscape:space-y-1.5 max-h-[54dvh] landscape:max-h-[calc(100dvh-11.5rem)] overflow-y-auto pr-0.5">
             {previews.map((preview) => {
               const isFocused = preview.optionTileId === activePreviewId;
               const primaryEnding = preview.possibleEndings[0];
@@ -512,7 +512,7 @@ export function BoardModals({
                     setFocusedBranchId(preview.optionTileId);
                     onPreviewBranch?.(preview);
                   }}
-                  className={`rounded-2xl p-3 transition ${
+                  className={`rounded-2xl p-3 landscape:p-2.5 transition ${
                     isFocused
                       ? 'bg-sky-50/95 ring-2 ring-[#1689FF] shadow-md'
                       : 'game-card-soft hover:ring-1 hover:ring-sky-300'
@@ -552,7 +552,7 @@ export function BoardModals({
                   </div>
 
                   {!preview.isAmbiguous && primaryEnding && primaryMeta && (
-                    <div className="mt-2 pt-2 border-t border-slate-200/70 flex items-center gap-2">
+                    <div className="mt-2 landscape:mt-1.5 pt-2 landscape:pt-1.5 border-t border-slate-200/70 flex items-center gap-2">
                       <TileTypeIcon type={primaryEnding.type} className="w-5 h-5 shrink-0" />
                       <div className="text-[13px] font-extrabold text-[#172554] truncate">
                         {primaryEnding.name}
@@ -892,13 +892,16 @@ export function BoardModals({
   if (match.phase === 'battle-duel' && match.battleDuel && isHuman) {
     const duel = match.battleDuel;
     const challengerWon = duel.winnerId === duel.challengerId;
+    const duelWinnerName = challengerWon
+      ? currentPlayer.config.name
+      : duel.opponentName;
 
     return (
-      <div className="fixed inset-x-0 bottom-0 z-30 flex items-end justify-center px-safe pb-safe pointer-events-none">
-        <div className="pointer-events-auto game-panel animate-pop-in w-full max-w-md rounded-[28px] p-4 max-h-[86dvh] overflow-y-auto">
+      <div className="fixed inset-x-0 bottom-0 z-30 flex items-end justify-center landscape:justify-end px-safe pb-safe pointer-events-none">
+        <div className="pointer-events-auto game-panel animate-pop-in w-full max-w-md landscape:max-w-[400px] rounded-[28px] p-4 landscape:p-3 max-h-[86dvh] landscape:max-h-[calc(100dvh-6rem)] overflow-y-auto">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <div className="w-10 h-10 rounded-2xl bg-orange-100 flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 landscape:w-9 landscape:h-9 rounded-2xl bg-orange-100 flex items-center justify-center shrink-0">
                 <CrossedSwordsIcon3D className="w-6 h-6" />
               </div>
               <div className="min-w-0">
@@ -914,10 +917,20 @@ export function BoardModals({
           </div>
 
           {duel.resolved && !duelRolling ? (
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="mt-3 landscape:mt-2.5">
+              {/* Result merged into the modal; BoardHud hides its duplicate notice during battle-duel */}
+              <div className="flex items-center gap-1.5 text-sm font-extrabold text-[#172554] min-w-0">
+                <TrophyIcon3D className="w-5 h-5 shrink-0" />
+                <span className="truncate">{duelWinnerName} 獲勝</span>
+                <span className="flex items-center gap-0.5 text-amber-700 tabular-nums shrink-0">
+                  <CoinIcon3D className="w-4 h-4" />
+                  <span>+{duel.potCoins}</span>
+                </span>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-3 landscape:gap-2">
               <div className="flex items-center gap-2.5">
                 <div
-                  className={`px-3 py-2 rounded-2xl flex items-center gap-1.5 ${
+                  className={`px-3 py-2 landscape:px-2.5 landscape:py-1.5 rounded-2xl flex items-center gap-1.5 ${
                     challengerWon ? 'bg-amber-100 ring-2 ring-amber-400' : 'game-card-soft'
                   }`}
                 >
@@ -928,7 +941,7 @@ export function BoardModals({
                 </div>
                 <span className="text-[13px] font-black text-slate-400">:</span>
                 <div
-                  className={`px-3 py-2 rounded-2xl flex items-center gap-1.5 ${
+                  className={`px-3 py-2 landscape:px-2.5 landscape:py-1.5 rounded-2xl flex items-center gap-1.5 ${
                     !challengerWon ? 'bg-amber-100 ring-2 ring-amber-400' : 'game-card-soft'
                   }`}
                 >
@@ -942,18 +955,19 @@ export function BoardModals({
               <button
                 type="button"
                 onClick={onContinueBattleDuel}
-                className="game-btn game-btn-coral min-h-[48px] px-5 rounded-2xl font-display font-extrabold text-sm flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                className="game-btn game-btn-coral min-h-[48px] landscape:min-h-[44px] px-5 landscape:px-4 rounded-2xl font-display font-extrabold text-sm flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
               >
                 <CheckBadgeIcon3D className="w-5 h-5" />
                 <span>繼續</span>
               </button>
+              </div>
             </div>
           ) : (
             <button
               type="button"
               disabled={duelRolling}
               onClick={onRollBattleDuel}
-              className={`game-btn game-btn-gold mt-3 w-full min-h-[50px] rounded-2xl font-display font-extrabold text-base flex items-center justify-center gap-2 ${
+              className={`game-btn game-btn-gold mt-3 landscape:mt-2.5 w-full min-h-[50px] landscape:min-h-[46px] rounded-2xl font-display font-extrabold text-base flex items-center justify-center gap-2 ${
                 duelRolling ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer'
               }`}
             >
@@ -1092,7 +1106,7 @@ export function BoardModals({
 
     return (
       <div className="fixed inset-x-0 bottom-0 z-30 flex items-end justify-center px-safe pb-safe pointer-events-none">
-        <div className="pointer-events-auto game-panel animate-pop-in w-full max-w-md rounded-[30px] p-4 space-y-3 max-h-[86dvh] overflow-y-auto">
+        <div className="pointer-events-auto game-panel animate-pop-in w-full max-w-md landscape:max-w-[440px] rounded-[30px] landscape:rounded-[24px] p-4 landscape:p-3 space-y-3 landscape:space-y-2 max-h-[86dvh] landscape:max-h-[52dvh] overflow-y-auto">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-12 h-12 rounded-2xl bg-amber-100 flex items-center justify-center shadow-xs shrink-0">
@@ -1200,7 +1214,7 @@ export function BoardModals({
     const rankings = MatchEngine.getRankings(match);
     return (
       <div className="fixed inset-x-0 bottom-0 z-30 flex flex-col items-end justify-end px-safe pb-safe pointer-events-none">
-        <div className="pointer-events-auto game-panel animate-pop-in w-full max-w-full md:w-[430px] rounded-[30px] p-4 max-h-[64dvh] md:max-h-[76dvh] flex flex-col">
+        <div className="pointer-events-auto game-panel animate-pop-in w-full max-w-full md:w-[430px] rounded-[30px] p-4 max-h-[64dvh] md:max-h-[76dvh] landscape:max-h-[94dvh] landscape:p-3 landscape:rounded-[24px] flex flex-col">
           <div className="flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-10 h-10 rounded-2xl bg-amber-100 flex items-center justify-center shrink-0">
@@ -1217,15 +1231,19 @@ export function BoardModals({
             </div>
           </div>
 
-          <div className="mt-3 space-y-2 overflow-y-auto min-h-0 flex-1 pr-0.5">
-            {rankings.map(({ rank, isTied, player }) => {
+          <div className="mt-3 landscape:mt-2 space-y-2 landscape:space-y-1.5 overflow-y-auto min-h-0 flex-1 pr-0.5">
+            {rankings.map(({ rank, isTied, player }, idx) => {
+              // Reveal last place first, champion last; rows keep their
+              // layout space while hidden so the buttons never move.
+              const revealDelayMs = (rankings.length - 1 - idx) * 450;
               return (
                 <div
                   key={player.config.id}
-                  className={`p-2.5 rounded-2xl flex items-center justify-between gap-2 ${
+                  style={{ animationDelay: `${revealDelayMs}ms` }}
+                  className={`p-2.5 landscape:p-2 rounded-2xl flex items-center justify-between gap-2 ${
                     rank === 1
-                      ? 'bg-gradient-to-r from-amber-50 to-yellow-50 ring-2 ring-amber-300 shadow-sm'
-                      : 'game-card-soft'
+                      ? 'animate-champion-glow bg-gradient-to-r from-amber-50 to-yellow-50 ring-2 ring-amber-300 shadow-sm'
+                      : 'animate-rank-reveal game-card-soft'
                   }`}
                 >
                   <div className="flex items-center gap-2 min-w-0">
@@ -1262,18 +1280,18 @@ export function BoardModals({
             })}
           </div>
 
-          <div className="mt-3 flex items-center gap-2.5 shrink-0">
+          <div className="mt-3 landscape:mt-2 flex items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={onExitToMenu}
-              className="game-btn game-btn-cream flex-1 min-h-[46px] rounded-2xl font-extrabold text-sm cursor-pointer"
+              className="game-btn game-btn-cream flex-1 min-h-[46px] landscape:min-h-[44px] rounded-2xl font-extrabold text-sm cursor-pointer"
             >
               主選單
             </button>
             <button
               type="button"
               onClick={onPlayAgain}
-              className="game-btn game-btn-coral flex-1 min-h-[46px] rounded-2xl font-extrabold text-sm flex items-center justify-center gap-1.5 cursor-pointer"
+              className="game-btn game-btn-coral flex-1 min-h-[46px] landscape:min-h-[44px] rounded-2xl font-extrabold text-sm flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <PlayBadgeIcon3D className="w-4 h-4" />
               <span>再玩一局</span>
