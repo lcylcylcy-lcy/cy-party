@@ -290,6 +290,45 @@
   animation: popIn 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+/* Final ranking reveal: rows enter last-place-first, champion last.
+   Delay is set inline per row; buttons are outside the animated rows
+   and stay clickable throughout. */
+@keyframes rankReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.015);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-rank-reveal {
+  opacity: 0;
+  animation: rankReveal 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes championGlow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.55), 0 6px 18px rgba(245, 158, 11, 0.28);
+  }
+  50% {
+    box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.9), 0 8px 26px rgba(245, 158, 11, 0.5);
+  }
+}
+
+.animate-champion-glow {
+  animation:
+    rankReveal 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards,
+    championGlow 1.6s ease-in-out 0.55s infinite;
+}
+
 .animate-turn-cutin {
   animation: turnCutIn 1.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
@@ -309,5 +348,10 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+  .animate-rank-reveal,
+  .animate-champion-glow {
+    opacity: 1;
+    animation-delay: 0ms !important;
   }
 }

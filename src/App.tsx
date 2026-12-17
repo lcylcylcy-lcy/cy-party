@@ -47,6 +47,7 @@ import {
 import { BoardGameScene, type BoardCameraMode } from './scene/BoardGameScene';
 import { BoardPreviewScene } from './scene/BoardPreviewScene';
 import { SceneManager } from './scene/SceneManager';
+import { MatchSaveService, type SavedMatchSummary } from './storage/MatchSaveService';
 import { StorageService } from './storage/StorageService';
 import {
   BoardEffectsOverlay,
@@ -59,7 +60,7 @@ import {
 import { BoardHud } from './ui/BoardHud';
 import { BoardModals } from './ui/BoardModals';
 import { BoardSelectScreen } from './ui/BoardSelectScreen';
-import { LogoCrownStarIcon3D, SoundSpeakerIcon3D } from './ui/GameIcons';
+import { LogoCrownStarIcon3D } from './ui/GameIcons';
 import { MainMenu } from './ui/MainMenu';
 import { MenuSubModal } from './ui/MenuSubModal';
 import { OrientationHint } from './ui/OrientationHint';
@@ -94,6 +95,9 @@ export default function App() {
 
   // Active Board Match state & GameFlowManager
   const [match, setMatch] = useState<MatchState | null>(null);
+  const [savedMatchSummary, setSavedMatchSummary] = useState<SavedMatchSummary | null>(() =>
+    MatchSaveService.peekSummary(),
+  );
   const matchRef = useRef<MatchState | null>(null);
   const flowManagerRef = useRef<GameFlowManager>(new GameFlowManager('MENU'));
   const boardSessionIdRef = useRef<number>(0);
@@ -261,6 +265,17 @@ export default function App() {
     matchRef.current = next;
     setMatch(next);
   }, []);
+
+  // Autosave match checkpoint (stable phases only; finished clears the save)
+  useEffect(() => {
+    if (!match) return;
+    const summary = MatchSaveService.autosave(match);
+    if (summary) {
+      setSavedMatchSummary(summary);
+    } else if (match.phase === 'match-finished') {
+      setSavedMatchSummary(null);
+    }
+  }, [match]);
 
   const syncBoardSceneVisuals = useCallback((state: MatchState) => {
     const bs = boardSceneRef.current;
@@ -1682,6 +1697,78 @@ export default function App() {
     flowManagerRef.current.releaseLock('start-new-match');
   };
 
+  const handleContinueSavedMatch = () => {
+    const loaded = MatchSaveService.load();
+    if (!loaded) {
+      setSavedMatchSummary(null);
+      return;
+    }
+    const restored = loaded.state;
+    clearScheduledTimers();
+    boardSessionIdRef.current += 1;
+    const sessionId = boardSessionIdRef.current;
+    recordSavedForSessionRef.current = 0;
+
+    minigameHandleRef.current?.dispose();
+    minigameHandleRef.current = null;
+    minigameMountedKeyRef.current = 0;
+    updateMinigameSession(null);
+    boardSceneRef.current?.dispose();
+    boardSceneRef.current = null;
+
+    // Restore lobby roster/rules to the saved match (slot order, not turn order)
+    const roster = restored.players
+      .map((p) => p.config)
+      .sort((a, b) => a.slotIndex - b.slotIndex);
+    setPlayers(roster);
+    StorageService.savePlayers(roster);
+    setPartyRules(restored.rules);
+    StorageService.savePartyRules(restored.rules);
+    setInspectedBoardId(restored.board.id);
+
+    flowManagerRef.current.startMatchSession(restored.matchId);
+    updateMatch(restored);
+
+    podiumInitializedRef.current = null;
+    setIsRitualBusy(false);
+    isRitualBusyRef.current = false;
+    setDuelRolling(false);
+    setItemBagOpen(false);
+    setTurnBanner(null);
+    setCoinBurst(null);
+    setStarBurst(null);
+    setItemBurst(null);
+    setRankChangeBanner(null);
+    diceStoppingRef.current = false;
+    setStopButtonLocked(false);
+    setTurnOrderStoppingIds([]);
+    orderAiTriggeredRef.current.clear();
+    audioManager.play('celebrate');
+    setScreen('board-game');
+
+    // Saved right before the round minigame: relaunch its flow (rewards not yet granted)
+    if (restored.phase === 'minigame-intermission' && !restored.minigameSessionResult) {
+      const targetId = restored.pendingMinigameId ?? 'coin-rush';
+      scheduleBoardTimer(
+        sessionId,
+        () => {
+          const latest = matchRef.current;
+          if (!latest || latest.phase !== 'minigame-intermission') return;
+          startRoundMinigameFlow(
+            targetId,
+            latest.players.map((p) => p.config),
+          );
+        },
+        650,
+      );
+    }
+  };
+
+  const handleDeleteSavedMatch = () => {
+    MatchSaveService.clear();
+    setSavedMatchSummary(null);
+  };
+
   const handleExitBoard = () => {
     clearScheduledTimers();
     boardSessionIdRef.current += 1;
@@ -2292,30 +2379,17 @@ export default function App() {
       {!isBoardScreen && !minigameSession && (
         <div className="relative z-10 w-full h-full pointer-events-none flex flex-col justify-between pt-safe pb-safe">
           {/* Top Bar */}
-          <header className="w-full px-safe pt-2 flex items-center justify-between gap-3">
-            <div className="pointer-events-auto game-title-banner rounded-2xl px-4 py-2 min-h-[44px] flex items-center gap-2.5 text-white min-w-0">
-              <LogoCrownStarIcon3D className="w-6 h-6 shrink-0" />
-              <h1 className="font-display text-base sm:text-xl font-extrabold tracking-wide whitespace-nowrap">
+          <header className="w-full px-safe pt-2 [@media(orientation:landscape)_and_(max-height:500px)]:pt-1 flex items-center justify-between gap-3">
+            <div className="pointer-events-auto game-title-banner rounded-2xl px-4 py-2 min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[36px] [@media(orientation:landscape)_and_(max-height:500px)]:px-3 [@media(orientation:landscape)_and_(max-height:500px)]:py-1 flex items-center gap-2.5 text-white min-w-0">
+              <LogoCrownStarIcon3D className="w-6 h-6 [@media(orientation:landscape)_and_(max-height:500px)]:w-5 [@media(orientation:landscape)_and_(max-height:500px)]:h-5 shrink-0" />
+              <h1 className="font-display text-base sm:text-xl [@media(orientation:landscape)_and_(max-height:500px)]:text-sm font-extrabold tracking-wide whitespace-nowrap">
                 cyparty
               </h1>
-            </div>
-
-            <div className="pointer-events-auto flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => handleUpdateSettings({ sfxEnabled: !settings.sfxEnabled })}
-                className="game-btn game-btn-cream min-h-[44px] min-w-[44px] px-3 rounded-2xl flex items-center justify-center cursor-pointer"
-                aria-label={settings.sfxEnabled ? '關閉音效' : '開啟音效'}
-                title={settings.sfxEnabled ? '關閉音效' : '開啟音效'}
-              >
-                <SoundSpeakerIcon3D enabled={settings.sfxEnabled} className="w-5 h-5" />
-              </button>
-
             </div>
           </header>
 
           {/* Middle / Bottom Responsive Layout */}
-          <div className="flex-1 min-h-0 w-full flex flex-col justify-end md:justify-between px-safe py-2 sm:py-4 gap-2">
+          <div className="flex-1 min-h-0 w-full flex flex-col justify-end md:justify-between px-safe py-2 sm:py-4 [@media(orientation:landscape)_and_(max-height:500px)]:py-1.5 gap-2">
               <div className="flex-1 min-h-0 flex flex-col md:flex-row items-center md:items-center justify-end">
                 {screen === 'main-menu' && (
                   <div className="w-full md:w-auto flex justify-center md:justify-end">
@@ -2323,6 +2397,9 @@ export default function App() {
                       players={players}
                       onNavigate={handleNavigate}
                       onPlaySfx={(s) => audioManager.play(s)}
+                      savedMatch={savedMatchSummary}
+                      onContinueSavedMatch={handleContinueSavedMatch}
+                      onDeleteSavedMatch={handleDeleteSavedMatch}
                     />
                   </div>
                 )}
