@@ -77,6 +77,8 @@ interface PlayerControlPodProps {
   podSize?: 'large' | 'small';
   scoreInfo?: CornerScoreInfo;
   mirrorRight?: boolean;
+  /** Top-corner pods (P3/P4) rotate 180deg to face the player across the phone. */
+  rotated?: boolean;
   onInputChange: (playerId: string, input: MinigameControlInput) => void;
 }
 
@@ -88,6 +90,7 @@ function PlayerControlPod({
   podSize = 'large',
   scoreInfo,
   mirrorRight = false,
+  rotated = false,
   onInputChange,
 }: PlayerControlPodProps) {
   const padRef = useRef<HTMLDivElement | null>(null);
@@ -179,6 +182,13 @@ function PlayerControlPod({
       dx = (dx / dist) * maxRadius;
       dy = (dy / dist) * maxRadius;
     }
+    // Screen-absolute mapping for every corner, rotated pods included:
+    // dx/dy come from client coordinates, so the character always moves
+    // in the direction the finger pushes on screen. The across-the-phone
+    // player pushing away from themselves (toward screen bottom) moves
+    // their character toward screen bottom / into the arena; pushing
+    // toward themselves moves it toward screen top. Keyboard bindings
+    // use the same screen axes (up key = moveY -1 = screen up).
     stickVecRef.current = {
       x: maxRadius > 0 ? dx / maxRadius : 0,
       y: maxRadius > 0 ? dy / maxRadius : 0,
@@ -194,17 +204,20 @@ function PlayerControlPod({
     emitCombined();
   };
 
+  // Compact pods use fixed sizes capped by viewport height: Tailwind sm:
+  // breakpoints key off width, so a landscape phone (844px wide) would
+  // otherwise get tablet-sized pods that reach toward the arena center.
   const stickOuterSize = !compact
-    ? 'w-28 h-28 sm:w-32 sm:h-32'
+    ? 'w-28 h-28'
     : podSize === 'large'
-      ? 'w-[92px] h-[92px] sm:w-24 sm:h-24'
-      : 'w-[76px] h-[76px] sm:w-24 sm:h-24';
-  const stickInnerWell = !compact ? 'w-16 h-16' : podSize === 'large' ? 'w-12 h-12' : 'w-10 h-10 sm:w-12 sm:h-12';
+      ? 'w-[min(88px,22dvh)] h-[min(88px,22dvh)]'
+      : 'w-[min(72px,18.5dvh)] h-[min(72px,18.5dvh)]';
+  const stickInnerWell = !compact ? 'w-16 h-16' : podSize === 'large' ? 'w-12 h-12' : 'w-10 h-10';
   const stickCapSize = !compact
-    ? 'w-12 h-12 sm:w-14 sm:h-14'
+    ? 'w-12 h-12'
     : podSize === 'large'
       ? 'w-10 h-10'
-      : 'w-8 h-8 sm:w-10 sm:h-10';
+      : 'w-8 h-8';
 
   const joystickEl = (
     <div
@@ -258,7 +271,9 @@ function PlayerControlPod({
           boxShadow:
             '0 8px 16px rgba(15,23,42,0.28), 0 2px 4px rgba(15,23,42,0.16), inset 0 2px 2px rgba(255,255,255,0.75)',
           border: '2px solid rgba(255,255,255,0.92)',
-          transform: `translate(${knobPos.x}px, ${knobPos.y}px)`,
+          // Inside a 180deg-rotated pod, local translate axes point opposite
+          // to the screen, so negate to keep the knob under the finger.
+          transform: `translate(${rotated ? -knobPos.x : knobPos.x}px, ${rotated ? -knobPos.y : knobPos.y}px) `,
         }}
       >
         <span className="w-2.5 h-2.5 rounded-full bg-white/35" />
@@ -267,10 +282,10 @@ function PlayerControlPod({
   );
 
   const actionBtnSize = !compact
-    ? 'w-20 h-20 sm:w-22 sm:h-22 text-sm'
+    ? 'w-20 h-20 text-sm'
     : podSize === 'large'
-      ? 'w-16 h-16 text-[13px]'
-      : 'w-[52px] h-[52px] sm:w-16 sm:h-16 text-[13px]';
+      ? 'w-[min(60px,15dvh)] h-[min(60px,15dvh)] text-[13px]'
+      : 'w-[min(50px,13dvh)] h-[min(50px,13dvh)] text-[12px]';
 
   const actionBtnEl = (
     <button
@@ -306,11 +321,18 @@ function PlayerControlPod({
     );
   }
 
+  // When rotated 180deg the visual left/right and top/bottom flip, so the
+  // DOM layout mirrors the other way: after rotation the joystick still
+  // ends up outermost in the corner, the action button beside it along the
+  // edge, and the score badge on the arena side, readable from across.
+  const domMirrorRight = rotated ? !mirrorRight : mirrorRight;
   return (
-    <div className="flex flex-col gap-1.5 pointer-events-none select-none">
+    <div
+      className={`flex flex-col gap-1 pointer-events-none select-none ${rotated ? 'rotate-180' : ''}`}
+    >
       <div
-        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-2xl bg-white/95 shadow-md text-[13px] font-extrabold text-[#172554] ${
-          mirrorRight ? 'self-end' : 'self-start'
+        className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-xl bg-white/95 shadow-md text-[13px] font-extrabold text-[#172554] ${
+          domMirrorRight ? 'self-end' : 'self-start'
         } ${scoreInfo?.eliminated ? 'opacity-50' : ''} ${
           scoreInfo?.active ? 'ring-2 ring-[#FFB800]' : ''
         }`}
@@ -332,7 +354,7 @@ function PlayerControlPod({
         )}
         <span className="hidden lg:inline text-[11px] text-slate-400">{bindings.hint}</span>
       </div>
-      <div className={`flex items-center gap-2 ${mirrorRight ? 'flex-row-reverse' : 'flex-row'}`}>
+      <div className={`flex items-center gap-1.5 ${domMirrorRight ? 'flex-row-reverse' : 'flex-row'}`}>
         {joystickEl}
         {actionBtnEl}
       </div>
@@ -344,10 +366,10 @@ function PlayerControlPod({
 // spawns on screen: P1 bottom-left, P2 bottom-right, P3 top-left, P4 top-right.
 // (Indexing by human order instead would misplace pods when AI fills a slot.)
 const SLOT_CORNER_CLASS = [
-  'fixed left-[max(0.5rem,env(safe-area-inset-left))] bottom-[max(0.5rem,env(safe-area-inset-bottom))] sm:left-4 sm:bottom-4 z-20 pointer-events-none select-none',
-  'fixed right-[max(0.5rem,env(safe-area-inset-right))] bottom-[max(0.5rem,env(safe-area-inset-bottom))] sm:right-4 sm:bottom-4 z-20 pointer-events-none select-none',
-  'fixed left-[max(0.5rem,env(safe-area-inset-left))] top-[calc(env(safe-area-inset-top)+7rem)] sm:left-4 sm:top-20 z-20 pointer-events-none select-none',
-  'fixed right-[max(0.5rem,env(safe-area-inset-right))] top-[calc(env(safe-area-inset-top)+7rem)] sm:right-4 sm:top-20 z-20 pointer-events-none select-none',
+  'fixed left-[max(0.375rem,env(safe-area-inset-left))] bottom-[max(0.375rem,env(safe-area-inset-bottom))] z-20 pointer-events-none select-none',
+  'fixed right-[max(0.375rem,env(safe-area-inset-right))] bottom-[max(0.375rem,env(safe-area-inset-bottom))] z-20 pointer-events-none select-none',
+  'fixed left-[max(0.375rem,env(safe-area-inset-left))] top-[max(0.375rem,env(safe-area-inset-top))] z-20 pointer-events-none select-none',
+  'fixed right-[max(0.375rem,env(safe-area-inset-right))] top-[max(0.375rem,env(safe-area-inset-top))] z-20 pointer-events-none select-none',
 ];
 
 export function MultiPlayerJoysticks({
@@ -384,6 +406,7 @@ export function MultiPlayerJoysticks({
               podSize={humanPlayers.length <= 2 ? 'large' : 'small'}
               scoreInfo={scoreByPlayerId?.[player.playerId]}
               mirrorRight={slot % 2 === 1}
+              rotated={slot >= 2}
               onInputChange={onInputChange}
             />
           </div>

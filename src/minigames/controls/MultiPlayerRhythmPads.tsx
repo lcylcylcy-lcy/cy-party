@@ -48,6 +48,7 @@ function PlayerRhythmCluster({
   compact,
   podSize = 'large',
   scoreInfo,
+  rotated = false,
   onTapLane,
 }: {
   player: MinigameParticipant;
@@ -56,6 +57,7 @@ function PlayerRhythmCluster({
   compact: boolean;
   podSize?: 'large' | 'small';
   scoreInfo?: CornerScoreInfo;
+  rotated?: boolean;
   onTapLane: (playerId: string, lane: RhythmLane) => void;
 }) {
   const [activeLane, setActiveLane] = useState<RhythmLane | null>(null);
@@ -123,7 +125,7 @@ function PlayerRhythmCluster({
 
   return (
     <div
-      className={`pointer-events-auto game-panel rounded-2xl p-2 flex flex-col gap-1.5 select-none ${
+      className={`pointer-events-auto game-panel rounded-2xl p-1.5 flex flex-col gap-1 select-none ${rotated ? 'rotate-180' : ''} ${
         scoreInfo?.eliminated ? 'opacity-50' : ''
       } ${scoreInfo?.active ? 'ring-2 ring-[#FFB800]' : ''}`}
       style={{ boxShadow: `0 10px 24px rgba(15,23,42,0.18), inset 0 3px 0 ${player.colorHex}` }}
@@ -143,7 +145,7 @@ function PlayerRhythmCluster({
         )}
         <span className="hidden lg:inline text-[11px] text-slate-400">{keyHint}</span>
       </div>
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+      <div className="grid grid-cols-2 gap-1.5">
         {PAD_ITEMS.map((pad) => {
           const isPressed = activeLane === pad.lane;
           return (
@@ -162,13 +164,15 @@ function PlayerRhythmCluster({
                 transform: isPressed ? 'translateY(2px)' : 'translateY(0)',
               }}
               className={`${
-                podSize === 'large' ? 'w-14 h-14' : 'w-11 h-11'
-              } sm:w-11 sm:h-12 rounded-xl border border-white/80 text-white flex items-center justify-center touch-none cursor-pointer transition-transform duration-75`}
+                podSize === 'large'
+                  ? 'w-[min(54px,13.5dvh)] h-[min(54px,13.5dvh)]'
+                  : 'w-[min(46px,11.5dvh)] h-[min(46px,11.5dvh)]'
+              } rounded-xl border border-white/80 text-white flex items-center justify-center touch-none cursor-pointer transition-transform duration-75`}
               aria-label={`${player.name} ${pad.label}`}
             >
               <svg
                 viewBox="0 0 24 24"
-                className="w-5 h-5 sm:w-6 sm:h-6 fill-white"
+                className="w-5 h-5 fill-white"
                 style={{ transform: `rotate(${pad.rotateDeg}deg)` }}
               >
                 <path d="M12 3.5l7 7.5h-4.5v8.5h-5V11H5l7-7.5z" />
@@ -184,10 +188,10 @@ function PlayerRhythmCluster({
 // Pad corner follows the player's slot (P1 bottom-left, P2 bottom-right,
 // P3 top-left, P4 top-right), matching the joystick layout and spawn corners.
 const SLOT_CORNER_CLASS = [
-  'fixed left-[max(0.5rem,env(safe-area-inset-left))] bottom-[max(0.5rem,env(safe-area-inset-bottom))] sm:left-4 sm:bottom-4 z-20 pointer-events-none select-none',
-  'fixed right-[max(0.5rem,env(safe-area-inset-right))] bottom-[max(0.5rem,env(safe-area-inset-bottom))] sm:right-4 sm:bottom-4 z-20 pointer-events-none select-none',
-  'fixed left-[max(0.5rem,env(safe-area-inset-left))] top-[calc(env(safe-area-inset-top)+7rem)] sm:left-4 sm:top-20 z-20 pointer-events-none select-none',
-  'fixed right-[max(0.5rem,env(safe-area-inset-right))] top-[calc(env(safe-area-inset-top)+7rem)] sm:right-4 sm:top-20 z-20 pointer-events-none select-none',
+  'fixed left-[max(0.375rem,env(safe-area-inset-left))] bottom-[max(0.375rem,env(safe-area-inset-bottom))] z-20 pointer-events-none select-none',
+  'fixed right-[max(0.375rem,env(safe-area-inset-right))] bottom-[max(0.375rem,env(safe-area-inset-bottom))] z-20 pointer-events-none select-none',
+  'fixed left-[max(0.375rem,env(safe-area-inset-left))] top-[max(0.375rem,env(safe-area-inset-top))] z-20 pointer-events-none select-none',
+  'fixed right-[max(0.375rem,env(safe-area-inset-right))] top-[max(0.375rem,env(safe-area-inset-top))] z-20 pointer-events-none select-none',
 ];
 
 export function MultiPlayerRhythmPads({
@@ -222,6 +226,7 @@ export function MultiPlayerRhythmPads({
               compact={true}
               podSize={humanPlayers.length <= 2 ? 'large' : 'small'}
               scoreInfo={scoreByPlayerId?.[player.playerId]}
+              rotated={slot >= 2}
               onTapLane={onTapLane}
             />
           </div>
