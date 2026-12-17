@@ -79,11 +79,13 @@ export function createColorSplashScene(options: {
     return true;
   }
 
-  const spawnCoords: [number, number, number][] = [
-    [-HALF_SPAN + 0.8, 0.08, -HALF_SPAN + 0.8],
-    [HALF_SPAN - 0.8, 0.08, -HALF_SPAN + 0.8],
+    // Spawn corners match joystick corners (camera looks from +Z, so
+  // screen bottom = +Z): P1 bottom-left, P2 bottom-right, P3 top-left, P4 top-right.
+const spawnCoords: [number, number, number][] = [
     [-HALF_SPAN + 0.8, 0.08, HALF_SPAN - 0.8],
     [HALF_SPAN - 0.8, 0.08, HALF_SPAN - 0.8],
+    [-HALF_SPAN + 0.8, 0.08, -HALF_SPAN + 0.8],
+    [HALF_SPAN - 0.8, 0.08, -HALF_SPAN + 0.8],
   ];
   const actors = arena.spawnActors(participants, spawnCoords, 0.88);
 

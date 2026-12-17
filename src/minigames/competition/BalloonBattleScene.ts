@@ -58,11 +58,13 @@ export function createBalloonBattleScene(options: {
   rim.position.y = 0.05;
   arena.scene.add(rim);
 
-  const spawnCoords: [number, number, number][] = [
-    [-2.8, 0.05, -2.8],
-    [2.8, 0.05, -2.8],
+    // Spawn corners match joystick corners (camera looks from +Z, so
+  // screen bottom = +Z): P1 bottom-left, P2 bottom-right, P3 top-left, P4 top-right.
+const spawnCoords: [number, number, number][] = [
     [-2.8, 0.05, 2.8],
     [2.8, 0.05, 2.8],
+    [-2.8, 0.05, -2.8],
+    [2.8, 0.05, -2.8],
   ];
   const actors = arena.spawnActors(participants, spawnCoords, 0.9);
 
