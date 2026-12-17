@@ -88,7 +88,7 @@ const REGISTRY: RegisteredMinigame[] = [
       categoryLabel: '記憶類',
       minPlayers: 1,
       maxPlayers: 4,
-      durationSeconds: 45,
+      durationSeconds: 75,
       controlKind: 'card-tap',
       shortControlHint: '記住牌面點擊 3D 卡片配對',
       previewTag: '翻牌配對',
