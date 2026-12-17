@@ -9,6 +9,19 @@ import type {
   MinigameScoreEntry,
 } from '../core/types';
 import { MinigameArenaBase } from '../scenes/MinigameArenaBase';
+import {
+  box,
+  bush,
+  cloud,
+  cone,
+  cyl,
+  flag,
+  hills,
+  ringTrim,
+  sphere,
+  torus,
+  tree,
+} from '../scenes/DecorKit';
 
 interface StrayPet {
   id: number;
@@ -40,15 +53,55 @@ export function createRescueRushScene(options: {
   const ARENA_R = 7.8;
   const MATCH_DURATION = 24;
 
-  // Lush meadow + central safe corral
+  // --- Rescue-camp set dressing (visual only; delivery radius 1.8 at the
+  // centre and the ARENA_R movement clamp are unchanged) ---
+  const add = (...objs: THREE.Object3D[]) => objs.forEach((o) => arena.scene.add(o));
+
+  // Outer meadow the camp sits on, distant hills and two back clouds.
+  const outer = cyl(arena, 19, 19, 0.5, '#86EFAC', 0, -0.29, -2, 36, 0.9);
+  outer.castShadow = false;
+  add(outer, hills(arena, 25, '#6EE7A0', 5));
+  add(cloud(arena, -10, 7.5, -13, 1.7), cloud(arena, 10.5, 8.5, -14, 1.4));
+
+  // Mown-stripe lawn (canvas texture) + white boundary ring.
+  const lawnCanvas = document.createElement('canvas');
+  lawnCanvas.width = 512;
+  lawnCanvas.height = 512;
+  const lctx = lawnCanvas.getContext('2d');
+  if (lctx) {
+    for (let i = 0; i < 8; i++) {
+      lctx.fillStyle = i % 2 === 0 ? '#4ADE80' : '#3ECF72';
+      lctx.fillRect(i * 64, 0, 64, 512);
+    }
+    lctx.fillStyle = 'rgba(255,255,255,0.5)';
+    for (let i = 0; i < 90; i++) {
+      lctx.beginPath();
+      lctx.arc((i * 173) % 512, (i * 271) % 512, 3, 0, Math.PI * 2);
+      lctx.fill();
+    }
+  }
+  const lawnTex = arena.trackTexture(new THREE.CanvasTexture(lawnCanvas));
+  lawnTex.colorSpace = THREE.SRGBColorSpace;
+  lawnTex.anisotropy = 4;
   const lawn = new THREE.Mesh(
     arena.trackGeometry(new THREE.CylinderGeometry(ARENA_R, ARENA_R + 0.5, 0.5, 40)),
-    arena.trackMaterial(new THREE.MeshStandardMaterial({ color: '#4ADE80', roughness: 0.65 })),
+    arena.trackMaterial(new THREE.MeshStandardMaterial({ map: lawnTex, roughness: 0.65 })),
   );
   lawn.position.y = -0.25;
   lawn.receiveShadow = true;
   arena.scene.add(lawn);
+  add(ringTrim(arena, ARENA_R - 0.15, '#FFFFFF', 0.04, 0.09));
 
+  // Flat stepping-stone path from the front edge to the rescue tent.
+  for (const pz of [2.7, 4.3, 5.9]) {
+    const stone = cyl(arena, 0.62, 0.68, 0.07, '#FDE68A', 0, 0.035, pz, 14, 0.85);
+    stone.castShadow = false;
+    stone.scale.z = 0.78;
+    add(stone);
+  }
+
+  // Central rescue tent: glowing pad, four corner poles and a striped pyramid
+  // roof held high so carriers can walk straight in under it to deliver.
   const barnPad = new THREE.Mesh(
     arena.trackGeometry(new THREE.CylinderGeometry(1.75, 1.85, 0.14, 24)),
     arena.trackMaterial(
@@ -56,15 +109,92 @@ export function createRescueRushScene(options: {
     ),
   );
   barnPad.position.y = 0.06;
+  barnPad.receiveShadow = true;
   arena.scene.add(barnPad);
+  add(ringTrim(arena, 1.82, '#EF4444', 0.1, 0.07));
 
-  const barnRoof = new THREE.Mesh(
-    arena.trackGeometry(new THREE.ConeGeometry(1.1, 0.8, 4)),
-    arena.trackMaterial(new THREE.MeshStandardMaterial({ color: '#EF4444', roughness: 0.45 })),
-  );
-  barnRoof.position.y = 2.05;
-  barnRoof.rotation.y = Math.PI / 4;
-  arena.scene.add(barnRoof);
+  const tent = new THREE.Group();
+  for (const [px, pz] of [[-1.35, -1.35], [1.35, -1.35], [-1.35, 1.35], [1.35, 1.35]] as const) {
+    tent.add(cyl(arena, 0.07, 0.09, 2.3, '#E8E8F0', px, 1.15, pz, 8, 0.4));
+  }
+  const tentRoof = cone(arena, 2.35, 1.15, '#EF4444', 0, 2.85, 0, 4);
+  tentRoof.rotation.y = Math.PI / 4;
+  tent.add(tentRoof);
+  const tentCap = cone(arena, 1.25, 0.62, '#FFFFFF', 0, 3.28, 0, 4);
+  tentCap.rotation.y = Math.PI / 4;
+  tent.add(tentCap);
+  tent.add(sphere(arena, 0.16, '#FFD21F', 0, 3.72, 0));
+  // Red-cross sign hanging on the back edge, facing the camera.
+  tent.add(box(arena, 0.95, 0.95, 0.09, '#FFFFFF', 0, 1.95, -1.42, 0.5));
+  tent.add(box(arena, 0.62, 0.2, 0.06, '#EF4444', 0, 1.95, -1.35, 0.5));
+  tent.add(box(arena, 0.2, 0.62, 0.06, '#EF4444', 0, 1.95, -1.35, 0.5));
+  add(tent);
+
+  // Life rings hung on the two front tent poles (at the pad corners, clear of
+  // the walk-in path). White ring + red straps on the left, plain red on right.
+  const lifeRing = new THREE.Group();
+  lifeRing.add(torus(arena, 0.42, 0.15, '#FFFFFF', 0, 0, 0));
+  for (const [sx, sy] of [[0, 0.42], [0, -0.42], [-0.42, 0], [0.42, 0]] as const) {
+    lifeRing.add(box(arena, 0.24, 0.24, 0.34, '#EF4444', sx, sy, 0, 0.5));
+  }
+  lifeRing.position.set(-1.35, 1.25, 1.5);
+  add(lifeRing);
+  add(torus(arena, 0.42, 0.15, '#EF4444', 1.35, 1.25, 1.5));
+
+  // Medical supply crates (white box + red cross) outside the back-left rim.
+  function medCrate(x: number, z: number, y: number, ry: number): THREE.Group {
+    const g = new THREE.Group();
+    g.add(box(arena, 0.95, 0.7, 0.95, '#F8FAFC', 0, 0.35, 0, 0.6));
+    g.add(box(arena, 0.55, 0.18, 0.06, '#EF4444', 0, 0.38, 0.49, 0.5));
+    g.add(box(arena, 0.18, 0.55, 0.06, '#EF4444', 0, 0.38, 0.49, 0.5));
+    g.position.set(x, y, z);
+    g.rotation.y = ry;
+    return g;
+  }
+  add(medCrate(-8.7, -3.4, -0.04, 0.35), medCrate(-8.55, -3.3, 0.66, -0.15));
+
+  // Stretcher resting outside the right rim: orange bed, pillow, carry poles.
+  const stretcher = new THREE.Group();
+  stretcher.add(box(arena, 2.1, 0.14, 0.85, '#F97316', 0, 0.52, 0, 0.7));
+  stretcher.add(box(arena, 0.5, 0.18, 0.62, '#FFFFFF', -0.68, 0.66, 0, 0.8));
+  for (const pz of [-0.48, 0.48]) {
+    const pole = cyl(arena, 0.045, 0.045, 2.6, '#9CA3AF', 0, 0.46, pz, 8, 0.35);
+    pole.rotation.z = Math.PI / 2;
+    stretcher.add(pole);
+  }
+  for (const px of [-0.8, 0.8]) {
+    stretcher.add(box(arena, 0.12, 0.46, 0.8, '#6B7280', px, 0.23, 0, 0.5));
+  }
+  stretcher.position.set(8.9, -0.04, -0.6);
+  stretcher.rotation.y = -0.5;
+  add(stretcher);
+
+  // Camp flags, trees and bushes around the outside; front bushes stay low.
+  const flagL = flag(arena, -7.6, -6.2, '#EF4444', 1.15);
+  const flagR = flag(arena, 7.6, -6.2, '#38BDF8', 1.15);
+  flagL.position.y = -0.04;
+  flagR.position.y = -0.04;
+  add(flagL, flagR);
+  const treeL = tree(arena, -10.2, -5.5, '#2FA85C', 1.35);
+  const treeR = tree(arena, 10.4, -4.6, '#3DBE6C', 1.2, true);
+  treeL.position.y = -0.04;
+  treeR.position.y = -0.04;
+  add(treeL, treeR);
+  const bushL = bush(arena, -8.6, 4.9, '#2FA85C', 1.05);
+  const bushR = bush(arena, 8.6, 4.9, '#2FA85C', 1.05);
+  bushL.position.y = -0.04;
+  bushR.position.y = -0.04;
+  add(bushL, bushR);
+
+  // Flower dots sprinkled just inside the rim (flat, walk-over).
+  const flowerColors = ['#FF8FAB', '#FFD21F', '#FFFFFF', '#C4B5FD'];
+  flowerColors.forEach((color, i) => {
+    const a = 0.7 + i * 1.65;
+    const flower = sphere(arena, 0.14, color, Math.cos(a) * 6.9, 0.1, Math.sin(a) * 6.9, 0.7);
+    flower.scale.y = 0.55;
+    flower.castShadow = false;
+    add(flower);
+  });
 
     // Spawn corners match joystick corners (camera looks from +Z, so
   // screen bottom = +Z): P1 bottom-left, P2 bottom-right, P3 top-left, P4 top-right.
