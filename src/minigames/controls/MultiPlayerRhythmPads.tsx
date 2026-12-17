@@ -163,6 +163,15 @@ function PlayerRhythmCluster({
   );
 }
 
+// Pad corner follows the player's slot (P1 bottom-left, P2 bottom-right,
+// P3 top-left, P4 top-right), matching the joystick layout and spawn corners.
+const SLOT_CORNER_CLASS = [
+  'fixed left-2 bottom-2 sm:left-4 sm:bottom-4 pb-safe pl-safe z-20 pointer-events-none select-none',
+  'fixed right-2 bottom-2 sm:right-4 sm:bottom-4 pb-safe pr-safe z-20 pointer-events-none select-none',
+  'fixed left-2 top-14 sm:left-4 sm:top-16 pt-safe pl-safe z-20 pointer-events-none select-none',
+  'fixed right-2 top-14 sm:right-4 sm:top-16 pt-safe pr-safe z-20 pointer-events-none select-none',
+];
+
 export function MultiPlayerRhythmPads({
   humanPlayers,
   onTapLane,
@@ -181,73 +190,22 @@ export function MultiPlayerRhythmPads({
     );
   }
 
-  if (humanPlayers.length === 2) {
-    return (
-      <>
-        <div className="fixed left-2 bottom-2 sm:left-4 sm:bottom-4 pb-safe pl-safe z-20 pointer-events-none select-none">
-          <PlayerRhythmCluster
-            player={humanPlayers[0]}
-            keyMap={RHYTHM_KEY_MAPS[0]}
-            keyHint={KEY_HINTS[0]}
-            compact={true}
-            onTapLane={onTapLane}
-          />
-        </div>
-        <div className="fixed right-2 bottom-2 sm:right-4 sm:bottom-4 pb-safe pr-safe z-20 pointer-events-none select-none">
-          <PlayerRhythmCluster
-            player={humanPlayers[1]}
-            keyMap={RHYTHM_KEY_MAPS[1]}
-            keyHint={KEY_HINTS[1]}
-            compact={true}
-            onTapLane={onTapLane}
-          />
-        </div>
-      </>
-    );
-  }
-
   return (
     <>
-      <div className="fixed left-2 bottom-2 sm:left-4 sm:bottom-4 pb-safe pl-safe z-20 pointer-events-none select-none">
-        <PlayerRhythmCluster
-          player={humanPlayers[0]}
-          keyMap={RHYTHM_KEY_MAPS[0]}
-          keyHint={KEY_HINTS[0]}
-          compact={true}
-          onTapLane={onTapLane}
-        />
-      </div>
-      <div className="fixed right-2 bottom-2 sm:right-4 sm:bottom-4 pb-safe pr-safe z-20 pointer-events-none select-none">
-        <PlayerRhythmCluster
-          player={humanPlayers[1]}
-          keyMap={RHYTHM_KEY_MAPS[1]}
-          keyHint={KEY_HINTS[1]}
-          compact={true}
-          onTapLane={onTapLane}
-        />
-      </div>
-      {humanPlayers[2] && (
-        <div className="fixed left-2 top-14 sm:left-4 sm:top-16 pt-safe pl-safe z-20 pointer-events-none select-none">
-          <PlayerRhythmCluster
-            player={humanPlayers[2]}
-            keyMap={RHYTHM_KEY_MAPS[2]}
-            keyHint={KEY_HINTS[2]}
-            compact={true}
-            onTapLane={onTapLane}
-          />
-        </div>
-      )}
-      {humanPlayers[3] && (
-        <div className="fixed right-2 top-14 sm:right-4 sm:top-16 pt-safe pr-safe z-20 pointer-events-none select-none">
-          <PlayerRhythmCluster
-            player={humanPlayers[3]}
-            keyMap={RHYTHM_KEY_MAPS[3]}
-            keyHint={KEY_HINTS[3]}
-            compact={true}
-            onTapLane={onTapLane}
-          />
-        </div>
-      )}
+      {humanPlayers.map((player) => {
+        const slot = Math.min(Math.max(player.slotIndex, 0), 3);
+        return (
+          <div key={player.playerId} className={SLOT_CORNER_CLASS[slot]}>
+            <PlayerRhythmCluster
+              player={player}
+              keyMap={RHYTHM_KEY_MAPS[slot]}
+              keyHint={KEY_HINTS[slot]}
+              compact={true}
+              onTapLane={onTapLane}
+            />
+          </div>
+        );
+      })}
     </>
   );
 }
