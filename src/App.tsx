@@ -1,4 +1,3 @@
-import { Eye, EyeOff } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { audioManager } from './audio/AudioManager';
 import type { MusicSceneKey } from './audio/BGMManager';
@@ -91,7 +90,6 @@ export default function App() {
   const [inspectedBoardId, setInspectedBoardId] = useState<string>(() => partyRules.boardId);
   const [partySetupStep, setPartySetupStep] = useState<PartySetupStep>('players');
 
-  const [zenMode, setZenMode] = useState<boolean>(false);
   const [contextLost, setContextLost] = useState<boolean>(false);
 
   // Active Board Match state & GameFlowManager
@@ -1454,7 +1452,6 @@ export default function App() {
       audioManager.play('tap');
     }
     setScreen(nextScreen);
-    setZenMode(false);
     gameCoreRef.current?.setScreen(nextScreen);
     sceneManagerRef.current?.setScreen(nextScreen);
 
@@ -2295,8 +2292,8 @@ export default function App() {
       {!isBoardScreen && !minigameSession && (
         <div className="relative z-10 w-full h-full pointer-events-none flex flex-col justify-between pt-safe pb-safe">
           {/* Top Bar */}
-          <header className="w-full px-3 sm:px-6 pt-2 sm:pt-3 flex items-center justify-between gap-3">
-            <div className="pointer-events-auto game-title-banner rounded-2xl px-4 py-2 flex items-center gap-2.5 text-white">
+          <header className="w-full px-safe pt-2 flex items-center justify-between gap-3">
+            <div className="pointer-events-auto game-title-banner rounded-2xl px-4 py-2 min-h-[44px] flex items-center gap-2.5 text-white min-w-0">
               <LogoCrownStarIcon3D className="w-6 h-6 shrink-0" />
               <h1 className="font-display text-base sm:text-xl font-extrabold tracking-wide whitespace-nowrap">
                 cyparty
@@ -2307,32 +2304,18 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => handleUpdateSettings({ sfxEnabled: !settings.sfxEnabled })}
-                className="game-btn game-btn-cream min-h-[42px] min-w-[42px] px-3 rounded-2xl flex items-center justify-center cursor-pointer"
+                className="game-btn game-btn-cream min-h-[44px] min-w-[44px] px-3 rounded-2xl flex items-center justify-center cursor-pointer"
                 aria-label={settings.sfxEnabled ? '關閉音效' : '開啟音效'}
                 title={settings.sfxEnabled ? '關閉音效' : '開啟音效'}
               >
                 <SoundSpeakerIcon3D enabled={settings.sfxEnabled} className="w-5 h-5" />
               </button>
 
-              {screen === 'main-menu' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    audioManager.play('tap');
-                    setZenMode((prev) => !prev);
-                  }}
-                  className="game-btn game-btn-cream min-h-[42px] px-3.5 rounded-2xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                >
-                  {zenMode ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
-                  <span className="hidden sm:inline">{zenMode ? '顯示選單' : '純淨賞景'}</span>
-                </button>
-              )}
             </div>
           </header>
 
           {/* Middle / Bottom Responsive Layout */}
-          {!zenMode && (
-            <div className="flex-1 min-h-0 w-full flex flex-col justify-end md:justify-between p-2 sm:p-4 lg:p-5 gap-2">
+          <div className="flex-1 min-h-0 w-full flex flex-col justify-end md:justify-between px-safe py-2 sm:py-4 gap-2">
               <div className="flex-1 min-h-0 flex flex-col md:flex-row items-center md:items-center justify-end">
                 {screen === 'main-menu' && (
                   <div className="w-full md:w-auto flex justify-center md:justify-end">
@@ -2439,25 +2422,7 @@ export default function App() {
                 )}
               </div>
 
-            </div>
-          )}
-
-          {/* Restore HUD button when in pure scenic / zen mode */}
-          {zenMode && (
-            <div className="pb-5 flex justify-center">
-              <button
-                type="button"
-                onClick={() => {
-                  audioManager.play('tap');
-                  setZenMode(false);
-                }}
-                className="game-btn game-btn-cream pointer-events-auto min-h-[44px] px-5 py-2.5 rounded-full font-extrabold text-sm flex items-center gap-2 cursor-pointer"
-              >
-                <Eye className="w-4 h-4" />
-                <span>顯示遊戲選單</span>
-              </button>
-            </div>
-          )}
+          </div>
         </div>
       )}
     </div>
