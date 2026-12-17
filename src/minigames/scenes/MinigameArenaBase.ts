@@ -99,6 +99,9 @@ export class MinigameArenaBase {
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const roomEnv = new RoomEnvironment();
     this.scene.environment = pmrem.fromScene(roomEnv, 0.04).texture;
+    // RoomEnvironment at full strength washes out the candy colors;
+    // keep it as a soft fill so the sun/hemi lights shape the scene.
+    this.scene.environmentIntensity = 0.55;
     roomEnv.dispose();
     pmrem.dispose();
 
