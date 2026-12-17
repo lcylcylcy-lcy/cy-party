@@ -9,6 +9,7 @@ import type {
   MinigameScoreEntry,
 } from '../core/types';
 import { MinigameArenaBase } from '../scenes/MinigameArenaBase';
+import { barrel, box, bush, cloud, cone, crate, cyl, flag, ringTrim, sphere, star } from '../scenes/DecorKit';
 
 interface DigMound {
   x: number;
@@ -128,6 +129,93 @@ const spawnCoords: [number, number, number][] = [
       humanInputs.set(p.playerId, { moveX: 0, moveY: 0, actionTriggerCount: 0 });
       lastActionCounts.set(p.playerId, 0);
     }
+  });
+
+  // --- Pirate cove decor: palms, treasure chest, crates/barrels, flags, rocks ---
+  // Props hug the island rim or sit in the shallows; foreground (+Z) items stay low.
+  arena.scene.add(
+    ringTrim(arena, ISLAND_R + 0.6, '#FFFFFF', -0.6, 0.13),
+    ringTrim(arena, 9.7, '#7DD3FC', -0.65, 0.08),
+  );
+  // Distant green islets on the horizon
+  const isletL = sphere(arena, 4.5, '#34D399', -16, -0.9, -15, 0.9);
+  isletL.scale.y = 0.32;
+  const isletR = sphere(arena, 3.8, '#34D399', 15.5, -0.9, -17, 0.9);
+  isletR.scale.y = 0.32;
+  arena.scene.add(isletL, isletR, cone(arena, 1.6, 2.2, '#1E7A46', -16, 0.6, -15, 9));
+  arena.scene.add(cloud(arena, -11, 8.5, -13, 1.25), cloud(arena, 11, 9.5, -14, 1.25));
+  // Palm trees: tilted trunk, flattened-sphere fronds, coconuts (back rim only)
+  function palm(x: number, z: number, tilt: number): THREE.Group {
+    const g = new THREE.Group();
+    const trunk = cyl(arena, 0.15, 0.23, 2.7, '#A9713D', 0, 1.35, 0, 9, 0.85);
+    trunk.rotation.z = tilt;
+    g.add(trunk);
+    const topX = -Math.sin(tilt) * 1.35;
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 + 0.4;
+      const frond = sphere(arena, 0.55, '#2FA85C', topX + Math.cos(a) * 0.78, 2.78, Math.sin(a) * 0.78, 0.7);
+      frond.scale.set(1.9, 0.18, 0.45);
+      frond.rotation.y = -a;
+      g.add(frond);
+    }
+    g.add(
+      sphere(arena, 0.16, '#6B3F1D', topX - 0.18, 2.55, 0.12),
+      sphere(arena, 0.16, '#6B3F1D', topX + 0.2, 2.52, -0.1),
+    );
+    g.position.set(x, -0.25, z);
+    return g;
+  }
+  arena.scene.add(palm(-6.7, -4.3, 0.16), palm(6.8, -3.9, -0.14));
+  // Open treasure chest with gold coins on the back rim
+  const chest = new THREE.Group();
+  const chestLid = box(arena, 1.15, 0.34, 0.8, '#6B3F1D', 0, 0.82, -0.1, 0.75);
+  chestLid.rotation.x = -0.2;
+  chest.add(
+    box(arena, 1.1, 0.65, 0.75, '#8A5A33', 0, 0.33, 0, 0.75),
+    chestLid,
+    box(arena, 0.22, 0.72, 0.82, '#FFD21F', 0, 0.36, 0, 0.35),
+    sphere(arena, 0.14, '#FFD21F', 0, 0.62, 0.45, 0.3),
+    sphere(arena, 0.16, '#FFD21F', -0.3, 0.72, 0.08, 0.3),
+    sphere(arena, 0.16, '#FFB800', 0.05, 0.78, 0.14, 0.3),
+    sphere(arena, 0.16, '#FFD21F', 0.38, 0.7, 0.05, 0.3),
+  );
+  chest.position.set(-2.9, 0.05, -6.55);
+  chest.rotation.y = 0.45;
+  arena.scene.add(chest, star(arena, -2.9, 2.1, -6.55, 0.7));
+  // Pirate flags on the back rim (black flag gets a white skull dot)
+  const pirateFlag = flag(arena, 5.3, -5.1, '#1E293B');
+  pirateFlag.add(sphere(arena, 0.15, '#FFFFFF', 0.45, 2.35, 0.1));
+  const redFlag = flag(arena, -5.5, -4.9, '#FF2E54');
+  redFlag.add(sphere(arena, 0.13, '#FFD21F', 0.45, 2.35, 0.1));
+  arena.scene.add(pirateFlag, redFlag);
+  arena.scene.add(bush(arena, 3.9, -6.3, '#2FA85C', 0.9));
+  // Crates & barrels: low stacks at the front-side rim
+  const rimProps: THREE.Group[] = [
+    crate(arena, 6.6, 4.4, 0.75, 0.4),
+    barrel(arena, 7.5, 2.9, '#A9713D', 0.9),
+    barrel(arena, -7.5, 3.1, '#A9713D', 0.9),
+    crate(arena, -6.5, 4.5, 0.65, -0.3),
+  ];
+  for (const prop of rimProps) {
+    prop.position.y = -0.18;
+    arena.scene.add(prop);
+  }
+  // Rocks in the shallows around the island (foreground ones low)
+  const rockSpots: [number, number, number][] = [
+    [-8.8, 1.5, 0.8], [8.9, 0.8, 0.7], [-5.5, 7.2, 0.55], [5.8, 7.0, 0.6],
+    [-3.0, -8.7, 0.85], [3.4, -8.5, 0.75], [9.2, -4.5, 0.8],
+  ];
+  rockSpots.forEach(([rx, rz, rr], i) => {
+    const rock = sphere(arena, rr, i % 2 === 0 ? '#94A3B8' : '#CBD5E1', rx, -0.55, rz, 0.9);
+    rock.scale.y = 0.55;
+    arena.scene.add(rock);
+  });
+  // Shells scattered on the sand near the rim
+  const shellColors = ['#FF8FAB', '#FFFFFF', '#FF8A3D', '#FF8FAB', '#FFFFFF', '#FFD21F'];
+  [[-4.8, 5.6], [4.9, 5.4], [-6.2, 1.8], [6.3, 1.2], [-1.8, 6.9], [2.2, 6.8]].forEach(([sx, sz], i) => {
+    const shell = sphere(arena, 0.16, shellColors[i], sx, 0.1, sz, 0.5);
+    shell.scale.y = 0.4;
+    arena.scene.add(shell);
   });
 
   let running = false;
