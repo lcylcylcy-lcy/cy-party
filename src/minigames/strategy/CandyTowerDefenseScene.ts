@@ -97,11 +97,13 @@ export function createCandyTowerDefenseScene(options: {
     return { x: tx, z: tz, ownerId: null, level: 0, fireCooldown: 0, padMat, barrel };
   });
 
-  const spawnCoords: [number, number, number][] = [
-    [-2.0, 0.05, -2.0],
-    [2.0, 0.05, -2.0],
+    // Spawn corners match joystick corners (camera looks from +Z, so
+  // screen bottom = +Z): P1 bottom-left, P2 bottom-right, P3 top-left, P4 top-right.
+const spawnCoords: [number, number, number][] = [
     [-2.0, 0.05, 2.0],
     [2.0, 0.05, 2.0],
+    [-2.0, 0.05, -2.0],
+    [2.0, 0.05, -2.0],
   ];
   const actors = arena.spawnActors(participants, spawnCoords, 0.88);
 
