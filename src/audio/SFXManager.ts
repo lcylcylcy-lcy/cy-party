@@ -38,7 +38,12 @@ export type SoundEffectType =
   | 'award-announce'
   | 'award-winner'
   | 'champion-reveal'
-  | 'firework';
+  | 'firework'
+  // Tile-effect beats (hammer slam, claw grab, tornado carry, gift pop)
+  | 'hammer-slam'
+  | 'claw-grab'
+  | 'tornado-wind'
+  | 'gift-pop';
 
 const EFFECT_COOLDOWN_MS: Partial<Record<SoundEffectType, number>> = {
   tap: 38,
@@ -228,6 +233,28 @@ export class SFXManager {
       case 'firework':
         this.tone(ctx, bus, 260, 720, 0.14, 'sine', now, 0.55);
         this.noiseBurst(ctx, bus, 0.22, now + 0.12, 2200, 0.32);
+        break;
+      case 'hammer-slam':
+        // Deep cartoon thud + crunch + a squeaky spring rebound.
+        this.tone(ctx, bus, 150, 52, 0.2, 'sine', now, 1.0);
+        this.noiseBurst(ctx, bus, 0.1, now, 480, 0.5);
+        this.tone(ctx, bus, 320, 880, 0.16, 'triangle', now + 0.13, 0.4);
+        break;
+      case 'claw-grab':
+        // Servo chirps as the crane claw closes, then a rising winch whine.
+        this.tone(ctx, bus, 1180, 1560, 0.05, 'square', now, 0.28);
+        this.tone(ctx, bus, 1560, 1180, 0.05, 'square', now + 0.07, 0.28);
+        this.tone(ctx, bus, 520, 1040, 0.34, 'triangle', now + 0.14, 0.5);
+        break;
+      case 'tornado-wind':
+        this.noiseBurst(ctx, bus, 0.5, now, 900, 0.4);
+        this.tone(ctx, bus, 300, 980, 0.42, 'sine', now, 0.45);
+        this.tone(ctx, bus, 980, 420, 0.3, 'sine', now + 0.4, 0.4);
+        break;
+      case 'gift-pop':
+        this.noiseBurst(ctx, bus, 0.06, now, 1800, 0.42);
+        this.tone(ctx, bus, 660, 1320, 0.14, 'triangle', now + 0.02, 0.8);
+        this.tone(ctx, bus, 990, 1760, 0.16, 'sine', now + 0.1, 0.7);
         break;
     }
   }
