@@ -18,9 +18,9 @@ export function OrientationHint() {
   if (!isPortraitMobile || dismissed) return null;
 
   return (
-    <div className="pointer-events-auto fixed top-[calc(env(safe-area-inset-top)+8rem)] sm:top-16 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100vw-1rem)] pl-3 pr-1 py-1 rounded-full bg-amber-50/95 border-2 border-amber-300 shadow-md flex items-center gap-1.5 text-[13px] text-amber-950 whitespace-nowrap">
+    <div className="pointer-events-auto fixed top-[calc(env(safe-area-inset-top)+8rem)] left-1/2 -translate-x-1/2 z-20 w-max max-w-[calc(100vw-1rem)] pl-3 pr-0.5 py-0.5 rounded-full bg-amber-50/95 border-2 border-amber-300 shadow-md flex items-center gap-1.5 text-[13px] text-amber-950">
       <RotatePhoneIcon3D className="w-4 h-4 shrink-0" />
-      <span className="font-extrabold truncate">橫向握持視野更佳</span>
+      <span className="font-extrabold truncate min-w-0">橫向握持視野更佳</span>
       <button
         type="button"
         onClick={() => setDismissed(true)}

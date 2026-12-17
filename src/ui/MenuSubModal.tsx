@@ -115,9 +115,9 @@ export function MenuSubModal({
   };
 
   return (
-    <div className="pointer-events-auto w-full max-w-full md:w-[460px] lg:w-[490px] max-h-[82dvh] flex flex-col animate-pop-in">
-      <div className="game-panel rounded-[30px] p-3.5 sm:p-5 flex flex-col gap-3.5 overflow-hidden max-h-full min-h-0">
-        <div className="flex items-center justify-between gap-2">
+    <div className="pointer-events-auto fixed z-20 inset-x-2 bottom-[max(0.5rem,env(safe-area-inset-bottom))] mx-auto w-auto max-w-[520px] max-h-[76dvh] flex flex-col animate-pop-in landscape:inset-x-auto landscape:right-[max(0.75rem,env(safe-area-inset-right))] landscape:top-[4.25rem] landscape:bottom-[max(0.5rem,env(safe-area-inset-bottom))] landscape:mx-0 landscape:w-[48vw] landscape:max-w-[500px] landscape:max-h-[min(860px,calc(100dvh-4.75rem))]">
+      <div className="game-panel rounded-[30px] p-3.5 sm:p-5 landscape:p-3.5 flex flex-col gap-3 landscape:gap-2.5 overflow-hidden flex-1 min-h-0">
+        <div className="flex items-center justify-between gap-2 shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -131,21 +131,21 @@ export function MenuSubModal({
           </button>
 
           <div className="flex items-center gap-2 text-right">
-            <h2 className="font-display text-lg font-extrabold text-[#172554] leading-tight">
+            <h2 className="font-display text-base sm:text-lg landscape:text-base font-extrabold text-[#172554] leading-tight whitespace-nowrap">
               {title}
             </h2>
-            <span className="w-10 h-10 rounded-2xl bg-[#1689FF]/12 border-2 border-slate-200 flex items-center justify-center shrink-0">
+            <span className="w-10 h-10 landscape:w-9 landscape:h-9 rounded-2xl bg-[#1689FF]/12 border-2 border-slate-200 flex items-center justify-center shrink-0">
               {renderIcon()}
             </span>
           </div>
         </div>
 
-        <div className="space-y-3 overflow-y-auto pr-1 flex-1 min-h-0 max-h-[62dvh]">
+        <div className="space-y-3 landscape:space-y-2 overflow-y-auto pr-1 -mr-1 flex-1 min-h-0">
 
           {screen === 'minigames' && (
             <div className="space-y-2.5">
               {/* Compact Category Filter Strip */}
-              <div className="flex items-center gap-1.5 flex-wrap pb-1">
+              <div className="flex items-center gap-1.5 flex-nowrap overflow-x-auto no-scrollbar pb-1 -mx-0.5 px-0.5">
                 {MINIGAME_FILTERS.map((tab) => {
                   const active = minigameFilter === tab.id;
                   return (
@@ -156,7 +156,7 @@ export function MenuSubModal({
                         onPlaySfx('tap');
                         setMinigameFilter(tab.id);
                       }}
-                      className={`min-h-[44px] px-2.5 rounded-xl text-[13px] font-extrabold cursor-pointer transition ${
+                      className={`min-h-[44px] px-2.5 rounded-xl text-[13px] font-extrabold cursor-pointer transition shrink-0 whitespace-nowrap ${
                         active
                           ? 'bg-[#1689FF] text-white shadow-xs'
                           : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
@@ -394,7 +394,7 @@ export function MenuSubModal({
           {screen === 'settings' && (
             <div className="space-y-2.5">
               {/* Master Volume */}
-              <div className="game-card-soft p-3 rounded-2xl space-y-1.5">
+              <div className="game-card-soft p-3 landscape:p-2.5 rounded-2xl space-y-1.5">
                 <div className="flex items-center justify-between text-[13px] sm:text-sm font-extrabold text-[#0f172a]">
                   <span className="flex items-center gap-2">
                     <SoundSpeakerIcon3D enabled={settings.masterVolume > 0} className="w-5 h-5 shrink-0" />
@@ -414,12 +414,12 @@ export function MenuSubModal({
                   onChange={(e) =>
                     onUpdateSettings({ ...settings, masterVolume: Number(e.target.value) })
                   }
-                  className="w-full h-11 accent-[#FF2E54] cursor-pointer"
+                  className="w-full h-11 landscape:h-9 accent-[#FF2E54] cursor-pointer"
                 />
               </div>
 
               {/* BGM Toggle + Volume */}
-              <div className="game-card-soft p-3 rounded-2xl space-y-2">
+              <div className="game-card-soft p-3 landscape:p-2.5 rounded-2xl space-y-2 landscape:space-y-1.5">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
                     <MusicNoteIcon3D className="w-5 h-5 shrink-0" />
@@ -450,7 +450,7 @@ export function MenuSubModal({
                     onChange={(e) =>
                       onUpdateSettings({ ...settings, bgmVolume: Number(e.target.value) })
                     }
-                    className="flex-1 min-w-0 h-11 accent-[#1689FF] cursor-pointer disabled:opacity-45"
+                    className="flex-1 min-w-0 h-11 landscape:h-9 accent-[#1689FF] cursor-pointer disabled:opacity-45"
                   />
                   <span className="text-[13px] font-extrabold tabular-nums text-[#1689FF] w-10 text-right">
                     {Math.round(settings.bgmVolume * 100)}%
@@ -459,7 +459,7 @@ export function MenuSubModal({
               </div>
 
               {/* SFX Toggle + Volume */}
-              <div className="game-card-soft p-3 rounded-2xl space-y-2">
+              <div className="game-card-soft p-3 landscape:p-2.5 rounded-2xl space-y-2 landscape:space-y-1.5">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
                     <SoundSpeakerIcon3D enabled={settings.sfxEnabled} className="w-5 h-5 shrink-0" />
@@ -490,7 +490,7 @@ export function MenuSubModal({
                     onChange={(e) =>
                       onUpdateSettings({ ...settings, sfxVolume: Number(e.target.value) })
                     }
-                    className="flex-1 min-w-0 h-11 accent-[#0AC470] cursor-pointer disabled:opacity-45"
+                    className="flex-1 min-w-0 h-11 landscape:h-9 accent-[#0AC470] cursor-pointer disabled:opacity-45"
                   />
                   <span className="text-[13px] font-extrabold tabular-nums text-[#0AC470] w-10 text-right">
                     {Math.round(settings.sfxVolume * 100)}%
@@ -499,7 +499,7 @@ export function MenuSubModal({
               </div>
 
               {/* 3D Quality (Low / Medium / High) */}
-              <div className="game-card-soft p-3 rounded-2xl flex flex-wrap items-center justify-between gap-2">
+              <div className="game-card-soft p-3 landscape:p-2.5 rounded-2xl flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <GearSettingsIcon3D className="w-5 h-5 shrink-0" />
                   <span className="font-display text-[13px] sm:text-sm font-extrabold text-[#0f172a]">3D 畫質</span>
@@ -524,7 +524,7 @@ export function MenuSubModal({
               </div>
 
               {/* Effects Quality (Low / Medium / High) */}
-              <div className="game-card-soft p-3 rounded-2xl flex flex-wrap items-center justify-between gap-2">
+              <div className="game-card-soft p-3 landscape:p-2.5 rounded-2xl flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <SparkleMagicIcon3D className="w-5 h-5 shrink-0" />
                   <span className="font-display text-[13px] sm:text-sm font-extrabold text-[#0f172a]">特效品質</span>
@@ -549,7 +549,7 @@ export function MenuSubModal({
               </div>
 
               {/* Camera Shake */}
-              <div className="game-card-soft p-3 rounded-2xl flex flex-wrap items-center justify-between gap-2">
+              <div className="game-card-soft p-3 landscape:p-2.5 rounded-2xl flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <CameraModeIcon3D className="w-5 h-5 shrink-0" />
                   <span className="font-display text-[13px] sm:text-sm font-extrabold text-[#0f172a]">鏡頭晃動</span>

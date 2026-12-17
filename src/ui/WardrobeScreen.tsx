@@ -126,8 +126,8 @@ export function WardrobeScreen({
   };
 
   return (
-    <div className="pointer-events-auto w-full max-w-full md:w-[468px] lg:w-[500px] max-h-[82dvh] md:max-h-[86dvh] flex flex-col animate-pop-in">
-      <div className="game-panel rounded-[28px] p-3.5 sm:p-4 flex flex-col gap-2.5 overflow-hidden max-h-full min-h-0">
+    <div className="pointer-events-auto fixed z-20 inset-x-2 bottom-[max(0.5rem,env(safe-area-inset-bottom))] mx-auto w-auto max-w-[500px] max-h-[58dvh] flex flex-col animate-pop-in landscape:inset-x-auto landscape:right-[max(0.75rem,env(safe-area-inset-right))] landscape:top-[4.25rem] landscape:bottom-[max(0.5rem,env(safe-area-inset-bottom))] landscape:mx-0 landscape:w-[43vw] landscape:max-w-[440px] landscape:max-h-[min(860px,calc(100dvh-4.75rem))]">
+      <div className="game-panel rounded-[28px] p-3 sm:p-4 landscape:p-3 flex flex-col gap-2.5 landscape:gap-2 overflow-hidden flex-1 min-h-0">
         {/* Top Header */}
         <div className="flex items-center justify-between gap-2 shrink-0">
           <button
@@ -136,7 +136,7 @@ export function WardrobeScreen({
               onPlaySfx('tap');
               onBack();
             }}
-            className="game-btn game-btn-cream min-h-[44px] px-3.5 rounded-2xl text-[13px] font-extrabold flex items-center gap-1 cursor-pointer shrink-0"
+            className="game-btn game-btn-cream min-h-[44px] px-3 landscape:px-2.5 rounded-2xl text-[13px] font-extrabold flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
           >
             <BackArrowIcon3D className="w-4 h-4" />
             <span>返回</span>
@@ -155,16 +155,19 @@ export function WardrobeScreen({
               onPlaySfx('tap');
               onTriggerPose();
             }}
-            className="game-btn game-btn-gold min-h-[44px] px-3.5 rounded-2xl text-[13px] font-extrabold flex items-center gap-1 cursor-pointer shrink-0"
+            className="game-btn game-btn-gold min-h-[44px] px-3 landscape:px-2.5 rounded-2xl text-[13px] font-extrabold flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
           >
             <SparkleMagicIcon3D className="w-4 h-4" />
             <span>擺拍</span>
           </button>
         </div>
 
-        {/* Seamless Player Switcher + Color Swatches (generous vertical padding avoids clipping) */}
-        <div className="bg-slate-100/75 rounded-2xl px-2.5 py-2 flex flex-col gap-2 shrink-0">
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1 px-0.5 -mx-0.5">
+        {/* Scrollable middle: switcher / categories / items / actions.
+            Header and bottom toolbar stay pinned so 儲存 is always on screen. */}
+        <div className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-2.5 landscape:gap-2 pr-0.5 -mr-0.5">
+        {/* Seamless Player Switcher + Color Swatches (one row in landscape) */}
+        <div className="bg-slate-100/75 rounded-2xl px-2.5 py-2 landscape:py-1.5 flex flex-col landscape:flex-row landscape:items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1 px-0.5 -mx-0.5 landscape:flex-1 landscape:min-w-0">
             {players.map((p, idx) => {
               const selected = idx === safeIndex;
               return (
@@ -193,8 +196,8 @@ export function WardrobeScreen({
             })}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
-            <span className="text-[13px] font-extrabold text-slate-500">服裝配色</span>
+          <div className="flex flex-wrap landscape:flex-nowrap items-center justify-between gap-2 px-0.5 landscape:shrink-0">
+            <span className="text-[13px] font-extrabold text-slate-500 landscape:hidden">服裝配色</span>
             <div className="flex flex-wrap items-center gap-0.5" aria-label="服裝主題色">
               {PLAYER_COLORS.map((c) => {
                 const active = (draftCosmetics.outfitColorId ?? activePlayer.colorId) === c.id;
@@ -208,10 +211,10 @@ export function WardrobeScreen({
                       onPlaySfx('tap');
                       setDraftCosmetics((prev) => ({ ...prev, outfitColorId: c.id }));
                     }}
-                    className="w-11 h-11 rounded-full flex items-center justify-center cursor-pointer shrink-0"
+                    className="w-11 h-11 landscape:w-10 landscape:h-10 rounded-full flex items-center justify-center cursor-pointer shrink-0"
                   >
                     <span
-                      className={`w-7 h-7 rounded-full transition-transform ${
+                      className={`w-7 h-7 landscape:w-6 landscape:h-6 rounded-full transition-transform ${
                         active
                           ? 'scale-110 ring-2 ring-slate-900 ring-offset-2'
                           : 'opacity-85 hover:opacity-100'
@@ -226,7 +229,7 @@ export function WardrobeScreen({
         </div>
 
         {/* 8-Category Segmented Strip (generous vertical clearance so shadows never clip) */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1.5 px-0.5 -mx-0.5 shrink-0">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1 landscape:py-0.5 px-0.5 -mx-0.5 shrink-0">
           {COSMETIC_CATEGORIES.map((cat) => {
             const active = cat.id === activeCategory;
             const equippedId = draftCosmetics[cat.slotKey];
@@ -239,7 +242,7 @@ export function WardrobeScreen({
                   setActiveCategory(cat.id);
                   setLockNotice(null);
                 }}
-                className={`min-h-[44px] px-3.5 rounded-xl text-[13px] font-extrabold whitespace-nowrap flex items-center gap-1.5 cursor-pointer shrink-0 transition ${
+                className={`min-h-[44px] px-3 landscape:px-2.5 rounded-xl text-[13px] font-extrabold whitespace-nowrap flex items-center gap-1.5 cursor-pointer shrink-0 transition ${
                   active
                     ? 'bg-[#FF2E54] text-white shadow-sm'
                     : 'bg-slate-100/85 text-[#172554] hover:bg-slate-200/75'
@@ -255,7 +258,7 @@ export function WardrobeScreen({
         </div>
 
         {/* Cosmetic Item Grid (clean satin cards, zero rarity labels) */}
-        <div className="grid grid-cols-3 gap-2 overflow-y-auto min-h-0 max-h-[32dvh] sm:max-h-[245px] py-0.5 pr-1">
+        <div className="grid grid-cols-3 gap-2 shrink-0 py-0.5 pr-0.5">
           {items.map((opt) => {
             const currentVal = draftCosmetics[activeCategoryMeta.slotKey] ?? 'none';
             const isSelected = opt.unlocked && currentVal === opt.id;
@@ -265,7 +268,7 @@ export function WardrobeScreen({
                 key={opt.id}
                 type="button"
                 onClick={() => handleSelectItem(opt)}
-                className={`relative rounded-2xl p-2.5 flex flex-col items-center text-center gap-1 cursor-pointer transition ${
+                className={`relative rounded-2xl p-2 pt-2.5 flex flex-col items-center text-center gap-1 cursor-pointer transition ${
                   isSelected
                     ? 'bg-rose-50/90 ring-2 ring-[#FF2E54] shadow-sm'
                     : opt.unlocked
@@ -273,7 +276,7 @@ export function WardrobeScreen({
                       : 'bg-slate-100/80 opacity-80'
                 }`}
               >
-                <div className="w-full flex items-center justify-end">
+                <div className="absolute top-1.5 right-1.5 flex items-center justify-end">
                   {!opt.unlocked ? (
                     <LockPadlockIcon3D className="w-3.5 h-3.5 shrink-0" />
                   ) : isSelected ? (
@@ -287,10 +290,10 @@ export function WardrobeScreen({
                   category={activeCategory}
                   itemId={opt.id}
                   accentHex={currentAccent.hex}
-                  className="w-11 h-11"
+                  className="w-10 h-10 landscape:w-9 landscape:h-9"
                 />
 
-                <div className="text-[13px] font-extrabold text-[#172554] leading-tight line-clamp-1">
+                <div className="text-[13px] font-extrabold text-[#172554] leading-tight line-clamp-1 max-w-full">
                   {opt.label}
                 </div>
               </button>
@@ -322,21 +325,23 @@ export function WardrobeScreen({
           />
         )}
 
+        </div>
+
         {lockNotice && (
-          <div className="px-3 py-1.5 rounded-xl bg-amber-50 text-[13px] font-extrabold text-amber-900 flex items-center gap-1.5">
+          <div className="px-3 py-1.5 rounded-xl bg-amber-50 shrink-0 text-[13px] font-extrabold text-amber-900 flex items-center gap-1.5">
             <LockPadlockIcon3D className="w-4 h-4 shrink-0" />
             <span>{lockNotice}</span>
           </div>
         )}
         {savedToast && (
-          <div className="px-3 py-1.5 rounded-xl bg-emerald-50 text-[13px] font-extrabold text-emerald-900 flex items-center gap-1.5">
+          <div className="px-3 py-1.5 rounded-xl bg-emerald-50 shrink-0 text-[13px] font-extrabold text-emerald-900 flex items-center gap-1.5">
             <CheckBadgeIcon3D className="w-4 h-4 shrink-0" />
             <span>已儲存 {activePlayer.name} 造型</span>
           </div>
         )}
 
         {/* Bottom Toolbar */}
-        <div className="grid grid-cols-4 gap-2 pt-0.5 shrink-0">
+        <div className="grid grid-cols-4 gap-2 landscape:gap-1.5 pt-0.5 shrink-0">
           <button
             type="button"
             onClick={handleClearAll}

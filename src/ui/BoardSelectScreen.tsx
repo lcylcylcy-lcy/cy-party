@@ -85,17 +85,17 @@ export function BoardSelectScreen({
   };
 
   return (
-    <div className="pointer-events-none w-full h-full flex flex-col justify-between gap-2 pt-safe pb-safe px-safe animate-pop-in">
+    <div className="pointer-events-none w-full h-full min-h-0 flex flex-col justify-between gap-2 animate-pop-in">
       {/* Top Bar: Back + 3D Camera Presets + Random Map (leaves center 3D island totally open!) */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="pointer-events-auto flex items-center gap-2">
+      <div className="flex flex-wrap landscape:flex-nowrap items-center justify-between gap-2 shrink-0">
+        <div className="pointer-events-auto flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => {
               onPlaySfx('tap');
               onBack();
             }}
-            className="game-btn game-btn-cream min-h-[44px] px-3.5 rounded-2xl text-[13px] font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            className="game-btn game-btn-cream min-h-[44px] px-3 landscape:px-2.5 rounded-2xl text-[13px] font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <BackArrowIcon3D className="w-4 h-4 shrink-0" />
             <span>返回大廳</span>
@@ -104,7 +104,7 @@ export function BoardSelectScreen({
           <button
             type="button"
             onClick={handlePickRandom}
-            className="game-btn game-btn-gold min-h-[44px] px-3.5 rounded-2xl text-[13px] font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            className="game-btn game-btn-gold min-h-[44px] px-3 landscape:px-2.5 rounded-2xl text-[13px] font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <Shuffle className="w-4 h-4 shrink-0" />
             <span>隨機地圖</span>
@@ -112,8 +112,8 @@ export function BoardSelectScreen({
         </div>
 
         {/* 3D Camera Angle Preset Strip */}
-        <div className="pointer-events-auto game-panel rounded-2xl p-1 flex flex-wrap items-center gap-1 max-w-full">
-          <span className="hidden sm:inline px-2 text-[13px] font-extrabold text-slate-500">
+        <div className="pointer-events-auto game-panel rounded-2xl p-1 flex flex-nowrap items-center gap-1 max-w-full min-w-0 overflow-x-auto no-scrollbar">
+          <span className="hidden lg:inline px-2 text-[13px] font-extrabold text-slate-500 shrink-0">
             3D 視角
           </span>
           {activeConfig.previewPresets.map((preset) => (
@@ -124,7 +124,7 @@ export function BoardSelectScreen({
                 onPlaySfx('tap');
                 onSelectCameraPreset(preset.target, preset.position);
               }}
-              className="game-btn game-btn-cream min-h-[44px] px-3 rounded-xl text-[13px] font-extrabold cursor-pointer whitespace-nowrap"
+              className="game-btn game-btn-cream min-h-[44px] px-2.5 rounded-xl text-[13px] font-extrabold cursor-pointer whitespace-nowrap shrink-0"
             >
               {preset.label}
             </button>
@@ -133,10 +133,10 @@ export function BoardSelectScreen({
       </div>
 
       {/* Bottom Docked Interactive Map Selector & Details Strip */}
-      <div className="pointer-events-auto grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-end min-h-0 max-h-[64dvh] lg:max-h-none overflow-y-auto lg:overflow-visible">
+      <div className="pointer-events-auto grid grid-cols-1 md:grid-cols-12 gap-2.5 items-stretch min-h-0 overflow-y-auto">
         {/* Left/Bottom: 4 Board Cards Strip */}
-        <div className="lg:col-span-7 game-panel rounded-[28px] p-3">
-          <div className="flex items-center justify-between gap-2 mb-2 px-1">
+        <div className="md:col-span-7 game-panel rounded-[28px] p-3 landscape:p-2.5 min-h-0 md:overflow-y-auto">
+          <div className="flex items-center justify-between gap-2 mb-2 landscape:mb-1.5 px-1">
             <div className="flex items-center gap-1.5">
               <IslandMapIcon3D className="w-5 h-5 shrink-0" />
               <h2 className="font-display text-sm sm:text-base font-extrabold text-[#0f172a]">
@@ -165,7 +165,7 @@ export function BoardSelectScreen({
                     onPlaySfx('tap');
                     onInspectBoard(cfg.id);
                   }}
-                  className={`game-card-soft text-left p-2.5 rounded-2xl transition cursor-pointer flex flex-col justify-between gap-1.5 min-h-[90px] ${
+                  className={`game-card-soft text-left p-2.5 landscape:p-2 rounded-2xl transition cursor-pointer flex flex-col justify-between gap-1.5 landscape:gap-1 min-h-[90px] landscape:min-h-[74px] ${
                     isInspected ? 'bg-amber-50/75 shadow-md' : 'bg-white/95 hover:bg-white'
                   }`}
                   style={
@@ -220,7 +220,7 @@ export function BoardSelectScreen({
         </div>
 
         {/* Right/Bottom: Concise Inspected Board Card & CTA */}
-        <div className="lg:col-span-5 game-panel rounded-[28px] p-3.5 flex flex-col gap-2.5">
+        <div className="md:col-span-5 game-panel rounded-[28px] p-3.5 landscape:p-3 flex flex-col gap-2.5 landscape:gap-2 min-h-0">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 flex-wrap min-w-0">
               <h3 className="font-display text-base sm:text-lg font-extrabold text-[#0f172a] truncate">
@@ -242,7 +242,7 @@ export function BoardSelectScreen({
             {activeConfig.features.map((feat) => (
               <span
                 key={feat.label}
-                className="game-card-soft inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[13px] font-extrabold text-[#0f172a]"
+                className="game-card-soft inline-flex items-center gap-1 px-2.5 landscape:px-2 py-1 landscape:py-0.5 rounded-xl text-[13px] font-extrabold text-[#0f172a]"
               >
                 {renderFeatureIcon(feat.icon)}
                 <span>{feat.label}</span>
@@ -258,13 +258,13 @@ export function BoardSelectScreen({
                 onPlaySfx('confirm');
                 onConfirmBoardToSetup(activeConfig.id);
               }}
-              className="game-btn game-btn-coral w-full min-h-[48px] rounded-2xl font-display text-base font-extrabold flex items-center justify-center gap-2 cursor-pointer px-3"
+              className="game-btn game-btn-coral w-full min-h-[48px] landscape:min-h-[44px] rounded-2xl font-display text-base font-extrabold flex items-center justify-center gap-2 cursor-pointer px-3 mt-auto shrink-0"
             >
               <PlayBadgeIcon3D className="w-5 h-5 shrink-0" />
               <span>選用「{activeConfig.name}」</span>
             </button>
           ) : (
-            <div className="p-2.5 rounded-2xl bg-rose-50/90 space-y-1.5">
+            <div className="p-2.5 rounded-2xl bg-rose-50/90 space-y-1.5 mt-auto shrink-0">
               <div className="flex items-center justify-between text-[13px] font-extrabold text-rose-700">
                 <span className="flex items-center gap-1">
                   <Lock className="w-3.5 h-3.5 shrink-0" />

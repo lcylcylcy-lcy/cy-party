@@ -90,16 +90,25 @@ export function PlayerSetupScreen({
   const boardConfigs = BoardRegistry.getAllConfigs();
   const activeBoard = boardConfigs.find((b) => b.id === rules.boardId) ?? boardConfigs[0];
 
+  // Short-landscape phones (e.g. 844x390): one row of cards incl. the add tile.
+  const setupItemCount = players.length + (players.length < MAX_PLAYERS ? 1 : 0);
+  const setupGridCols =
+    setupItemCount >= 4
+      ? '[@media(orientation:landscape)_and_(max-height:500px)]:grid-cols-4'
+      : setupItemCount === 3
+        ? '[@media(orientation:landscape)_and_(max-height:500px)]:grid-cols-3'
+        : '[@media(orientation:landscape)_and_(max-height:500px)]:grid-cols-2';
+
   const switchStep = (next: PartySetupStep) => {
     setStep(next);
     onStepChange?.(next);
   };
 
   return (
-    <div className="pointer-events-auto w-full max-w-5xl mx-auto mt-auto pb-safe animate-pop-in">
-      <div className="game-panel rounded-[28px] p-3 sm:p-4 flex flex-col gap-2.5 max-h-[74dvh] sm:max-h-[58dvh]">
+    <div className="pointer-events-auto w-full [@media(orientation:landscape)_and_(max-height:500px)]:w-[94%] max-w-5xl mx-auto mt-auto pb-safe animate-pop-in">
+      <div className="game-panel rounded-[28px] [@media(orientation:landscape)_and_(max-height:500px)]:rounded-[22px] p-3 sm:p-4 [@media(orientation:landscape)_and_(max-height:500px)]:p-2.5 flex flex-col gap-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:gap-2 max-h-[74dvh] sm:max-h-[58dvh] [@media(orientation:landscape)_and_(max-height:500px)]:max-h-[calc(100dvh-90px)]">
         {/* Top Lobby Bar Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div className="flex flex-wrap [@media(orientation:landscape)_and_(max-height:500px)]:flex-nowrap items-center justify-between gap-2 [@media(orientation:landscape)_and_(max-height:500px)]:gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -110,21 +119,21 @@ export function PlayerSetupScreen({
                 onBack();
               }
             }}
-            className="game-btn game-btn-cream order-1 min-h-[44px] px-3 sm:px-3.5 rounded-xl text-sm font-extrabold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+            className="game-btn game-btn-cream order-1 min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[36px] px-3 sm:px-3.5 [@media(orientation:landscape)_and_(max-height:500px)]:px-2.5 rounded-xl text-sm [@media(orientation:landscape)_and_(max-height:500px)]:text-[13px] font-extrabold flex items-center gap-1 cursor-pointer whitespace-nowrap"
           >
             <BackArrowIcon3D className="w-4 h-4 shrink-0" />
             <span>{step === 'rules' ? '玩家設定' : '返回'}</span>
           </button>
 
           {/* Visual 2-Step Party Setup Tabs */}
-          <div className="order-3 sm:order-none w-full sm:w-auto flex items-center gap-1 bg-slate-100/90 p-1 rounded-2xl">
+          <div className="order-3 sm:order-none w-full sm:w-auto flex items-center gap-1 bg-slate-100/90 p-1 [@media(orientation:landscape)_and_(max-height:500px)]:p-0.5 rounded-2xl">
             <button
               type="button"
               onClick={() => {
                 onPlaySfx('tap');
                 switchStep('players');
               }}
-              className={`flex-1 sm:flex-none justify-center min-h-[44px] px-3 rounded-xl text-sm font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition ${
+              className={`flex-1 sm:flex-none justify-center min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[32px] px-3 [@media(orientation:landscape)_and_(max-height:500px)]:px-2.5 rounded-xl text-sm [@media(orientation:landscape)_and_(max-height:500px)]:text-[13px] font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition ${
                 step === 'players'
                   ? 'bg-[#FF2E54] text-white shadow-xs'
                   : 'text-slate-600 hover:text-[#0f172a]'
@@ -139,7 +148,7 @@ export function PlayerSetupScreen({
                 onPlaySfx('tap');
                 switchStep('rules');
               }}
-              className={`flex-1 sm:flex-none justify-center min-h-[44px] px-3 rounded-xl text-sm font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition ${
+              className={`flex-1 sm:flex-none justify-center min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[32px] px-3 [@media(orientation:landscape)_and_(max-height:500px)]:px-2.5 rounded-xl text-sm [@media(orientation:landscape)_and_(max-height:500px)]:text-[13px] font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition ${
                 step === 'rules'
                   ? 'bg-[#1689FF] text-white shadow-xs'
                   : 'text-slate-600 hover:text-[#0f172a]'
@@ -158,13 +167,13 @@ export function PlayerSetupScreen({
                 onPlaySfx('confirm');
                 onAddPlayer();
               }}
-              className="game-btn game-btn-sky order-2 sm:order-none disabled:opacity-40 min-h-[44px] px-3 sm:px-3.5 rounded-xl text-sm font-extrabold flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
+              className="game-btn game-btn-sky order-2 sm:order-none disabled:opacity-40 min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[36px] px-3 sm:px-3.5 [@media(orientation:landscape)_and_(max-height:500px)]:px-2.5 rounded-xl text-sm [@media(orientation:landscape)_and_(max-height:500px)]:text-[13px] font-extrabold flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
             >
               <PlusBadgeIcon3D className="w-4 h-4 shrink-0" />
               <span>新增角色</span>
             </button>
           ) : (
-            <div className="order-2 sm:order-none px-3 py-1.5 min-h-[44px] rounded-xl bg-amber-50/90 text-[13px] font-extrabold text-amber-900 flex items-center gap-1.5 whitespace-nowrap max-w-[46vw] sm:max-w-none">
+            <div className="order-2 sm:order-none px-3 py-1.5 [@media(orientation:landscape)_and_(max-height:500px)]:py-1 min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[36px] rounded-xl bg-amber-50/90 text-[13px] font-extrabold text-amber-900 flex items-center gap-1.5 whitespace-nowrap max-w-[46vw] sm:max-w-none">
               <IslandMapIcon3D className="w-4 h-4 shrink-0" />
               <span>{activeBoard?.name ?? '陽光糖果島'}</span>
             </div>
@@ -173,7 +182,7 @@ export function PlayerSetupScreen({
 
         {/* Step 1: 1..4 Player Pedestal Cards */}
         {step === 'players' && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 overflow-y-auto min-h-0 flex-1 py-0.5 pr-0.5">
+          <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 ${setupGridCols} gap-2 [@media(orientation:landscape)_and_(max-height:500px)]:gap-1.5 overflow-y-auto min-h-0 flex-1 py-0.5 pr-0.5`}>
             {players.map((p, idx) => {
               const isSelected = idx === selectedSlotIndex;
               const canRemove = players.length > MIN_PLAYERS;
@@ -199,7 +208,7 @@ export function PlayerSetupScreen({
                     onPlaySfx('tap');
                     onSelectSlot(idx);
                   }}
-                  className={`game-card-soft rounded-2xl p-2.5 transition cursor-pointer flex flex-col gap-2 ${
+                  className={`game-card-soft rounded-2xl [@media(orientation:landscape)_and_(max-height:500px)]:rounded-[18px] p-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:p-2 transition cursor-pointer flex flex-col gap-2 [@media(orientation:landscape)_and_(max-height:500px)]:gap-1 ${
                     isSelected ? 'bg-white' : 'bg-white/80 opacity-95 hover:opacity-100'
                   }`}
                   style={
@@ -217,7 +226,7 @@ export function PlayerSetupScreen({
                       colorHex={p.colorHex}
                       hatId={p.cosmeticIds.hatId}
                       slotNumber={idx + 1}
-                      className="w-9 h-9 shrink-0"
+                      className="w-9 h-9 [@media(orientation:landscape)_and_(max-height:500px)]:w-7 [@media(orientation:landscape)_and_(max-height:500px)]:h-7 shrink-0"
                     />
                     <input
                       type="text"
@@ -228,7 +237,7 @@ export function PlayerSetupScreen({
                       onFocus={() => onSelectSlot(idx)}
                       onChange={(e) => onUpdatePlayerName(idx, e.target.value)}
                       placeholder={`玩家 ${idx + 1}`}
-                      className="min-w-0 flex-1 min-h-[44px] bg-slate-100/80 rounded-xl px-2.5 py-1 text-base sm:text-sm font-extrabold text-[#0f172a] focus:outline-none focus:ring-2 focus:ring-sky-400"
+                      className="min-w-0 flex-1 min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[32px] bg-slate-100/80 rounded-xl px-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:px-2 py-1 text-base sm:text-sm [@media(orientation:landscape)_and_(max-height:500px)]:text-sm font-extrabold text-[#0f172a] focus:outline-none focus:ring-2 focus:ring-sky-400"
                     />
                     {canRemove && (
                       <button
@@ -239,7 +248,7 @@ export function PlayerSetupScreen({
                           onPlaySfx('tap');
                           onRemovePlayer(idx);
                         }}
-                        className="w-11 h-11 rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-50 flex items-center justify-center cursor-pointer shrink-0"
+                        className="w-11 h-11 [@media(orientation:landscape)_and_(max-height:500px)]:w-7 [@media(orientation:landscape)_and_(max-height:500px)]:h-7 rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-50 flex items-center justify-center cursor-pointer shrink-0"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -248,14 +257,14 @@ export function PlayerSetupScreen({
 
                   {/* Row 2: Character Preset Selector */}
                   <div
-                    className="flex items-center justify-between gap-1 bg-slate-50/90 rounded-xl px-1.5 py-1"
+                    className="flex items-center justify-between gap-1 bg-slate-50/90 rounded-xl px-1.5 [@media(orientation:landscape)_and_(max-height:500px)]:px-1 py-1 [@media(orientation:landscape)_and_(max-height:500px)]:py-0.5"
                     onClick={(e) => e.stopPropagation()}
                   >
                     <button
                       type="button"
                       aria-label={`切換玩家 ${idx + 1} 上一個角色`}
                       onClick={() => cycleCharacter(-1)}
-                      className="w-11 h-11 rounded-xl bg-white shadow-xs flex items-center justify-center text-slate-600 hover:text-[#0f172a] cursor-pointer shrink-0"
+                      className="w-11 h-11 [@media(orientation:landscape)_and_(max-height:500px)]:w-7 [@media(orientation:landscape)_and_(max-height:500px)]:h-7 rounded-xl bg-white shadow-xs flex items-center justify-center text-slate-600 hover:text-[#0f172a] cursor-pointer shrink-0"
                     >
                       <ChevronLeft className="w-3.5 h-3.5" />
                     </button>
@@ -264,7 +273,7 @@ export function PlayerSetupScreen({
                         className="w-2.5 h-2.5 rounded-full shrink-0"
                         style={{ backgroundColor: presetColor.hex }}
                       />
-                      <span className="text-sm font-extrabold text-[#0f172a] truncate">
+                      <span className="text-sm [@media(orientation:landscape)_and_(max-height:500px)]:text-[13px] font-extrabold text-[#0f172a] truncate">
                         {preset.name}
                       </span>
                     </div>
@@ -272,7 +281,7 @@ export function PlayerSetupScreen({
                       type="button"
                       aria-label={`切換玩家 ${idx + 1} 下一個角色`}
                       onClick={() => cycleCharacter(1)}
-                      className="w-11 h-11 rounded-xl bg-white shadow-xs flex items-center justify-center text-slate-600 hover:text-[#0f172a] cursor-pointer shrink-0"
+                      className="w-11 h-11 [@media(orientation:landscape)_and_(max-height:500px)]:w-7 [@media(orientation:landscape)_and_(max-height:500px)]:h-7 rounded-xl bg-white shadow-xs flex items-center justify-center text-slate-600 hover:text-[#0f172a] cursor-pointer shrink-0"
                     >
                       <ChevronRight className="w-3.5 h-3.5" />
                     </button>
@@ -280,10 +289,10 @@ export function PlayerSetupScreen({
 
                   {/* Row 3: Control Type & AI Difficulty */}
                   <div
-                    className="flex flex-wrap items-center justify-between gap-1.5"
+                    className="flex flex-wrap items-center justify-between gap-1.5 [@media(orientation:landscape)_and_(max-height:500px)]:gap-1"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+                    <div className="flex items-center gap-1 bg-slate-100 p-1 [@media(orientation:landscape)_and_(max-height:500px)]:p-0.5 rounded-xl">
                       <button
                         type="button"
                         onClick={() => {
@@ -291,13 +300,13 @@ export function PlayerSetupScreen({
                           onSelectSlot(idx);
                           onUpdatePlayerControl(idx, 'human');
                         }}
-                        className={`min-h-[44px] px-3.5 py-1 rounded-lg text-sm font-extrabold flex items-center gap-1 cursor-pointer whitespace-nowrap ${
+                        className={`min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[30px] px-3.5 [@media(orientation:landscape)_and_(max-height:500px)]:px-2 py-1 rounded-lg text-sm [@media(orientation:landscape)_and_(max-height:500px)]:text-[13px] font-extrabold flex items-center gap-1 cursor-pointer whitespace-nowrap ${
                           p.controlType === 'human'
                             ? 'bg-[#FF2E54] text-white shadow-xs'
                             : 'text-slate-600'
                         }`}
                       >
-                        <HumanControlIcon3D className="w-3.5 h-3.5" />
+                        <HumanControlIcon3D className="w-3.5 h-3.5 [@media(orientation:landscape)_and_(max-height:500px)]:hidden" />
                         <span>人類</span>
                       </button>
                       <button
@@ -307,19 +316,19 @@ export function PlayerSetupScreen({
                           onSelectSlot(idx);
                           onUpdatePlayerControl(idx, 'ai');
                         }}
-                        className={`min-h-[44px] px-3.5 py-1 rounded-lg text-sm font-extrabold flex items-center gap-1 cursor-pointer whitespace-nowrap ${
+                        className={`min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[30px] px-3.5 [@media(orientation:landscape)_and_(max-height:500px)]:px-2 py-1 rounded-lg text-sm [@media(orientation:landscape)_and_(max-height:500px)]:text-[13px] font-extrabold flex items-center gap-1 cursor-pointer whitespace-nowrap ${
                           p.controlType === 'ai'
                             ? 'bg-[#1689FF] text-white shadow-xs'
                             : 'text-slate-600'
                         }`}
                       >
-                        <AiBotIcon3D className="w-3.5 h-3.5" />
+                        <AiBotIcon3D className="w-3.5 h-3.5 [@media(orientation:landscape)_and_(max-height:500px)]:hidden" />
                         <span>AI</span>
                       </button>
                     </div>
 
                     {p.controlType === 'ai' && (
-                      <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+                      <div className="flex items-center gap-1 bg-slate-100 p-1 [@media(orientation:landscape)_and_(max-height:500px)]:p-0.5 rounded-xl">
                         {(
                           [
                             { id: 'easy', label: '輕鬆' },
@@ -334,7 +343,7 @@ export function PlayerSetupScreen({
                               onPlaySfx('tap');
                               onUpdatePlayerDifficulty(idx, lvl.id);
                             }}
-                            className={`min-h-[44px] px-3 py-0.5 rounded-lg text-[13px] font-extrabold cursor-pointer whitespace-nowrap ${
+                            className={`min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[30px] px-3 [@media(orientation:landscape)_and_(max-height:500px)]:px-1.5 py-0.5 rounded-lg text-[13px] [@media(orientation:landscape)_and_(max-height:500px)]:text-xs font-extrabold cursor-pointer whitespace-nowrap ${
                               p.aiDifficulty === lvl.id
                                 ? 'bg-slate-800 text-white'
                                 : 'text-slate-600'
@@ -349,7 +358,7 @@ export function PlayerSetupScreen({
 
                   {/* Row 4: Color Swatches + Wardrobe Shortcut */}
                   <div
-                    className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5"
+                    className="flex flex-wrap items-center justify-between gap-1.5 [@media(orientation:landscape)_and_(max-height:500px)]:gap-1 pt-0.5 [@media(orientation:landscape)_and_(max-height:500px)]:pt-0"
                     onClick={(e) => e.stopPropagation()}
                   >
                     <div
@@ -374,10 +383,10 @@ export function PlayerSetupScreen({
                               onSelectSlot(idx);
                               onUpdatePlayerColor(idx, color.id);
                             }}
-                            className="w-11 h-11 rounded-full flex items-center justify-center cursor-pointer shrink-0"
+                            className="w-11 h-11 [@media(orientation:landscape)_and_(max-height:500px)]:w-6 [@media(orientation:landscape)_and_(max-height:500px)]:h-6 rounded-full flex items-center justify-center cursor-pointer shrink-0"
                           >
                             <span
-                              className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-black text-white transition-transform ${
+                              className={`w-8 h-8 [@media(orientation:landscape)_and_(max-height:500px)]:w-5 [@media(orientation:landscape)_and_(max-height:500px)]:h-5 rounded-full flex items-center justify-center text-xs [@media(orientation:landscape)_and_(max-height:500px)]:text-[10px] font-black text-white transition-transform ${
                                 active ? 'scale-110 ring-2 ring-slate-900 ring-offset-1' : 'opacity-85 hover:opacity-100'
                               }`}
                               style={{ backgroundColor: color.hex }}
@@ -395,12 +404,13 @@ export function PlayerSetupScreen({
                         onPlaySfx('tap');
                         onOpenWardrobeForPlayer(idx);
                       }}
-                      className="game-btn game-btn-cream min-h-[44px] px-3.5 py-1 rounded-xl text-sm font-extrabold flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
+                      aria-label="換裝"
+                      className="game-btn game-btn-cream min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[30px] px-3.5 [@media(orientation:landscape)_and_(max-height:500px)]:px-2 py-1 rounded-xl text-sm [@media(orientation:landscape)_and_(max-height:500px)]:text-[13px] font-extrabold flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
                     >
                       <span className="w-4 h-4 rounded bg-[#FF2E54] flex items-center justify-center">
                         <WardrobeIcon3D className="w-3 h-3" />
                       </span>
-                      <span>換裝</span>
+                      <span className="[@media(orientation:landscape)_and_(max-height:500px)]:hidden">換裝</span>
                     </button>
                   </div>
                 </div>
@@ -414,12 +424,12 @@ export function PlayerSetupScreen({
                   onPlaySfx('confirm');
                   onAddPlayer();
                 }}
-                className="min-h-[88px] rounded-2xl border border-sky-200/90 bg-sky-50/75 hover:bg-sky-100/80 text-sky-700 flex flex-col items-center justify-center gap-1.5 cursor-pointer transition"
+                className="min-h-[88px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[64px] rounded-2xl border border-sky-200/90 bg-sky-50/75 hover:bg-sky-100/80 text-sky-700 flex flex-col items-center justify-center gap-1.5 cursor-pointer transition"
               >
-                <span className="w-8 h-8 rounded-full bg-sky-500 text-white flex items-center justify-center shadow-xs">
+                <span className="w-8 h-8 [@media(orientation:landscape)_and_(max-height:500px)]:w-7 [@media(orientation:landscape)_and_(max-height:500px)]:h-7 rounded-full bg-sky-500 text-white flex items-center justify-center shadow-xs">
                   <PlusBadgeIcon3D className="w-5 h-5" />
                 </span>
-                <span className="text-sm font-extrabold">加入第 {players.length + 1} 位</span>
+                <span className="text-sm [@media(orientation:landscape)_and_(max-height:500px)]:text-[13px] font-extrabold">加入第 {players.length + 1} 位</span>
               </button>
             )}
           </div>
@@ -427,9 +437,9 @@ export function PlayerSetupScreen({
 
         {/* Step 2: Board Selection & Visual Party Rules */}
         {step === 'rules' && (
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 overflow-y-auto min-h-0 flex-1 pr-0.5">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:gap-2 overflow-y-auto min-h-0 flex-1 pr-0.5">
             {/* Left: Board Cards (4 maps + Random + 3D Preview) */}
-            <div className="md:col-span-5 flex flex-col gap-1.5">
+            <div className="md:col-span-5 flex flex-col gap-1.5 [@media(orientation:landscape)_and_(max-height:500px)]:gap-1">
               <div className="flex flex-wrap items-center justify-between gap-1.5 px-0.5">
                 <div className="text-[13px] font-extrabold text-slate-500 flex items-center gap-1">
                   <IslandMapIcon3D className="w-4 h-4" />
@@ -446,7 +456,7 @@ export function PlayerSetupScreen({
                       onPlaySfx('confirm');
                       onUpdateRules({ boardId: picked });
                     }}
-                    className="min-h-[44px] px-3 py-1 rounded-xl bg-amber-50 border border-amber-200 text-[13px] font-extrabold text-amber-900 flex items-center gap-1 cursor-pointer"
+                    className="min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[32px] px-3 [@media(orientation:landscape)_and_(max-height:500px)]:px-2 py-1 rounded-xl bg-amber-50 border border-amber-200 text-[13px] font-extrabold text-amber-900 flex items-center gap-1 cursor-pointer"
                   >
                     <Shuffle className="w-3 h-3" />
                     <span>隨機</span>
@@ -458,7 +468,7 @@ export function PlayerSetupScreen({
                         onPlaySfx('tap');
                         onOpenBoardPreview(rules.boardId);
                       }}
-                      className="min-h-[44px] px-3 py-1 rounded-xl bg-sky-50 border border-sky-200 text-[13px] font-extrabold text-sky-900 flex items-center gap-1 cursor-pointer"
+                      className="min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[32px] px-3 [@media(orientation:landscape)_and_(max-height:500px)]:px-2 py-1 rounded-xl bg-sky-50 border border-sky-200 text-[13px] font-extrabold text-sky-900 flex items-center gap-1 cursor-pointer"
                     >
                       <Eye className="w-3 h-3" />
                       <span>3D 預覽</span>
@@ -466,7 +476,7 @@ export function PlayerSetupScreen({
                   )}
                 </div>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 gap-1.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 gap-1.5 [@media(orientation:landscape)_and_(max-height:500px)]:gap-1">
                 {boardConfigs.map((board) => {
                   const unlock = BoardProgressionService.getBoardUnlockStatus(
                     board.id,
@@ -483,7 +493,7 @@ export function PlayerSetupScreen({
                         onPlaySfx('tap');
                         onUpdateRules({ boardId: board.id });
                       }}
-                      className={`game-card-soft text-left p-2.5 rounded-2xl flex items-center justify-between gap-2 transition ${
+                      className={`game-card-soft text-left p-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:p-1.5 rounded-2xl flex items-center justify-between gap-2 transition ${
                         selected
                           ? 'ring-2 ring-[#FF2E54] bg-rose-50/45 cursor-pointer'
                           : unlock.unlocked
@@ -493,7 +503,7 @@ export function PlayerSetupScreen({
                     >
                       <div className="flex items-center gap-2 min-w-0">
                         <span
-                          className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 text-white font-black text-[13px] shadow-xs"
+                          className="w-8 h-8 [@media(orientation:landscape)_and_(max-height:500px)]:w-6 [@media(orientation:landscape)_and_(max-height:500px)]:h-6 rounded-xl flex items-center justify-center shrink-0 text-white font-black text-[13px] shadow-xs"
                           style={{ backgroundColor: board.themeColor }}
                         >
                           {unlock.unlocked ? (
@@ -504,18 +514,18 @@ export function PlayerSetupScreen({
                         </span>
                         <div className="min-w-0">
                           <div className="flex items-center gap-1">
-                            <span className="font-display text-sm font-extrabold text-[#0f172a] truncate">
+                            <span className="font-display text-sm [@media(orientation:landscape)_and_(max-height:500px)]:text-[13px] font-extrabold text-[#0f172a] truncate">
                               {board.name}
                             </span>
                             {selected && <CheckBadgeIcon3D className="w-3.5 h-3.5 shrink-0" />}
                           </div>
-                          <div className="text-xs font-bold text-slate-500 truncate tabular-nums">
+                          <div className="text-xs [@media(orientation:landscape)_and_(max-height:500px)]:text-[11px] font-bold text-slate-500 truncate tabular-nums">
                             {unlock.unlocked ? `${board.tileCount} 格` : unlock.progressText}
                           </div>
                         </div>
                       </div>
                       <span
-                        className={`px-2 py-1 rounded-lg text-xs font-extrabold shrink-0 ${
+                        className={`px-2 [@media(orientation:landscape)_and_(max-height:500px)]:px-1.5 py-1 [@media(orientation:landscape)_and_(max-height:500px)]:py-0.5 rounded-lg text-xs [@media(orientation:landscape)_and_(max-height:500px)]:text-[11px] font-extrabold shrink-0 ${
                           !unlock.unlocked
                             ? 'bg-slate-200 text-slate-600'
                             : board.difficulty === 'easy'
@@ -534,9 +544,9 @@ export function PlayerSetupScreen({
             </div>
 
             {/* Right: Visual Icon Rule Toggles */}
-            <div className="md:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-2 content-start">
+            <div className="md:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-2 [@media(orientation:landscape)_and_(max-height:500px)]:gap-1.5 content-start">
               {/* Rounds */}
-              <div className="game-card-soft p-2.5 rounded-2xl flex flex-col gap-1.5">
+              <div className="game-card-soft p-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:p-2 rounded-2xl flex flex-col gap-1.5 [@media(orientation:landscape)_and_(max-height:500px)]:gap-1">
                 <div className="flex items-center justify-between text-[13px] font-extrabold text-[#0f172a]">
                   <span className="flex items-center gap-1.5">
                     <SparkleMagicIcon3D className="w-4 h-4" />
@@ -553,7 +563,7 @@ export function PlayerSetupScreen({
                         onPlaySfx('tap');
                         onUpdateRules({ totalRounds: r });
                       }}
-                      className={`game-btn min-h-[44px] px-2.5 rounded-xl text-sm font-extrabold cursor-pointer tabular-nums ${
+                      className={`game-btn min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[32px] px-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:px-2 rounded-xl text-sm [@media(orientation:landscape)_and_(max-height:500px)]:text-[13px] font-extrabold cursor-pointer tabular-nums ${
                         rules.totalRounds === r ? 'game-btn-sky' : 'game-btn-cream'
                       }`}
                     >
@@ -564,7 +574,7 @@ export function PlayerSetupScreen({
               </div>
 
               {/* Starting Coins */}
-              <div className="game-card-soft p-2.5 rounded-2xl flex flex-col gap-1.5">
+              <div className="game-card-soft p-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:p-2 rounded-2xl flex flex-col gap-1.5 [@media(orientation:landscape)_and_(max-height:500px)]:gap-1">
                 <div className="flex items-center justify-between text-[13px] font-extrabold text-[#0f172a]">
                   <span className="flex items-center gap-1.5">
                     <CoinIcon3D className="w-4 h-4" />
@@ -581,7 +591,7 @@ export function PlayerSetupScreen({
                         onPlaySfx('tap');
                         onUpdateRules({ startingCoins: c });
                       }}
-                      className={`game-btn min-h-[44px] px-2.5 rounded-xl text-sm font-extrabold cursor-pointer tabular-nums ${
+                      className={`game-btn min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[32px] px-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:px-2 rounded-xl text-sm [@media(orientation:landscape)_and_(max-height:500px)]:text-[13px] font-extrabold cursor-pointer tabular-nums ${
                         rules.startingCoins === c ? 'game-btn-gold' : 'game-btn-cream'
                       }`}
                     >
@@ -592,7 +602,7 @@ export function PlayerSetupScreen({
               </div>
 
               {/* Star Price */}
-              <div className="game-card-soft p-2.5 rounded-2xl flex flex-col gap-1.5">
+              <div className="game-card-soft p-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:p-2 rounded-2xl flex flex-col gap-1.5 [@media(orientation:landscape)_and_(max-height:500px)]:gap-1">
                 <div className="flex items-center justify-between text-[13px] font-extrabold text-[#0f172a]">
                   <span className="flex items-center gap-1.5">
                     <StarIcon3D className="w-4 h-4" />
@@ -609,7 +619,7 @@ export function PlayerSetupScreen({
                         onPlaySfx('tap');
                         onUpdateRules({ starPrice: sp });
                       }}
-                      className={`game-btn min-h-[44px] px-2.5 rounded-xl text-sm font-extrabold cursor-pointer tabular-nums ${
+                      className={`game-btn min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[32px] px-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:px-2 rounded-xl text-sm [@media(orientation:landscape)_and_(max-height:500px)]:text-[13px] font-extrabold cursor-pointer tabular-nums ${
                         rules.starPrice === sp ? 'game-btn-gold' : 'game-btn-cream'
                       }`}
                     >
@@ -620,7 +630,7 @@ export function PlayerSetupScreen({
               </div>
 
               {/* Minigame Reward Tier */}
-              <div className="game-card-soft p-2.5 rounded-2xl flex flex-col gap-1.5">
+              <div className="game-card-soft p-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:p-2 rounded-2xl flex flex-col gap-1.5 [@media(orientation:landscape)_and_(max-height:500px)]:gap-1">
                 <div className="flex items-center justify-between text-[13px] font-extrabold text-[#0f172a]">
                   <span className="flex items-center gap-1.5">
                     <GamepadIcon3D className="w-4 h-4 bg-amber-400 rounded-md p-0.5" />
@@ -639,7 +649,7 @@ export function PlayerSetupScreen({
                         onPlaySfx('tap');
                         onUpdateRules({ minigameRewardTier: tier });
                       }}
-                      className={`game-btn min-h-[44px] px-2 rounded-xl text-sm font-extrabold cursor-pointer whitespace-nowrap ${
+                      className={`game-btn min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[32px] px-2 rounded-xl text-sm [@media(orientation:landscape)_and_(max-height:500px)]:text-[13px] font-extrabold cursor-pointer whitespace-nowrap ${
                         rules.minigameRewardTier === tier ? 'game-btn-sky' : 'game-btn-cream'
                       }`}
                     >
@@ -650,7 +660,7 @@ export function PlayerSetupScreen({
               </div>
 
               {/* Special Events & Final Awards Toggles */}
-              <div className="game-card-soft p-2.5 rounded-2xl flex items-center justify-between gap-2">
+              <div className="game-card-soft p-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:p-2 rounded-2xl flex items-center justify-between gap-2">
                 <span className="flex items-center gap-1.5 text-[13px] font-extrabold text-[#0f172a]">
                   <SparkleMagicIcon3D className="w-4 h-4 shrink-0" />
                   <span>特殊事件</span>
@@ -661,7 +671,7 @@ export function PlayerSetupScreen({
                     onPlaySfx('tap');
                     onUpdateRules({ specialEventsEnabled: !rules.specialEventsEnabled });
                   }}
-                  className={`game-btn min-h-[44px] px-3.5 rounded-xl text-sm font-extrabold cursor-pointer whitespace-nowrap ${
+                  className={`game-btn min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[32px] px-3.5 [@media(orientation:landscape)_and_(max-height:500px)]:px-2.5 rounded-xl text-sm [@media(orientation:landscape)_and_(max-height:500px)]:text-[13px] font-extrabold cursor-pointer whitespace-nowrap ${
                     rules.specialEventsEnabled ? 'game-btn-mint' : 'game-btn-cream'
                   }`}
                 >
@@ -669,7 +679,7 @@ export function PlayerSetupScreen({
                 </button>
               </div>
 
-              <div className="game-card-soft p-2.5 rounded-2xl flex items-center justify-between gap-2">
+              <div className="game-card-soft p-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:p-2 rounded-2xl flex items-center justify-between gap-2">
                 <span className="flex items-center gap-1.5 text-[13px] font-extrabold text-[#0f172a]">
                   <TrophyIcon3D className="w-4 h-4 shrink-0" />
                   <span>最終獎項</span>
@@ -680,7 +690,7 @@ export function PlayerSetupScreen({
                     onPlaySfx('tap');
                     onUpdateRules({ finalAwardsEnabled: !rules.finalAwardsEnabled });
                   }}
-                  className={`game-btn min-h-[44px] px-3.5 rounded-xl text-sm font-extrabold cursor-pointer whitespace-nowrap ${
+                  className={`game-btn min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[32px] px-3.5 [@media(orientation:landscape)_and_(max-height:500px)]:px-2.5 rounded-xl text-sm [@media(orientation:landscape)_and_(max-height:500px)]:text-[13px] font-extrabold cursor-pointer whitespace-nowrap ${
                     rules.finalAwardsEnabled ? 'game-btn-gold' : 'game-btn-cream'
                   }`}
                 >
@@ -692,26 +702,26 @@ export function PlayerSetupScreen({
         )}
 
         {/* Footer Launch Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-200/70 shrink-0">
+        <div className="flex flex-wrap [@media(orientation:landscape)_and_(max-height:500px)]:flex-nowrap items-center justify-between gap-2 [@media(orientation:landscape)_and_(max-height:500px)]:gap-1.5 pt-1.5 [@media(orientation:landscape)_and_(max-height:500px)]:pt-1 border-t border-slate-200/70 shrink-0">
           {/* Compact Visual Rules Summary Icons */}
-          <div className="flex items-center gap-1.5 flex-wrap text-[13px] font-extrabold text-[#0f172a]">
-            <span className="px-2.5 py-1 rounded-xl bg-sky-50/90 tabular-nums whitespace-nowrap">
+          <div className="flex items-center gap-1.5 [@media(orientation:landscape)_and_(max-height:500px)]:gap-1 flex-wrap [@media(orientation:landscape)_and_(max-height:500px)]:flex-nowrap text-[13px] [@media(orientation:landscape)_and_(max-height:500px)]:text-xs font-extrabold text-[#0f172a]">
+            <span className="px-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:px-2 py-1 [@media(orientation:landscape)_and_(max-height:500px)]:py-0.5 rounded-xl bg-sky-50/90 tabular-nums whitespace-nowrap">
               {rules.totalRounds} 輪
             </span>
-            <span className="px-2.5 py-1 rounded-xl bg-amber-50/90 flex items-center gap-1 tabular-nums whitespace-nowrap">
+            <span className="px-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:px-2 py-1 [@media(orientation:landscape)_and_(max-height:500px)]:py-0.5 rounded-xl bg-amber-50/90 flex items-center gap-1 tabular-nums whitespace-nowrap">
               <CoinIcon3D className="w-3.5 h-3.5" />
               {rules.startingCoins}
             </span>
-            <span className="px-2.5 py-1 rounded-xl bg-amber-50/90 flex items-center gap-1 tabular-nums whitespace-nowrap">
+            <span className="px-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:px-2 py-1 [@media(orientation:landscape)_and_(max-height:500px)]:py-0.5 rounded-xl bg-amber-50/90 flex items-center gap-1 tabular-nums whitespace-nowrap">
               <StarIcon3D className="w-3.5 h-3.5" />
               {rules.starPrice}
             </span>
-            <span className="px-2.5 py-1 rounded-xl bg-slate-100/90 whitespace-nowrap hidden sm:inline">
+            <span className="px-2.5 py-1 rounded-xl bg-slate-100/90 whitespace-nowrap hidden sm:inline [@media(orientation:landscape)_and_(max-height:500px)]:hidden">
               {MINIGAME_REWARD_TIER_META[rules.minigameRewardTier].label}獎勵
             </span>
           </div>
 
-          <div className="flex items-center gap-2 ml-auto">
+          <div className="flex items-center gap-2 [@media(orientation:landscape)_and_(max-height:500px)]:gap-1.5 ml-auto shrink-0">
             {step === 'players' && (
               <button
                 type="button"
@@ -719,7 +729,7 @@ export function PlayerSetupScreen({
                   onPlaySfx('tap');
                   switchStep('rules');
                 }}
-                className="game-btn game-btn-sky min-h-[48px] px-4 rounded-2xl text-sm font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="game-btn game-btn-sky min-h-[48px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[38px] px-4 [@media(orientation:landscape)_and_(max-height:500px)]:px-3 rounded-2xl text-sm [@media(orientation:landscape)_and_(max-height:500px)]:text-[13px] font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <IslandMapIcon3D className="w-4 h-4" />
                 <span>棋盤與規則</span>
@@ -732,9 +742,9 @@ export function PlayerSetupScreen({
                 onPlaySfx('confirm');
                 onStartBoardMatch();
               }}
-              className="game-btn game-btn-coral min-h-[48px] px-4 sm:px-5 rounded-2xl font-display text-base font-extrabold flex items-center gap-2 cursor-pointer whitespace-nowrap max-w-full"
+              className="game-btn game-btn-coral min-h-[48px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[38px] px-4 sm:px-5 [@media(orientation:landscape)_and_(max-height:500px)]:px-3.5 rounded-2xl font-display text-base [@media(orientation:landscape)_and_(max-height:500px)]:text-sm font-extrabold flex items-center gap-2 cursor-pointer whitespace-nowrap max-w-full"
             >
-              <PlayBadgeIcon3D className="w-5 h-5" />
+              <PlayBadgeIcon3D className="w-5 h-5 [@media(orientation:landscape)_and_(max-height:500px)]:w-4 [@media(orientation:landscape)_and_(max-height:500px)]:h-4 shrink-0" />
               <span className="truncate">進入{activeBoard?.name ?? '派對棋盤'}</span>
             </button>
           </div>
