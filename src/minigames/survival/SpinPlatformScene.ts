@@ -9,6 +9,7 @@ import type {
   MinigameScoreEntry,
 } from '../core/types';
 import { MinigameArenaBase } from '../scenes/MinigameArenaBase';
+import { box, cloudRing, cyl, mat, ringTrim, sphere, star, torus } from '../scenes/DecorKit';
 
 export function createSpinPlatformScene(options: {
   container: HTMLElement;
@@ -78,6 +79,88 @@ export function createSpinPlatformScene(options: {
   beam.castShadow = true;
   sweeperGroup.add(beam);
   arena.scene.add(sweeperGroup);
+
+  // --- Decor: spinning stage ---
+  const glow = (m: THREE.Mesh, color: string): THREE.Mesh => {
+    m.material = mat(arena, color, 0.3, { emissive: color, emissiveIntensity: 0.9 });
+    m.castShadow = false;
+    return m;
+  };
+  // Stage apron ring under the disc (front edge stays low).
+  arena.scene.add(cyl(arena, 8.9, 9.15, 0.55, '#312E81', 0, -0.83, 0, 40, 0.7));
+  arena.scene.add(glow(ringTrim(arena, 8.6, '#22D3EE', -0.52, 0.07), '#22D3EE'));
+  // Radial rainbow spokes + glowing rings ride ON the rotating discGroup
+  // so the pattern spins with the platform under the players' feet.
+  const spokeColors = ['#FB7185', '#FBBF24', '#4ADE80', '#38BDF8'];
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    const spoke = box(
+      arena, 4.6, 0.03, 0.62, spokeColors[i % spokeColors.length],
+      Math.cos(a) * 3.55, 0.045, Math.sin(a) * 3.55, 0.5,
+    );
+    spoke.rotation.y = -a;
+    spoke.castShadow = false;
+    discGroup.add(spoke);
+  }
+  discGroup.add(glow(ringTrim(arena, 5.95, '#22D3EE', 0.06, 0.07), '#22D3EE'));
+  discGroup.add(glow(ringTrim(arena, 2.0, '#F472B6', 0.06, 0.05), '#F472B6'));
+  // Glowing edge bulbs around the rim, also spinning with the disc.
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    const c = i % 2 ? '#FDE047' : '#F472B6';
+    discGroup.add(glow(
+      sphere(arena, 0.12, c, Math.cos(a) * 6.18, 0.14, Math.sin(a) * 6.18, 0.3), c,
+    ));
+  }
+  // Disco ball on a rod above the hub (clear of the sweeper bar below).
+  arena.scene.add(cyl(arena, 0.05, 0.05, 0.85, '#E8E8F0', 0, 1.72, 0, 8, 0.4));
+  arena.scene.add(glow(sphere(arena, 0.48, '#C4B5FD', 0, 2.5, 0, 0.25), '#A78BFA'));
+  const discoRing = torus(arena, 0.64, 0.05, '#FDE047', 0, 2.5, 0);
+  discoRing.rotation.x = 1.15;
+  arena.scene.add(glow(discoRing, '#FDE047'));
+  // Stage light pillars on the apron: tall at the back, shorter at sides,
+  // none at the front so the view stays clear. Heads face the disc.
+  const pillar = (x: number, z: number, s: number, lens: string) => {
+    const g = new THREE.Group();
+    g.add(box(arena, 0.7, 0.35, 0.7, '#1F2430', 0, 0.18, 0, 0.6));
+    g.add(cyl(arena, 0.09, 0.11, 2.6, '#3A4356', 0, 1.65, 0, 10, 0.4));
+    g.add(box(arena, 0.85, 0.55, 0.45, '#1F2430', 0, 3.15, 0.08, 0.6));
+    g.add(glow(sphere(arena, 0.24, lens, 0, 3.15, 0.36, 0.3), lens));
+    g.position.set(x, -0.55, z);
+    g.rotation.y = Math.atan2(-x, -z);
+    g.scale.setScalar(s);
+    arena.scene.add(g);
+  };
+  pillar(-6.4, -5.6, 1, '#F472B6');
+  pillar(6.4, -5.6, 1, '#22D3EE');
+  pillar(-8.35, 0.4, 0.82, '#FDE047');
+  pillar(8.35, 0.4, 0.82, '#4ADE80');
+  // Backdrop panels behind the stage with a bulb on top of each.
+  const panelColors = ['#7C3AED', '#2563EB', '#DB2777'];
+  [-0.62, 0, 0.62].forEach((off, i) => {
+    const a = -Math.PI / 2 + off;
+    const px = Math.cos(a) * 11.6;
+    const pz = Math.sin(a) * 11.6;
+    const panel = box(arena, 3.4, 4.8, 0.35, panelColors[i], px, 1.25, pz, 0.65);
+    panel.rotation.y = Math.atan2(-px, -pz);
+    arena.scene.add(panel);
+    arena.scene.add(glow(sphere(arena, 0.22, '#FDE047', px, 3.85, pz, 0.3), '#FDE047'));
+  });
+  // Confetti balls with ribbon rings, floating over the back/sides.
+  const confetti: [number, number, number, string][] = [
+    [-7.6, 4.2, -3.8, '#FB7185'], [7.6, 4.5, -3.8, '#38BDF8'],
+    [-4.8, 5.1, -7.4, '#FBBF24'], [4.8, 4.8, -7.4, '#4ADE80'],
+  ];
+  for (const [x, y, z, c] of confetti) {
+    arena.scene.add(sphere(arena, 0.42, c, x, y, z, 0.4));
+    const ribbon = torus(arena, 0.56, 0.06, '#FFFFFF', x, y, z);
+    ribbon.rotation.x = 1.1;
+    ribbon.rotation.y = x * 0.2;
+    arena.scene.add(ribbon);
+  }
+  arena.scene.add(star(arena, -4.4, 5.6, -8.6, 0.8));
+  arena.scene.add(star(arena, 4.4, 6.0, -8.6, 0.65, '#F9A8D4'));
+  arena.scene.add(cloudRing(arena, 18, 4, 9.5));
 
     // Spawn corners match joystick corners (camera looks from +Z, so
   // screen bottom = +Z): P1 bottom-left, P2 bottom-right, P3 top-left, P4 top-right.
