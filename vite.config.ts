@@ -6,6 +6,9 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
+    // Relative asset paths so the build works under a GitHub Pages subpath
+    // (e.g. /cy-party/) as well as at a domain root.
+    base: './',
     plugins: [
       react(),
       tailwindcss(),
