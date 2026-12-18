@@ -67,6 +67,30 @@ export function CosmeticThumbnail({
         </svg>
       );
     }
+    if (itemId === 'beyblade-hood') {
+      return (
+        <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
+          <circle cx="24" cy="24" r="15" fill="none" stroke="#2563EB" strokeWidth="7" />
+          <circle cx="24" cy="24" r="15" fill="none" stroke="#CBD5E1" strokeWidth="2" strokeDasharray="5 4" />
+          <path d="M24 3l4 8h-8zM24 45l-4-8h8zM3 24l8-4v8zM45 24l-8 4v-8z" fill="#1E3A8A" />
+          <path d="M9 9l7 3-5 5zM39 39l-7-3 5-5zM39 9l-3 7-5-5zM9 39l3-7 5 5z" fill="#FFD21F" />
+          <circle cx="24" cy="24" r="7" fill="#FFFFFF" />
+        </svg>
+      );
+    }
+    if (itemId === 'dumpling-hood') {
+      return (
+        <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
+          <ellipse cx="24" cy="26" rx="17" ry="16" fill="#E8A33D" />
+          <ellipse cx="24" cy="27" rx="11" ry="11.5" fill="#FFFFFF" />
+          <circle cx="9" cy="20" r="4.5" fill="#F6C453" /><circle cx="14" cy="12" r="4.5" fill="#F6C453" />
+          <circle cx="24" cy="9" r="4.5" fill="#F6C453" /><circle cx="34" cy="12" r="4.5" fill="#F6C453" />
+          <circle cx="39" cy="20" r="4.5" fill="#F6C453" /><circle cx="40" cy="31" r="4.5" fill="#E8A33D" />
+          <circle cx="8" cy="31" r="4.5" fill="#E8A33D" /><circle cx="14" cy="40" r="4.5" fill="#E8A33D" />
+          <circle cx="34" cy="40" r="4.5" fill="#E8A33D" />
+        </svg>
+      );
+    }
     if (itemId === 'oyster-baby-hood') {
       return (
         <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
@@ -117,13 +141,108 @@ export function CosmeticThumbnail({
     if (itemId === 'shark-suit') {
       return (
         <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
-          <path d="M24 4l5 9H19z" fill="#5B84A8" />
-          <ellipse cx="24" cy="24" rx="16" ry="17" fill="#7FA8C9" />
-          <ellipse cx="24" cy="27" rx="10.5" ry="11" fill="#FFFFFF" />
-          <path d="M14 22l3 5 3-5 4 5 4-5 3 5 3-5" fill="none" stroke="#FFFFFF" strokeWidth="2.6" strokeLinejoin="round" />
-          <circle cx="15" cy="17" r="2.2" fill="#0F172A" />
-          <circle cx="33" cy="17" r="2.2" fill="#0F172A" />
-          <path d="M8 34l-5 6 8-1zM40 34l5 6-8-1z" fill="#5B84A8" />
+          <path d="M24 3l4 7h-8z" fill="#4E84B8" />
+          <ellipse cx="24" cy="25" rx="16" ry="18" fill="#6FA8D8" />
+          <ellipse cx="24" cy="26" rx="10" ry="11.5" fill="#FFFFFF" />
+          <path d="M15 18l2.5 4L20 18l2 4 2-4 2 4 2.5-4 2.5 4L34 18" fill="none" stroke="#FFFFFF" strokeWidth="2.4" strokeLinejoin="round" />
+          <circle cx="13" cy="14" r="2" fill="#0F172A" />
+          <circle cx="35" cy="14" r="2" fill="#0F172A" />
+          <circle cx="24" cy="34" r="1.8" fill="#4E84B8" />
+          <circle cx="24" cy="40" r="1.8" fill="#4E84B8" />
+          <ellipse cx="7" cy="38" rx="4" ry="6" fill="#6FA8D8" />
+          <ellipse cx="41" cy="38" rx="4" ry="6" fill="#6FA8D8" />
+        </svg>
+      );
+    }
+    if (itemId === 'naidan-suit') {
+      return (
+        <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
+          <ellipse cx="24" cy="26" rx="16" ry="19" fill="#FFC93C" />
+          <ellipse cx="24" cy="29" rx="9.5" ry="11" fill="#FFFFFF" />
+          <circle cx="16" cy="15" r="4" fill="#5FA83C" /><circle cx="32" cy="15" r="4" fill="#5FA83C" />
+          <circle cx="16" cy="15" r="2" fill="#0F172A" /><circle cx="32" cy="15" r="2" fill="#0F172A" />
+          <path d="M20 22a4 3 0 0 0 8 0" fill="none" stroke="#B97A1E" strokeWidth="2" strokeLinecap="round" />
+        </svg>
+      );
+    }
+    if (itemId === 'rainbow-horn-suit') {
+      return (
+        <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
+          <path d="M14 22L6 4l12 8zM34 22l8-18-12 8z" fill="#FB923C" />
+          <path d="M15 20L10 8l9 6zM33 20l5-12-9 6z" fill="#EC4899" />
+          <ellipse cx="24" cy="24" rx="12" ry="13" fill="#F9A8C9" />
+          <ellipse cx="24" cy="25" rx="8" ry="9" fill="#FFFFFF" />
+          <circle cx="13" cy="24" r="3.5" fill="#FFFFFF" stroke="#DB2777" strokeWidth="2" />
+          <circle cx="35" cy="24" r="3.5" fill="#FFFFFF" stroke="#DB2777" strokeWidth="2" />
+          <path d="M14 34l10 6 10-6-3 10H17z" fill="#C084FC" />
+          <path d="M17 37h14l2 7H15z" fill="#60A5FA" />
+          <path d="M15 31l9 5-9 5zM33 31l-9 5 9 5z" fill="#F43F5E" />
+        </svg>
+      );
+    }
+    if (itemId === 'moon-warrior-suit') {
+      return (
+        <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
+          <path d="M10 16v28M38 16v28" stroke="#F7D154" strokeWidth="6" strokeLinecap="round" />
+          <circle cx="11" cy="11" r="6" fill="#F7D154" /><circle cx="37" cy="11" r="6" fill="#F7D154" />
+          <circle cx="11" cy="11" r="2.6" fill="#E11D48" /><circle cx="37" cy="11" r="2.6" fill="#E11D48" />
+          <ellipse cx="24" cy="22" rx="12" ry="12" fill="#F7D154" />
+          <ellipse cx="24" cy="24" rx="8.5" ry="9" fill="#FFFFFF" />
+          <path d="M17 17a8 6 0 0 1 14 0" fill="none" stroke="#FFC812" strokeWidth="2.5" />
+          <circle cx="24" cy="18" r="2.4" fill="#E11D48" />
+          <path d="M14 33h20l4 11H10z" fill="#2B3A8F" />
+          <path d="M16 31l8 5-8 5zM32 31l-8 5 8 5z" fill="#F43F5E" />
+        </svg>
+      );
+    }
+    if (itemId === 'black-cat-suit') {
+      return (
+        <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
+          <path d="M12 18L10 4l11 7zM36 18l2-14-11 7z" fill="#23232B" />
+          <path d="M13 15l-1-7 6 4zM35 15l1-7-6 4z" fill="#FF8FAB" />
+          <ellipse cx="24" cy="25" rx="14" ry="16" fill="#23232B" />
+          <ellipse cx="24" cy="24" rx="8.5" ry="9.5" fill="#FFFFFF" />
+          <path d="M13 34l11 6-11 6zM35 34l-11 6 11 6z" fill="#23232B" stroke="#475569" strokeWidth="1.2" />
+          <circle cx="19" cy="38" r="1.8" fill="#E11D48" /><circle cx="29" cy="38" r="1.8" fill="#E11D48" />
+          <path d="M40 42c5-2 5-8 2-11" fill="none" stroke="#23232B" strokeWidth="3.5" strokeLinecap="round" />
+        </svg>
+      );
+    }
+    if (itemId === 'guava-suit') {
+      return (
+        <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
+          <path d="M24 8c1-4 4-6 7-6" fill="none" stroke="#4E7A1E" strokeWidth="3.5" strokeLinecap="round" />
+          <path d="M28 4l9-2-4 7z" fill="#34B36B" />
+          <ellipse cx="24" cy="27" rx="15" ry="18" fill="#A8D93A" />
+          <ellipse cx="24" cy="29" rx="9" ry="11" fill="#FFFFFF" />
+          <circle cx="11" cy="20" r="3" fill="#C4E86B" /><circle cx="37" cy="26" r="3" fill="#C4E86B" />
+          <circle cx="13" cy="38" r="3" fill="#C4E86B" /><circle cx="34" cy="12" r="2.6" fill="#C4E86B" />
+        </svg>
+      );
+    }
+    if (itemId === 'wizard-robe-suit') {
+      return (
+        <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
+          <path d="M14 20L26 2l4 10 9-3-6 9z" fill="#2563A8" />
+          <ellipse cx="24" cy="21" rx="16" ry="4" fill="#1B4A7A" />
+          <ellipse cx="22" cy="26" rx="8" ry="8" fill="#FFFFFF" />
+          <path d="M14 29l8 15 8-15-3 15H17z" fill="#F1F5F9" />
+          <path d="M12 34h20l4 11H8z" fill="#2563A8" />
+          <path d="M40 12v30" stroke="#9A5B33" strokeWidth="3" strokeLinecap="round" />
+          <circle cx="40" cy="10" r="5" fill="#FDE68A" stroke="#F59E0B" strokeWidth="2" />
+        </svg>
+      );
+    }
+    if (itemId === 'zombie-suit') {
+      return (
+        <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
+          <ellipse cx="24" cy="21" rx="14" ry="14" fill="#7FA85C" />
+          <ellipse cx="24" cy="23" rx="9" ry="9.5" fill="#FFFFFF" />
+          <path d="M16 9l2-5 3 5M26 8l3-5 2 6" fill="none" stroke="#2F3A2A" strokeWidth="2.5" strokeLinecap="round" />
+          <path d="M30 14l6 3M36 14l-6 3" stroke="#334155" strokeWidth="2" strokeLinecap="round" />
+          <path d="M12 33h24v7H12z" fill="#C93A3A" />
+          <path d="M14 40h9v6h-9zM25 40h9v6h-9z" fill="#3B4A8F" />
+          <rect x="15" y="35" width="7" height="6" fill="#E8D8C8" transform="rotate(-8 18 38)" />
         </svg>
       );
     }
