@@ -529,7 +529,10 @@ const spawnCoords: [number, number, number][] = [
       for (const actor of actors) {
         const pid = actor.participant.playerId;
         if (pets.some((pt) => pt.carrierId === pid)) continue;
-        const reach = intents.get(pid)?.wantGrab ? 1.3 : 0.8;
+        // Grabbing requires the action button (抱起/放下): walking into a
+        // pet no longer auto-picks it up, so the button is the interaction.
+        if (!intents.get(pid)?.wantGrab) continue;
+        const reach = 1.35;
         const d = Math.hypot(pet.x - actor.group.position.x, pet.z - actor.group.position.z);
         if (d < reach && d < winnerD) {
           winnerD = d;
