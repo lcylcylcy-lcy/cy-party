@@ -23,6 +23,14 @@ export interface ItemUseCheckContext {
   hasLuckyClover: boolean;
   hasStarDiscount: boolean;
   opponentCount: number;
+  /** 糖果盾牌已在身上（跨回合）。 */
+  hasShield?: boolean;
+  /** 精準骰已指定本回合步數。 */
+  hasPrecisionDice?: boolean;
+  /** 雙倍金幣符已在本回合生效。 */
+  hasDoubleCoinTile?: boolean;
+  /** 目前所在格已有香蕉皮陷阱（不分主人）。 */
+  currentTileHasTrap?: boolean;
 }
 
 export const ITEM_CATEGORY_META: Record<ItemCategory, { label: string; color: string }> = {
@@ -174,6 +182,76 @@ export const ACTIVE_ITEMS: GameItemDefinition[] = [
     effectSummary: '本回合經過或抵達星星商店時，只需半價（10 金幣）即可買下星星！',
     status: 'active',
   },
+  {
+    id: 'banana-peel',
+    name: '香蕉皮陷阱',
+    category: 'disrupt',
+    categoryLabel: '干擾策略',
+    price: 6,
+    rarity: 'common',
+    rarityLabel: '常見',
+    timing: 'before-roll',
+    maxPerTurn: 1,
+    usageConditionText: '擲骰前放在自己腳下（該格尚無陷阱、且有對手時）',
+    effectSummary: '在目前格子放香蕉皮！下一個經過該格的對手滑倒，掉 5 枚金幣給你（自己經過沒事）。',
+    status: 'active',
+  },
+  {
+    id: 'double-coin-charm',
+    name: '雙倍金幣符',
+    category: 'coins',
+    categoryLabel: '金幣運氣',
+    price: 6,
+    rarity: 'common',
+    rarityLabel: '常見',
+    timing: 'before-roll',
+    maxPerTurn: 1,
+    usageConditionText: '擲骰前可使用（本回合尚未啟動時）',
+    effectSummary: '本回合若停在金幣格，領到的金幣直接雙倍！賭一把落點。',
+    status: 'active',
+  },
+  {
+    id: 'candy-shield',
+    name: '糖果盾牌',
+    category: 'coins',
+    categoryLabel: '金幣運氣',
+    price: 8,
+    rarity: 'rare',
+    rarityLabel: '稀有',
+    timing: 'before-roll',
+    maxPerTurn: 1,
+    usageConditionText: '擲骰前裝備（尚未持有盾牌時；跨回合保留）',
+    effectSummary: '裝備後保留到觸發為止：抵銷一次被吸金、黑市偷金幣、香蕉皮或負面格的扣錢。',
+    status: 'active',
+  },
+  {
+    id: 'precision-dice',
+    name: '精準骰',
+    category: 'dice',
+    categoryLabel: '骰子強化',
+    price: 9,
+    rarity: 'rare',
+    rarityLabel: '稀有',
+    timing: 'before-roll',
+    maxPerTurn: 1,
+    usageConditionText: '擲骰前自己選 1～5 步（不可與其他骰子模式同時生效）',
+    effectSummary: '不靠運氣！自己指定本回合走 1～5 步，精準停在星店或好格子上。',
+    status: 'active',
+  },
+  {
+    id: 'coin-rain',
+    name: '金幣雨紅包',
+    category: 'coins',
+    categoryLabel: '金幣運氣',
+    price: 11,
+    rarity: 'party',
+    rarityLabel: '派對',
+    timing: 'before-roll',
+    maxPerTurn: 1,
+    usageConditionText: '擲骰前立刻灑紅包（對手也會分到一點）',
+    effectSummary: '天降紅包雨：自己立刻 +12 金幣，每位對手也 +4 金幣——自己拿最多，但小心幫對手湊齊買星錢！',
+    status: 'active',
+  },
 ];
 
 export class ItemSystem {
@@ -199,11 +277,26 @@ export class ItemSystem {
     if (ctx.usedItemThisTurn) {
       return { allowed: false, reason: '本回合已使用過 1 件道具，請擲骰前進！' };
     }
-    if (itemId === 'double-dice' && (ctx.hasDoubleDice || ctx.hasTurboTenDice)) {
+    if (itemId === 'double-dice' && (ctx.hasDoubleDice || ctx.hasTurboTenDice || ctx.hasPrecisionDice)) {
       return { allowed: false, reason: '本回合已有其他骰子模式強化生效中' };
     }
-    if (itemId === 'turbo-ten-dice' && (ctx.hasDoubleDice || ctx.hasTurboTenDice)) {
+    if (itemId === 'turbo-ten-dice' && (ctx.hasDoubleDice || ctx.hasTurboTenDice || ctx.hasPrecisionDice)) {
       return { allowed: false, reason: '本回合已有其他骰子模式強化生效中' };
+    }
+    if (itemId === 'precision-dice' && (ctx.hasDoubleDice || ctx.hasTurboTenDice || ctx.hasPrecisionDice)) {
+      return { allowed: false, reason: '本回合已有其他骰子模式強化生效中' };
+    }
+    if (itemId === 'candy-shield' && ctx.hasShield) {
+      return { allowed: false, reason: '糖果盾牌已在身上，先等它擋下一次再裝新的' };
+    }
+    if (itemId === 'double-coin-charm' && ctx.hasDoubleCoinTile) {
+      return { allowed: false, reason: '雙倍金幣符已在本回合生效中' };
+    }
+    if (itemId === 'banana-peel' && ctx.opponentCount < 1) {
+      return { allowed: false, reason: '沒有對手會踩到陷阱' };
+    }
+    if (itemId === 'banana-peel' && ctx.currentTileHasTrap) {
+      return { allowed: false, reason: '這一格已經有香蕉皮了，換一格再放' };
     }
     if (itemId === 'lucky-clover' && ctx.hasLuckyClover) {
       return { allowed: false, reason: '幸運四葉草守護已在生效中' };
