@@ -104,26 +104,26 @@ function StepIcon({ icon, className = 'w-6 h-6' }: { icon: MinigameIntroIcon; cl
 
 function JoystickDiagram({ minigame }: { minigame: MinigameDefinition }) {
   return (
-    <div className="flex items-center justify-center gap-3" aria-hidden="true">
-      <div className="relative w-[72px] h-[72px] landscape:w-16 landscape:h-16 rounded-full bg-white border-2 border-slate-200 shadow-inner shrink-0">
+    <div className="flex items-center justify-center gap-3 landscape:gap-2" aria-hidden="true">
+      <div className="relative w-[72px] h-[72px] landscape:w-12 landscape:h-12 rounded-full bg-white border-2 border-slate-200 shadow-inner shrink-0">
         <span className="absolute left-1/2 top-0.5 -translate-x-1/2 text-[11px] font-black text-slate-400">▲</span>
         <span className="absolute left-1/2 bottom-0.5 -translate-x-1/2 text-[11px] font-black text-slate-400">▼</span>
         <span className="absolute left-1 top-1/2 -translate-y-1/2 text-[11px] font-black text-slate-400">◀</span>
         <span className="absolute right-1 top-1/2 -translate-y-1/2 text-[11px] font-black text-slate-400">▶</span>
         <span
-          className="absolute left-[58%] top-[24%] w-8 h-8 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow-md"
+          className="absolute left-[58%] top-[24%] w-8 h-8 landscape:w-6 landscape:h-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow-md"
           style={{ background: `linear-gradient(180deg, ${minigame.accentHex}, ${minigame.secondaryHex})` }}
         />
       </div>
       <span className="font-display text-xl font-black text-slate-300">＋</span>
       <div className="text-center shrink-0">
         <div
-          className="min-w-[92px] px-2.5 py-2.5 rounded-full text-white font-display text-[15px] font-black shadow-md border-2 border-white"
+          className="min-w-[92px] landscape:min-w-[78px] px-2.5 py-2.5 landscape:py-1.5 rounded-full text-white font-display text-[15px] landscape:text-[13px] font-black shadow-md border-2 border-white"
           style={{ background: `linear-gradient(180deg, ${minigame.accentHex}, ${minigame.secondaryHex})` }}
         >
           {minigame.actionLabel ?? '按鈕'}
         </div>
-        <div className="mt-1 text-[11px] font-extrabold text-slate-500">自己角落的按鈕</div>
+        <div className="mt-1 landscape:mt-0.5 text-[11px] landscape:text-[10px] font-extrabold text-slate-500">自己角落的按鈕</div>
       </div>
     </div>
   );
@@ -152,7 +152,7 @@ function RhythmDiagram() {
         {pads.map((pad) => (
           <div
             key={pad.label}
-            className="w-11 h-11 landscape:w-10 landscape:h-10 rounded-xl border-2 border-white shadow flex flex-col items-center justify-center text-white"
+            className="w-11 h-11 landscape:w-8 landscape:h-8 rounded-xl border-2 border-white shadow flex flex-col items-center justify-center text-white"
             style={{ backgroundColor: pad.color }}
           >
             <svg
@@ -173,10 +173,10 @@ function RhythmDiagram() {
 function CardDiagram() {
   return (
     <div className="flex items-end justify-center gap-2" aria-hidden="true">
-      <div className="w-12 h-16 landscape:w-11 landscape:h-14 rounded-xl bg-[#1689FF] border-2 border-white shadow-md -rotate-6 flex items-center justify-center text-white font-display text-2xl font-black">
+      <div className="w-12 h-16 landscape:w-9 landscape:h-11 rounded-xl bg-[#1689FF] border-2 border-white shadow-md -rotate-6 flex items-center justify-center text-white font-display text-2xl font-black">
         ?
       </div>
-      <div className="w-14 h-[72px] landscape:w-12 landscape:h-16 rounded-xl bg-amber-50 border-[3px] border-[#FFB800] shadow-md flex flex-col items-center justify-center">
+      <div className="w-14 h-[72px] landscape:w-10 landscape:h-12 rounded-xl bg-amber-50 border-[3px] border-[#FFB800] shadow-md flex flex-col items-center justify-center">
         <StarIcon3D className="w-8 h-8" />
         <span className="text-[10px] font-black text-amber-700">配對</span>
       </div>
@@ -203,7 +203,7 @@ function ControlDiagram({
         background: `linear-gradient(180deg, ${minigame.accentHex}14, ${minigame.secondaryHex}0d)`,
       }}
     >
-      <div className="min-h-[76px] landscape:min-h-[64px] flex items-center justify-center">
+      <div className="min-h-[76px] landscape:min-h-[48px] flex items-center justify-center">
         {minigame.controlKind === 'rhythm-pads' ? (
           <RhythmDiagram />
         ) : minigame.controlKind === 'card-tap' ? (
@@ -212,10 +212,10 @@ function ControlDiagram({
           <JoystickDiagram minigame={minigame} />
         )}
       </div>
-      <div className="mt-1 text-center font-display text-[15px] leading-tight font-black text-[#172554]">
+      <div className="mt-1 landscape:mt-0.5 text-center font-display text-[15px] landscape:text-[13px] leading-tight font-black text-[#172554]">
         {guide.controlTitle}
       </div>
-      <p className="mt-0.5 text-center text-[12.5px] leading-snug font-bold text-slate-600">
+      <p className="mt-0.5 text-center text-[12.5px] landscape:text-[11.5px] leading-snug landscape:leading-tight font-bold text-slate-600">
         {guide.controlText}
       </p>
     </div>
@@ -226,15 +226,15 @@ function ParticipantChip({ participant }: { participant: MinigameParticipant }) 
   const slot = Math.min(Math.max(participant.slotIndex, 0), 3);
   const isHuman = participant.controlType === 'human';
   return (
-    <div className="flex items-center gap-1.5 min-w-0 rounded-xl bg-white border border-slate-200 px-1.5 py-1 shadow-xs">
+    <div className="flex items-center gap-1.5 min-w-0 rounded-xl bg-white border border-slate-200 px-1.5 py-1 landscape:py-0.5 shadow-xs">
       <PlayerBadgeAvatar
         colorHex={participant.colorHex}
         hatId={participant.cosmeticIds.hatId}
         slotNumber={participant.slotIndex + 1}
-        className="w-6 h-6 shrink-0"
+        className="w-6 h-6 landscape:w-5 landscape:h-5 shrink-0"
       />
       <div className="min-w-0 leading-tight">
-        <div className="text-[12.5px] font-black text-[#172554] truncate">
+        <div className="text-[12.5px] landscape:text-[11.5px] font-black text-[#172554] truncate">
           P{participant.slotIndex + 1} {participant.name}
         </div>
         <div className="flex items-center gap-1 text-[10.5px] font-extrabold text-slate-500">
@@ -292,23 +292,23 @@ function TeamStrip({
   const sideBox = (side: (typeof sides)[number]) => (
     <div
       key={side.teamIndex}
-      className="rounded-xl bg-white/95 border-l-[6px] px-2 py-1 min-w-0"
+      className="rounded-xl bg-white/95 border-l-[6px] px-2 landscape:px-1.5 py-1 landscape:py-0.5 min-w-0"
       style={{ borderLeftColor: side.color }}
     >
       <div className="flex items-center gap-x-2 gap-y-0.5 flex-wrap">
-        <span className="text-[13px] leading-tight font-black whitespace-nowrap" style={{ color: side.color }}>
+        <span className="text-[13px] landscape:text-[12px] leading-tight font-black whitespace-nowrap" style={{ color: side.color }}>
           {side.label}
         </span>
         {side.members.map((p) => (
           <span
             key={p.playerId}
-            className="inline-flex items-center gap-1 text-[12.5px] font-extrabold text-[#172554] whitespace-nowrap"
+            className="inline-flex items-center gap-1 landscape:gap-0.5 text-[12.5px] landscape:text-[11.5px] leading-tight font-extrabold text-[#172554] whitespace-nowrap"
           >
             <PlayerBadgeAvatar
               colorHex={p.colorHex}
               hatId={p.cosmeticIds.hatId}
               slotNumber={p.slotIndex + 1}
-              className="w-5 h-5"
+              className="w-5 h-5 landscape:w-4 landscape:h-4"
             />
             P{p.slotIndex + 1} {p.name}
             <span className="text-[10px] text-slate-400">
@@ -322,16 +322,16 @@ function TeamStrip({
   );
 
   return (
-    <div className="shrink-0 rounded-2xl bg-amber-50 border-2 border-dashed border-amber-300 px-2 py-1.5">
+    <div className="shrink-0 rounded-2xl bg-amber-50 border-2 border-dashed border-amber-300 px-2 py-1.5 landscape:py-1">
       <div className="grid grid-cols-1 landscape:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)_minmax(0,1fr)] items-stretch gap-1.5">
         {sideBox(sides[0])}
         <div className="flex flex-col items-center justify-center text-center px-1 min-w-0">
-          <span className="font-display text-[13px] leading-tight font-black text-[#172554]">
+          <span className="font-display text-[13px] landscape:text-[12px] leading-tight font-black text-[#172554]">
             {teamMode === '2v2' ? '🤝 2v2 分隊' : '👑 1v3 分隊'}
             <span className="ml-1.5 text-[11px] font-extrabold text-slate-500">看隊伍色找隊友</span>
           </span>
           {guide.teamNote && (
-            <p className="mt-0.5 text-[11.5px] leading-snug font-bold text-amber-900">{guide.teamNote}</p>
+            <p className="mt-0.5 text-[11.5px] landscape:text-[10.5px] leading-snug landscape:leading-tight font-bold text-amber-900">{guide.teamNote}</p>
           )}
         </div>
         {sideBox(sides[1])}
@@ -389,38 +389,38 @@ export function MinigameIntro({
   return (
     <div className="fixed inset-0 z-30 bg-slate-950/55 flex items-center justify-center px-safe pt-safe pb-safe pointer-events-auto">
       <section
-        className="game-panel animate-pop-in w-full max-w-[880px] h-[min(100%,800px)] landscape:max-h-[374px] rounded-[28px] p-3 landscape:p-2 flex flex-col gap-2 landscape:gap-1.5 overflow-hidden"
+        className="game-panel animate-pop-in w-full max-w-[880px] h-[min(100%,800px)] landscape:max-h-[378px] rounded-[28px] p-3 landscape:p-2 flex flex-col gap-2 landscape:gap-1 overflow-hidden"
         aria-label={`${minigame.name}玩法介紹`}
       >
         {/* 標題＋封面＋一句話目的 */}
         <header className="flex items-center gap-3 landscape:gap-2.5 shrink-0 min-w-0">
           <MinigameCoverArt
             minigameId={minigame.id}
-            className="w-[68px] h-[68px] landscape:w-[52px] landscape:h-[52px] shrink-0 drop-shadow-md"
+            className="w-[68px] h-[68px] landscape:w-[46px] landscape:h-[46px] shrink-0 drop-shadow-md"
           />
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap">
               <span
-                className="px-2.5 py-0.5 rounded-full text-[12px] font-black text-white"
+                className="px-2.5 landscape:px-2 py-0.5 landscape:py-0 rounded-full text-[12px] landscape:text-[11px] leading-tight font-black text-white"
                 style={{ backgroundColor: minigame.accentHex }}
               >
                 {minigame.categoryLabel}
               </span>
-              <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-[12px] font-black text-slate-600 tabular-nums">
+              <span className="px-2.5 landscape:px-2 py-0.5 landscape:py-0 rounded-full bg-slate-100 text-[12px] landscape:text-[11px] leading-tight font-black text-slate-600 tabular-nums">
                 約 {minigame.durationSeconds} 秒
               </span>
-              <span className="px-2.5 py-0.5 rounded-full bg-sky-50 text-[12px] font-black text-[#1471e6]">
+              <span className="px-2.5 landscape:px-2 py-0.5 landscape:py-0 rounded-full bg-sky-50 text-[12px] landscape:text-[11px] leading-tight font-black text-[#1471e6]">
                 {practiceMode ? '小遊戲試玩' : `第 ${currentRound} 輪小遊戲`}
               </span>
             </div>
-            <h2 className="mt-1 font-display text-[28px] landscape:text-[26px] leading-none font-black text-[#172554] truncate">
+            <h2 className="mt-1 landscape:mt-0.5 font-display text-[28px] landscape:text-[23px] leading-none font-black text-[#172554] truncate">
               {minigame.name}
             </h2>
             <p
-              className="mt-1 flex items-center gap-1.5 text-[18px] landscape:text-[17px] leading-tight font-black"
+              className="mt-1 landscape:mt-0.5 flex items-center gap-1.5 text-[18px] landscape:text-[15px] leading-tight font-black"
               style={{ color: minigame.secondaryHex }}
             >
-              <TrophyIcon3D className="w-5 h-5 shrink-0" />
+              <TrophyIcon3D className="w-5 h-5 landscape:w-4 landscape:h-4 shrink-0" />
               <span>{guide.goal}</span>
             </p>
           </div>
@@ -433,8 +433,8 @@ export function MinigameIntro({
           <div className="flex flex-col gap-1.5 min-h-0">
             <ControlDiagram minigame={minigame} guide={guide} />
             {detectTeamMode(participants) ? (
-              <div className="rounded-2xl bg-slate-50 border border-slate-200 px-2.5 py-1.5 text-center">
-                <div className="font-display text-[13px] font-black text-[#172554]">操作位置</div>
+              <div className="rounded-2xl bg-slate-50 border border-slate-200 px-2.5 py-1.5 landscape:py-1 text-center">
+                <div className="font-display text-[13px] landscape:text-[12px] font-black text-[#172554]">操作位置</div>
                 <div className="text-[11.5px] leading-snug font-extrabold text-slate-500">
                   P1 左下・P2 右下・P3 左上・P4 右上
                 </div>
@@ -449,7 +449,7 @@ export function MinigameIntro({
               {guide.steps.map((step, index) => (
                 <li
                   key={step.title}
-                  className="relative rounded-2xl bg-white border border-slate-200 shadow-xs px-3 py-2.5 landscape:px-2.5 landscape:py-2 overflow-hidden"
+                  className="relative rounded-2xl bg-white border border-slate-200 shadow-xs px-3 py-2.5 landscape:px-2.5 landscape:py-1.5 overflow-hidden"
                 >
                   <span
                     className="absolute right-2 top-1 font-display text-[34px] leading-none font-black opacity-10"
@@ -459,31 +459,31 @@ export function MinigameIntro({
                     {index + 1}
                   </span>
                   <div
-                    className="w-10 h-10 landscape:w-8 landscape:h-8 rounded-2xl flex items-center justify-center border-2 border-white shadow"
+                    className="w-10 h-10 landscape:w-7 landscape:h-7 rounded-2xl flex items-center justify-center border-2 border-white shadow"
                     style={{ backgroundColor: `${minigame.accentHex}1f` }}
                   >
                     <StepIcon icon={step.icon} className="w-6 h-6 landscape:w-5 landscape:h-5" />
                   </div>
-                  <h3 className="mt-1.5 font-display text-[17px] landscape:text-[15px] leading-tight font-black text-[#172554]">
+                  <h3 className="mt-1.5 landscape:mt-1 font-display text-[17px] landscape:text-[14px] leading-tight font-black text-[#172554]">
                     <span style={{ color: minigame.accentHex }}>{index + 1}. </span>
                     {step.title}
                   </h3>
-                  <p className="mt-1 text-[14px] landscape:text-[13px] leading-snug landscape:leading-[1.3] font-bold text-slate-600">
+                  <p className="mt-1 landscape:mt-0.5 text-[14px] landscape:text-[12px] leading-snug landscape:leading-[1.25] font-bold text-slate-600">
                     {step.text}
                   </p>
                 </li>
               ))}
             </ol>
 
-            <div className="shrink-0 flex items-center gap-1.5 flex-wrap rounded-2xl bg-amber-50 border border-amber-200 px-2.5 py-1.5">
-              <span className="inline-flex items-center gap-1 text-[13px] font-black text-amber-800 shrink-0">
+            <div className="shrink-0 flex items-center gap-1.5 flex-wrap rounded-2xl bg-amber-50 border border-amber-200 px-2.5 py-1.5 landscape:py-1">
+              <span className="inline-flex items-center gap-1 text-[13px] landscape:text-[12px] font-black text-amber-800 shrink-0">
                 <SparkleMagicIcon3D className="w-4 h-4" />
                 得分小提示
               </span>
               {guide.scoreTips.map((tip) => (
                 <span
                   key={tip}
-                  className="px-2 py-0.5 rounded-full bg-white border border-amber-200 text-[13px] font-extrabold text-[#172554] whitespace-nowrap"
+                  className="px-2 py-0.5 rounded-full bg-white border border-amber-200 text-[13px] landscape:text-[12px] font-extrabold text-[#172554] whitespace-nowrap"
                 >
                   {tip}
                 </span>
@@ -496,7 +496,7 @@ export function MinigameIntro({
         <footer className="shrink-0 flex items-center gap-3 landscape:gap-2.5">
           <div className="flex-1 min-w-0">
             {hasHuman ? (
-              <span className="text-[14px] font-extrabold text-slate-600">
+              <span className="text-[14px] landscape:text-[13px] font-extrabold text-slate-600">
                 看完玩法，按「開始」才會進入倒數
               </span>
             ) : (
@@ -531,7 +531,7 @@ export function MinigameIntro({
           <button
             type="button"
             onClick={startOnce}
-            className="game-btn game-btn-coral w-[42%] max-w-[220px] landscape:w-[210px] min-h-[52px] landscape:min-h-[46px] rounded-2xl font-display font-black text-[19px] landscape:text-[18px] flex items-center justify-center gap-2 cursor-pointer shrink-0"
+            className="game-btn game-btn-coral w-[42%] max-w-[220px] landscape:w-[210px] min-h-[52px] landscape:min-h-[40px] rounded-2xl font-display font-black text-[19px] landscape:text-[17px] flex items-center justify-center gap-2 cursor-pointer shrink-0"
           >
             <PlayBadgeIcon3D className="w-6 h-6" />
             <span>開始</span>
