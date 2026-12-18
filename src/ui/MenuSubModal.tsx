@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Lock, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Lock, Maximize, Minimize, Trash2 } from 'lucide-react';
 import type { GameRecordEntry, GameSettings, ScreenId } from '../core/types';
 import { ITEM_CATEGORY_META, ItemSystem } from '../items/ItemSystem';
 import type { MinigameCategory, MinigameId } from '../minigames/core/types';
@@ -65,6 +65,31 @@ export function MenuSubModal({
   onPlaySfx,
 }: MenuSubModalProps) {
   const [minigameFilter, setMinigameFilter] = useState<'all' | MinigameCategory>('all');
+  const [isFullscreen, setIsFullscreen] = useState(
+    () => typeof document !== 'undefined' && Boolean(document.fullscreenElement),
+  );
+  const fullscreenSupported =
+    typeof document !== 'undefined' &&
+    typeof document.documentElement.requestFullscreen === 'function';
+
+  useEffect(() => {
+    const onChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+
+  const toggleFullscreen = async () => {
+    onPlaySfx('tap');
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else {
+        await document.documentElement.requestFullscreen();
+      }
+    } catch {
+      // 部分瀏覽器會拒絕全螢幕請求，靜默忽略即可
+    }
+  };
   const title = SCREEN_TITLES[screen];
   const minigames = MinigameSystem.getCatalog();
   const filteredMinigames =
@@ -617,6 +642,35 @@ export function MenuSubModal({
                   }`}
                 >
                   震動回饋：{settings.hapticsEnabled ? '開' : '關'}
+                </button>
+              </div>
+
+              {/* Fullscreen */}
+              <div className="game-card-soft p-3 landscape:p-2.5 rounded-2xl flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  {isFullscreen ? (
+                    <Minimize className="w-5 h-5 shrink-0 text-[#0f172a]" />
+                  ) : (
+                    <Maximize className="w-5 h-5 shrink-0 text-[#0f172a]" />
+                  )}
+                  <span className="font-display text-[13px] sm:text-sm font-extrabold text-[#0f172a]">
+                    全螢幕
+                  </span>
+                  {!fullscreenSupported && (
+                    <span className="text-[11px] font-bold text-[#64748b]">
+                      此裝置瀏覽器不支援，可加入主畫面開啟
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  disabled={!fullscreenSupported}
+                  onClick={toggleFullscreen}
+                  className={`game-btn min-h-[44px] px-3.5 rounded-xl text-[13px] font-extrabold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                    isFullscreen ? 'game-btn-coral' : 'game-btn-cream'
+                  }`}
+                >
+                  {isFullscreen ? '離開全螢幕' : '進入全螢幕'}
                 </button>
               </div>
             </div>
