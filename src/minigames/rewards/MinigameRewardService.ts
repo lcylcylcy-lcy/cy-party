@@ -3,10 +3,13 @@ import type { MinigameRewardTier } from '../../match/MatchData';
 import { PartyModeManager } from '../../party/PartyModeManager';
 import type {
   MinigameId,
+  MinigameParticipant,
   MinigameRewardEntry,
   MinigameScoreEntry,
   MinigameSessionResult,
+  MinigameTeamMode,
 } from '../core/types';
+import { computeTeamTotals } from '../core/teamMode';
 
 export class MinigameRewardService {
   /**
@@ -20,8 +23,49 @@ export class MinigameRewardService {
     scores: MinigameScoreEntry[],
     rewardTier: MinigameRewardTier = 'standard',
     isCooperative = false,
+    team?: { mode: MinigameTeamMode; participants: MinigameParticipant[] } | null,
   ): MinigameSessionResult {
     const rewardTable = PartyModeManager.getMinigameRewardTable(rewardTier);
+
+    // 團隊戰（2v2/1v3）：scores 已是隊伍分（同隊同分）。
+    // 勝方每人拿第 1 名獎勵、敗方每人拿第 3 名獎勵，平手全員第 2 名。
+    if (team) {
+      const individual: Record<string, number> = {};
+      for (const e of scores) individual[e.playerId] = e.tieBreaker ?? 0;
+      const teamScores = computeTeamTotals(team.participants, individual);
+      const [scoreA, scoreB] = teamScores;
+      const entries: MinigameRewardEntry[] = team.participants.map((p) => {
+        const mine = p.teamIndex === 0 ? scoreA : scoreB;
+        const theirs = p.teamIndex === 0 ? scoreB : scoreA;
+        const rank = mine > theirs ? 1 : mine < theirs ? 2 : 1;
+        const coinsAwarded =
+          mine > theirs
+            ? rewardTable[0]
+            : mine < theirs
+              ? (rewardTable[2] ?? rewardTable[rewardTable.length - 1])
+              : rewardTable[1];
+        return {
+          playerId: p.playerId,
+          score: mine,
+          rank: mine === theirs ? 1 : rank,
+          isTied: true,
+          coinsAwarded,
+        };
+      });
+      entries.sort((a, b) => b.score - a.score);
+      const winnerIds =
+        scoreA === scoreB
+          ? entries.map((e) => e.playerId)
+          : entries.filter((e) => e.rank === 1).map((e) => e.playerId);
+      return {
+        minigameId,
+        entries,
+        winnerIds,
+        isCooperative: false,
+        teamMode: team.mode,
+        teamScores,
+      };
+    }
     const sorted = [...scores].sort((a, b) => {
       if (b.score !== a.score) return b.score - a.score;
       return (b.tieBreaker ?? 0) - (a.tieBreaker ?? 0);
@@ -125,9 +169,11 @@ export class MinigameRewardService {
 
     for (const entry of result.entries) {
       if (entry.coinsAwarded > 0) {
-        const reason = result.isCooperative
-          ? `合作小遊戲「${minigameName}」貢獻第 ${entry.rank} 名`
-          : `小遊戲「${minigameName}」第 ${entry.rank} 名`;
+        const reason = result.teamMode
+          ? `團隊小遊戲「${minigameName}」（${result.teamMode}）${entry.rank === 1 ? '獲勝' : '落敗'}`
+          : result.isCooperative
+            ? `合作小遊戲「${minigameName}」貢獻第 ${entry.rank} 名`
+            : `小遊戲「${minigameName}」第 ${entry.rank} 名`;
         const res = EconomySystem.applyCoinDelta(
           workingPlayers,
           entry.playerId,
