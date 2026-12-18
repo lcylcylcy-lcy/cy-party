@@ -57,6 +57,8 @@ export const HAT_OPTIONS: CosmeticOption[] = [
   { id: 'cat-ear-headband', label: '貓耳髮箍', category: 'hat', rarity: 'rare', unlocked: true },
   { id: 'mushroom-cap', label: '蘑菇帽', category: 'hat', rarity: 'rare', unlocked: true },
   { id: 'oyster-baby-hood', label: '牡蠣寶寶頭套', category: 'hat', rarity: 'epic', unlocked: true },
+  { id: 'beyblade-hood', label: '藍色陀螺頭套', category: 'hat', rarity: 'epic', unlocked: true },
+  { id: 'dumpling-hood', label: '金餃子頭套', category: 'hat', rarity: 'epic', unlocked: true },
   {
     id: 'wizard-hat',
     label: '星辰巫師帽',
@@ -78,6 +80,13 @@ export const OUTFIT_OPTIONS: CosmeticOption[] = [
   { id: 'rainbow-sweater', label: '彩虹毛衣', category: 'outfit', rarity: 'epic', unlocked: true },
   { id: 'shark-suit', label: '鯊魚裝（整套）', category: 'outfit', rarity: 'epic', unlocked: true },
   { id: 'caterpillar-suit', label: '毛毛蟲裝（整套）', category: 'outfit', rarity: 'epic', unlocked: true },
+  { id: 'naidan-suit', label: '奶蛋裝（整套）', category: 'outfit', rarity: 'epic', unlocked: true },
+  { id: 'rainbow-horn-suit', label: '彩虹角少女裝（整套）', category: 'outfit', rarity: 'epic', unlocked: true },
+  { id: 'moon-warrior-suit', label: '月亮戰士裝（整套）', category: 'outfit', rarity: 'epic', unlocked: true },
+  { id: 'black-cat-suit', label: '黑貓少女裝（整套）', category: 'outfit', rarity: 'epic', unlocked: true },
+  { id: 'guava-suit', label: '芭樂裝（整套）', category: 'outfit', rarity: 'epic', unlocked: true },
+  { id: 'wizard-robe-suit', label: '藍袍巫師裝（整套）', category: 'outfit', rarity: 'epic', unlocked: true },
+  { id: 'zombie-suit', label: '殭屍裝（整套）', category: 'outfit', rarity: 'epic', unlocked: true },
   {
     id: 'royal-tunic',
     label: '慶典禮服',
