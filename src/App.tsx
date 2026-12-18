@@ -679,7 +679,11 @@ export default function App() {
   // Minigame Roulette Selection Animation -> Cover Intro
   useEffect(() => {
     if (!minigameSession || minigameSession.phase !== 'selecting') return;
-    const catalog = MinigameSystem.getCatalog();
+    const catalog = MinigameSystem.getCatalog().filter(
+      (g) =>
+        minigameSession.participants.length >= g.minPlayers &&
+        minigameSession.participants.length <= g.maxPlayers,
+    );
     let tick = 0;
     const totalTicks = 9;
 
@@ -1002,7 +1006,9 @@ export default function App() {
     (minigameId: MinigameId) => {
       minigameRunCounterRef.current += 1;
       const baseParticipants = MinigameManager.buildParticipants(players);
-      // 練習模式 4 人也抽團隊版，分隊依座位（1+4 vs 2+3 / P1 當王者）。
+      const practiceDef = MinigameSystem.getById(minigameId);
+      if (practiceDef.teamMode && baseParticipants.length !== 4) return;
+      // 專屬團隊遊戲（2v2/1v3）練習也要 4 人，分隊依座位（1+4 vs 2+3 / P1 當王者）；不足 4 人不啟動。
       const practiceTeamMode = rollTeamMode(
         MinigameSystem.getById(minigameId),
         baseParticipants.length,
