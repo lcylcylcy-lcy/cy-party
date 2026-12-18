@@ -28,6 +28,8 @@ export interface MinigamePerformanceEntry {
 export interface PlayerMinigameStats {
   participatedCount: number;
   winsCount: number;
+  /** Times finishing in last place (unlucky-award stat). Optional for old saves. */
+  lastPlaceCount?: number;
   totalScore: number;
   byMinigame: Partial<Record<MinigameId, MinigamePerformanceEntry>>;
 }
@@ -48,6 +50,9 @@ export interface PlayerEconomyStats {
   eventNetCoins: number;
   itemsUsedCount: number;
   itemsUsedLog: PlayerItemUseRecord[];
+  /** Coins involuntarily deducted (traps/events/duels/theft), excluding
+   *  voluntary shop/star spending. Optional for old saves. */
+  coinsDeducted?: number;
 }
 
 export interface PlayerRoundPerformance {
@@ -148,6 +153,7 @@ export function createInitialPlayerState(
     minigameStats: {
       participatedCount: 0,
       winsCount: 0,
+      lastPlaceCount: 0,
       totalScore: 0,
       byMinigame: {},
     },
@@ -161,6 +167,7 @@ export function createInitialPlayerState(
       eventNetCoins: 0,
       itemsUsedCount: 0,
       itemsUsedLog: [],
+      coinsDeducted: 0,
     },
     roundHistory: [],
     stats: {
@@ -287,6 +294,7 @@ export class PlayerStateService {
   ): T[] {
     const winnerSet = new Set(winnerIds);
     const entryMap = new Map(entries.map((e) => [e.playerId, e]));
+    const lastRank = entries.length > 1 ? Math.max(...entries.map((e) => e.rank)) : -1;
 
     return players.map((p) => {
       const entry = entryMap.get(p.config.id);
@@ -316,6 +324,9 @@ export class PlayerStateService {
         minigameStats: {
           participatedCount: p.minigameStats.participatedCount + 1,
           winsCount: p.minigameStats.winsCount + (won ? 1 : 0),
+          lastPlaceCount:
+            (p.minigameStats.lastPlaceCount ?? 0) +
+            (entry.rank === lastRank && !won ? 1 : 0),
           totalScore: p.minigameStats.totalScore + entry.score,
           byMinigame: {
             ...p.minigameStats.byMinigame,

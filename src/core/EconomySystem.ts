@@ -21,6 +21,7 @@ export interface EconomyPlayerResources {
     eventNetCoins: number;
     itemsUsedCount: number;
     itemsUsedLog: { round: number; itemId: string; itemName: string }[];
+    coinsDeducted?: number;
   };
 }
 
@@ -81,6 +82,9 @@ export class EconomySystem {
                 ...p.economyStats,
                 totalCoinsEarned: p.economyStats.totalCoinsEarned + gained,
                 totalCoinsLost: p.economyStats.totalCoinsLost + lost,
+                coinsDeducted:
+                  (p.economyStats.coinsDeducted ?? 0) +
+                  (source.includes('商店購買') || source.includes('購買星星') ? 0 : lost),
               },
             }
           : {}),

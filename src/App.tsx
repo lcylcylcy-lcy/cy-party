@@ -1173,6 +1173,26 @@ export default function App() {
         return;
       }
 
+      if (nextState.phase === 'thief-shop') {
+        applyPartyCamera(boardScene ?? null, player.config.id, 'event');
+        triggerNoticeBanner(nextState, 1800);
+        if (player.config.controlType === 'ai') {
+          scheduleBoardTimer(
+            sessionId,
+            () => {
+              const latest = matchRef.current;
+              if (!latest || latest.phase !== 'thief-shop') return;
+              const choice = AiController.chooseThiefAction(
+                MatchEngine.buildAiContext(latest, MatchEngine.getCurrentPlayer(latest)),
+              );
+              applyThiefShopResult(sessionId, latest, choice.action, choice.targetPlayerId);
+            },
+            1100,
+          );
+        }
+        return;
+      }
+
       if (nextState.phase === 'event-modal') {
         applyPartyCamera(boardScene ?? null, player.config.id, 'event');
         if (nextState.pendingInteractiveEvent) {
@@ -1511,10 +1531,8 @@ export default function App() {
 
         if (itemToUse) {
           const prevCoins = aiPlayer.coins;
-          const { nextState, teleportedToTileId } = MatchEngine.useItemBeforeRoll(
-            latest,
-            itemToUse,
-          );
+          const { nextState, teleportedToTileId, swappedWithPlayerId } =
+            MatchEngine.useItemBeforeRoll(latest, itemToUse);
           audioManager.play('item');
           boardSceneRef.current?.playItemUsageRitual(aiPlayer.config.id, itemToUse);
           triggerItemBurst(itemToUse, '使用道具');
@@ -1525,7 +1543,20 @@ export default function App() {
             boardSceneRef.current?.emitEffect('coin-gain', aiPlayer.config.id);
             triggerCoinBurst(afterPlayer.coins - prevCoins, '金幣紅利');
           }
-          if (teleportedToTileId && boardSceneRef.current) {
+          if (swappedWithPlayerId && boardSceneRef.current) {
+            audioManager.play('portal');
+            triggerNoticeBanner(nextState, 2400);
+            boardSceneRef.current.playPositionSwapRitual(
+              aiPlayer.config.id,
+              swappedWithPlayerId,
+              () => {
+                const afterItem = matchRef.current;
+                if (afterItem && afterItem.phase === 'waiting-roll') {
+                  triggerAiDiceRoll(sessionId, afterItem);
+                }
+              },
+            );
+          } else if (teleportedToTileId && boardSceneRef.current) {
             audioManager.play('portal');
             boardSceneRef.current.playTeleportRitual(
               aiPlayer.config.id,
@@ -1984,14 +2015,15 @@ export default function App() {
     runMovementStep(boardSessionIdRef.current, movingState);
   }, [applyPartyCamera, runMovementStep, updateMatch]);
 
-  const handleHumanUseItem = (itemId: string) => {
+  const handleHumanUseItem = (itemId: string, targetPlayerId?: string) => {
     if (isRitualBusyRef.current) return;
     const current = matchRef.current;
     if (!current || current.phase !== 'waiting-roll') return;
     const sessionId = boardSessionIdRef.current;
     const player = MatchEngine.getCurrentPlayer(current);
     const prevCoins = player.coins;
-    const { nextState, teleportedToTileId } = MatchEngine.useItemBeforeRoll(current, itemId);
+    const { nextState, teleportedToTileId, swappedWithPlayerId } =
+      MatchEngine.useItemBeforeRoll(current, itemId, targetPlayerId);
     audioManager.play('item');
     audioManager.haptic('light');
     const bs = boardSceneRef.current;
@@ -2006,7 +2038,22 @@ export default function App() {
       bs?.emitEffect('coin-gain', player.config.id);
       triggerCoinBurst(updated.coins - prevCoins, '金幣紅利');
     }
-    if (teleportedToTileId && bs) {
+    if (swappedWithPlayerId && bs) {
+      setIsRitualBusy(true);
+      isRitualBusyRef.current = true;
+      audioManager.play('portal');
+      triggerNoticeBanner(nextState, 2400);
+      bs.playPositionSwapRitual(player.config.id, swappedWithPlayerId, () => {
+        if (boardSessionIdRef.current !== sessionId) return;
+        setIsRitualBusy(false);
+        isRitualBusyRef.current = false;
+        bs.showReadyDice(
+          player.config.id,
+          updated.activeEffects.diceMode === 'double' ? 2 : 1,
+        );
+        applyPartyCamera(bs, player.config.id, 'turn-start');
+      });
+    } else if (teleportedToTileId && bs) {
       setIsRitualBusy(true);
       isRitualBusyRef.current = true;
       audioManager.play('portal');
@@ -2061,6 +2108,46 @@ export default function App() {
     audioManager.play('tap');
     updateMatch(afterShop);
     concludeTurnAfterDelay(boardSessionIdRef.current, afterShop, 250);
+  };
+
+  const applyThiefShopResult = (
+    sessionId: number,
+    current: MatchState,
+    action: 'coins' | 'star' | 'leave',
+    targetPlayerId?: string,
+  ) => {
+    const player = MatchEngine.getCurrentPlayer(current);
+    const res = MatchEngine.resolveThiefShop(current, action, targetPlayerId);
+    if (res.nextState === current) return;
+    const bs = boardSceneRef.current;
+    if (res.victimId && (res.stoleStar || (res.stolenCoins ?? 0) > 0)) {
+      audioManager.play(res.stoleStar ? 'star' : 'coin');
+      audioManager.haptic('medium');
+      bs?.playActorOneShot(player.config.id, 'celebrate');
+      bs?.emitEffect(res.stoleStar ? 'sparkle' : 'coin-gain', player.config.id);
+      // The victim reacts where they stand.
+      bs?.playActorOneShot(res.victimId, 'fall');
+      bs?.emitEffect('coin-loss', res.victimId);
+      bs?.triggerCameraShake(0.3, 0.26);
+      if (res.stolenCoins) triggerCoinBurst(res.stolenCoins, '偷到金幣');
+    } else {
+      audioManager.play('tap');
+    }
+    triggerNoticeBanner(res.nextState, 2600);
+    if (res.nextState.lastRankChanges.length > 0) {
+      triggerRankChangeBanner(res.nextState);
+    }
+    updateMatch(res.nextState);
+    concludeTurnAfterDelay(sessionId, res.nextState, 1100);
+  };
+
+  const handleHumanResolveThiefShop = (
+    action: 'coins' | 'star' | 'leave',
+    targetPlayerId?: string,
+  ) => {
+    const current = matchRef.current;
+    if (!current || current.phase !== 'thief-shop') return;
+    applyThiefShopResult(boardSessionIdRef.current, current, action, targetPlayerId);
   };
 
   const handleStartOrderRoll = () => {
@@ -2400,6 +2487,7 @@ export default function App() {
             }}
             onBuyShopItem={handleHumanBuyShopItem}
             onSkipShop={handleHumanSkipShop}
+            onResolveThiefShop={handleHumanResolveThiefShop}
             onChooseInteractiveEvent={handleHumanChooseInteractiveEvent}
             onAdvanceRoundResults={handleAdvanceRoundResults}
             onAdvanceCeremonyStep={handleAdvanceCeremonyStep}

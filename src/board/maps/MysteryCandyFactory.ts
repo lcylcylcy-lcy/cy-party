@@ -253,8 +253,8 @@ export const MYSTERY_CANDY_FACTORY: BoardDefinition = {
     {
       id: 'f20',
       index: 20,
-      name: '工廠員工販賣部',
-      type: 'shop',
+      name: '黑市偷竊商店',
+      type: 'thief-shop',
       position: [-14.2, 0.75, 8.8],
       nextTileIds: ['f21'],
     },

@@ -800,6 +800,66 @@ const fxShop: EffectBuilder = (kit, ctx, beats) => {
   };
 };
 
+/** 偷竊商店格 — dark black-market stall, bandit mask, loot sack + star. */
+const fxThiefShop: EffectBuilder = (kit, ctx, beats) => {
+  ctx.anim('shop', 1.35);
+  const stall = new THREE.Group();
+  stall.position.set(0, 0, 0.95);
+  kit.root.add(stall);
+  for (const sx of [-0.72, 0.72]) {
+    kit.cyl(stall, 0.045, 0.045, 1.55, '#334155', sx, 0.78, 0, 8, { roughness: 0.7 });
+  }
+  const awning = new THREE.Group();
+  awning.position.y = 1.62;
+  awning.rotation.x = 0.32;
+  stall.add(awning);
+  ['#1E293B', '#EC4899', '#1E293B', '#EC4899', '#1E293B'].forEach((c, i) => {
+    kit.box(awning, 0.34, 0.06, 0.78, c, -0.68 + i * 0.34, 0, 0, { roughness: 0.55 });
+    const scallop = kit.sphere(awning, 0.17, c, -0.68 + i * 0.34, -0.05, -0.39, { roughness: 0.55 });
+    scallop.scale.set(1, 0.55, 0.4);
+  });
+  // Bandit mask sign: dark band + two white eyes.
+  const mask = kit.box(stall, 1.0, 0.3, 0.07, '#0F172A', 0, 1.18, -0.06,
+    { emissive: '#EC4899', emissiveIntensity: 0.22, roughness: 0.4 });
+  mask.castShadow = false;
+  for (const ex of [-0.22, 0.22]) {
+    const eye = kit.sphere(stall, 0.075, '#FFFFFF', ex, 1.18, -0.12,
+      { emissive: '#FFFFFF', emissiveIntensity: 0.8, roughness: 0.25 });
+    eye.scale.set(1.25, 0.8, 0.4);
+    eye.castShadow = false;
+  }
+  const sack = kit.sphere(stall, 0.3, '#92400E', -0.5, 0.42, -0.35, { roughness: 0.8 });
+  sack.scale.set(1, 1.15, 1);
+  const lootCoin = kit.coin(stall, 0.15);
+  lootCoin.position.set(0.42, 0.62, -0.35);
+  const lootStar = kit.star(stall, 0.2);
+  lootStar.position.set(0.42, 1.02, -0.35);
+  const ring = kit.groundRing(kit.root, 0.62, '#EC4899');
+  return {
+    durationMs: 1350,
+    update: (t) => {
+      beats.at(t, 0.12, () => ctx.sfx('shop'));
+      beats.at(t, 0.3, () => {
+        ctx.sfx('coin');
+        ctx.emit('sparkle', above(ctx, 1.2), '#F472B6');
+      });
+      const sc = popScale(t, 0.22, 0.86);
+      stall.scale.set(sc, Math.max(0.01, easeOutBack(seg(t, 0, 0.3)) * (t > 0.86 ? (1 - t) / 0.14 : 1)), sc);
+      lootCoin.rotation.y = t * 7;
+      lootCoin.position.y = 0.62 + Math.sin(t * 9) * 0.05;
+      lootStar.rotation.y = -t * 5;
+      lootStar.position.y = 1.02 + Math.cos(t * 7) * 0.06;
+      const sneak = Math.sin(seg(t, 0.15, 0.8) * Math.PI);
+      ctx.pose({
+        scaleMul: 1, squashY: 1 - sneak * 0.14, squashXZ: 1 + sneak * 0.06,
+        yOffset: Math.sin(seg(t, 0.55, 0.95) * Math.PI) * 0.1,
+        spinYaw: Math.sin(t * Math.PI * 2) * 0.35 * sneak,
+      });
+      ring.scale.setScalar(0.8 + Math.sin(t * Math.PI) * 0.4);
+    },
+  };
+};
+
 /** 星星格 — giant star descends in a light pillar, halo ring, actor reaches up.
  *  Also reused (bigger) when a star is actually purchased. */
 const fxStar: EffectBuilder = (kit, ctx, beats) => {
@@ -1671,6 +1731,7 @@ const EFFECT_BUILDERS: Record<TileEffectKind, EffectBuilder> = {
   item: fxItem,
   'item-boost': fxItemBoost,
   shop: fxShop,
+  'thief-shop': fxThiefShop,
   star: fxStar,
   'star-purchase': fxStar,
   warp: fxWarpFallback,

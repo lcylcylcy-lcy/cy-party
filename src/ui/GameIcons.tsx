@@ -150,6 +150,16 @@ export function TileTypeIcon({
       );
     case 'shop':
       return <ShopAwningIcon3D className={className} />;
+    case 'thief-shop':
+      return (
+        <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
+          <circle cx="16" cy="16" r="12.5" fill="#1E293B" stroke="#FCE7F3" strokeWidth="1.5" />
+          <path d="M7 13.5c3-2.6 15-2.6 18 0-1 3.4-4.4 5-9 5s-8-1.6-9-5z" fill="#EC4899" />
+          <circle cx="12" cy="14.6" r="1.7" fill="#FFFFFF" />
+          <circle cx="20" cy="14.6" r="1.7" fill="#FFFFFF" />
+          <path d="M16 20.5l1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.2-2.4 1.2.5-2.6-1.9-1.8 2.6-.4z" fill="#FFD21F" />
+        </svg>
+      );
     case 'warp':
       return (
         <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
@@ -354,6 +364,15 @@ export function ItemArtIcon({
         <text x="21.5" y="19" textAnchor="middle" fontSize="6.8" fontWeight="900" fill="#FFFBEB">
           50%
         </text>
+      </svg>
+    );
+  }
+  if (itemId === 'position-swap') {
+    return (
+      <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
+        <ellipse cx="16" cy="14" rx="9" ry="11" fill="#FCE7F3" stroke="#EC4899" strokeWidth="2.4" />
+        <path d="M11 10.5h9l-2.6-2.6M21 17.5h-9l2.6 2.6" stroke="#DB2777" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+        <rect x="14.4" y="24.5" width="3.2" height="5" rx="1.4" fill="#B45309" />
       </svg>
     );
   }

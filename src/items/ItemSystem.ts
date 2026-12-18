@@ -147,6 +147,20 @@ export const ACTIVE_ITEMS: GameItemDefinition[] = [
     status: 'active',
   },
   {
+    id: 'position-swap',
+    name: '位置交換鏡',
+    category: 'disrupt',
+    categoryLabel: '干擾策略',
+    price: 13,
+    rarity: 'party',
+    rarityLabel: '派對',
+    timing: 'before-roll',
+    maxPerTurn: 1,
+    usageConditionText: '擲骰前可使用，選擇一位對手交換棋盤位置',
+    effectSummary: '與指定對手互換棋盤位置！把領先者換到你身後，自己站上他的好位置再擲骰。',
+    status: 'active',
+  },
+  {
     id: 'star-discount-ticket',
     name: '星願折價券',
     category: 'special',
@@ -193,6 +207,9 @@ export class ItemSystem {
     }
     if (itemId === 'lucky-clover' && ctx.hasLuckyClover) {
       return { allowed: false, reason: '幸運四葉草守護已在生效中' };
+    }
+    if (itemId === 'position-swap' && ctx.opponentCount < 1) {
+      return { allowed: false, reason: '沒有對手可以交換位置' };
     }
     if (itemId === 'star-discount-ticket' && ctx.hasStarDiscount) {
       return { allowed: false, reason: '星願折價券已在本回合生效中' };

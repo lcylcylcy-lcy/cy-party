@@ -265,6 +265,7 @@ export class GameFlowManager {
         return 'PLAYER_MOVEMENT';
       case 'tile-resolving':
       case 'item-shop':
+      case 'thief-shop':
       case 'event-modal':
       case 'battle-duel':
         return 'SPACE_EVENT';

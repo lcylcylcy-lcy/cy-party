@@ -29,7 +29,8 @@ interface BoardModalsProps {
   match: MatchState;
   itemBagOpen: boolean;
   onCloseItemBag: () => void;
-  onUseItem: (itemId: string) => void;
+  onUseItem: (itemId: string, targetPlayerId?: string) => void;
+  onResolveThiefShop: (action: 'coins' | 'star' | 'leave', targetPlayerId?: string) => void;
   onStartOrderRoll: () => void;
   onStartTurnOrderSpin: (playerId: string) => void;
   onStopTurnOrderRoll: (playerId: string) => void;
@@ -54,6 +55,7 @@ export function BoardModals({
   itemBagOpen,
   onCloseItemBag,
   onUseItem,
+  onResolveThiefShop,
   onStartOrderRoll,
   onStartTurnOrderSpin,
   onStopTurnOrderRoll,
@@ -77,6 +79,8 @@ export function BoardModals({
   const [focusedBranchId, setFocusedBranchId] = useState<string | null>(null);
   const [selectedBagIdx, setSelectedBagIdx] = useState<number>(0);
   const [selectedShopItemId, setSelectedShopItemId] = useState<string | null>(null);
+  const [swapTargetId, setSwapTargetId] = useState<string | null>(null);
+  const [thiefTargetId, setThiefTargetId] = useState<string | null>(null);
   const [orderTicker, setOrderTicker] = useState<number>(1);
 
   const hasAnyOrderSpinning =
@@ -430,6 +434,43 @@ export function BoardModals({
                   ? selectedDef.usageConditionText
                   : selectedCheck.reason}
               </div>
+              {selectedDef.id === 'position-swap' && (
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-[13px] font-extrabold text-slate-600">交換對象</span>
+                  {match.players
+                    .filter((pl) => pl.config.id !== currentPlayer.config.id)
+                    .map((pl) => {
+                      const isTarget =
+                        (swapTargetId ??
+                          [...match.players]
+                            .filter((x) => x.config.id !== currentPlayer.config.id)
+                            .sort((a, b) => b.stars - a.stars || b.coins - a.coins)[0]
+                            ?.config.id) === pl.config.id;
+                      return (
+                        <button
+                          key={pl.config.id}
+                          type="button"
+                          onClick={() => setSwapTargetId(pl.config.id)}
+                          className={`min-h-[44px] px-3 rounded-2xl text-[13px] font-extrabold flex items-center gap-1.5 cursor-pointer ${
+                            isTarget
+                              ? 'bg-pink-100 text-pink-900 ring-2 ring-pink-400'
+                              : 'game-card-soft text-slate-600'
+                          }`}
+                        >
+                          <PlayerBadgeAvatar
+                            colorHex={pl.config.colorHex}
+                            hatId={pl.config.cosmeticIds.hatId}
+                            slotNumber={pl.config.slotIndex + 1}
+                            className="w-5 h-5"
+                          />
+                          <span className="max-w-[80px] truncate">{pl.config.name}</span>
+                          <StarIcon3D className="w-3.5 h-3.5" />
+                          <span className="tabular-nums">{pl.stars}</span>
+                        </button>
+                      );
+                    })}
+                </div>
+              )}
               <div className="flex items-center gap-2.5">
                 <button
                   type="button"
@@ -441,7 +482,7 @@ export function BoardModals({
                 <button
                   type="button"
                   disabled={!selectedCheck.allowed}
-                  onClick={() => onUseItem(selectedDef.id)}
+                  onClick={() => onUseItem(selectedDef.id, selectedDef.id === 'position-swap' ? (swapTargetId ?? undefined) : undefined)}
                   className={`game-btn flex-1 min-h-[46px] px-4 rounded-2xl font-display font-extrabold text-sm flex items-center justify-center gap-2 ${
                     selectedCheck.allowed
                       ? 'game-btn-sky cursor-pointer'
@@ -759,6 +800,114 @@ export function BoardModals({
     );
   }
 
+  // 4.5 Thief Shop Modal (factory black market: free coin steal / 40-coin star steal)
+  if (match.phase === 'thief-shop' && isHuman) {
+    const opponents = match.players.filter((pl) => pl.config.id !== currentPlayer.config.id);
+    const target =
+      opponents.find((pl) => pl.config.id === thiefTargetId) ??
+      [...opponents].sort((a, b) => b.stars - a.stars || b.coins - a.coins)[0] ??
+      null;
+    const canStealStar =
+      Boolean(target) && target!.stars >= 1 && currentPlayer.coins >= 40;
+    return (
+      <div className="fixed inset-0 z-30 bg-slate-950/40 flex items-center justify-center px-safe pt-safe pb-safe pointer-events-auto">
+        <div className="game-panel animate-pop-in w-full max-w-md rounded-[30px] p-4 sm:p-5 max-h-full flex flex-col">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-display text-base sm:text-lg font-extrabold text-[#172554] flex items-center gap-2">
+              <TileTypeIcon type="thief-shop" className="w-7 h-7" />
+              <span>黑市偷竊商店</span>
+            </h3>
+            <span className="game-card-soft px-3 py-1.5 rounded-2xl text-amber-950 text-[13px] font-extrabold flex items-center gap-1 tabular-nums shrink-0">
+              <CoinIcon3D className="w-4 h-4" />
+              <span>{currentPlayer.coins}</span>
+            </span>
+          </div>
+          <p className="mt-2 text-[13px] font-bold text-slate-600">
+            選一位對手下手：偷金幣免費（隨機 5–15），偷星星要 40 金幣。只能選一個。
+          </p>
+
+          <div className="mt-3 space-y-2 overflow-y-auto pr-0.5 min-h-0">
+            {opponents.map((pl) => {
+              const isTarget = target?.config.id === pl.config.id;
+              return (
+                <button
+                  key={pl.config.id}
+                  type="button"
+                  onClick={() => setThiefTargetId(pl.config.id)}
+                  className={`w-full text-left p-3 rounded-2xl flex items-center justify-between gap-3 cursor-pointer ${
+                    isTarget
+                      ? 'bg-slate-800 text-white ring-2 ring-pink-400 shadow-md'
+                      : 'game-card-soft hover:ring-1 hover:ring-pink-300'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <PlayerBadgeAvatar
+                      colorHex={pl.config.colorHex}
+                      hatId={pl.config.cosmeticIds.hatId}
+                      slotNumber={pl.config.slotIndex + 1}
+                      className="w-7 h-7 shrink-0"
+                    />
+                    <span className="font-display text-sm font-extrabold truncate">
+                      {pl.config.name}
+                    </span>
+                  </span>
+                  <span className="flex items-center gap-2 text-[13px] font-extrabold tabular-nums shrink-0">
+                    <span className="flex items-center gap-1">
+                      <StarIcon3D className="w-4 h-4" />
+                      {pl.stars}
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <CoinIcon3D className="w-4 h-4" />
+                      {pl.coins}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="mt-4 flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => onResolveThiefShop('leave')}
+              className="game-btn game-btn-cream min-h-[48px] px-4 rounded-2xl font-extrabold text-sm cursor-pointer"
+            >
+              離開
+            </button>
+            <button
+              type="button"
+              disabled={!target}
+              onClick={() => target && onResolveThiefShop('coins', target.config.id)}
+              className="game-btn game-btn-sky flex-1 min-h-[48px] px-3 rounded-2xl font-display font-extrabold text-sm cursor-pointer disabled:opacity-50"
+            >
+              偷金幣 · 免費
+            </button>
+            <button
+              type="button"
+              disabled={!canStealStar}
+              onClick={() => target && onResolveThiefShop('star', target.config.id)}
+              className={`game-btn flex-1 min-h-[48px] px-3 rounded-2xl font-display font-extrabold text-sm flex items-center justify-center gap-1.5 ${
+                canStealStar
+                  ? 'game-btn-gold cursor-pointer'
+                  : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+              }`}
+            >
+              <StarIcon3D className="w-4 h-4" />
+              <span>偷星星 -40</span>
+            </button>
+          </div>
+          {target && !canStealStar && (
+            <p className="mt-2 text-[12px] font-bold text-slate-500 text-center">
+              {target.stars < 1
+                ? `${target.config.name} 沒有星星可以偷`
+                : `偷星星需要 40 金幣，你還差 ${40 - currentPlayer.coins}`}
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   // 5. Interactive Event Choice Modal (only when the player must decide:
   // coin swap / gift-or-tease / factory valve. Every other event, lucky,
   // chain and party-challenge result is a scene animation + banner.)
@@ -978,6 +1127,49 @@ export function BoardModals({
               <span>{ctaLabel}</span>
             </button>
           </div>
+
+          {currentAward && (
+            <div className="pt-2 border-t border-slate-200/70 space-y-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span
+                  className={`px-2 py-0.5 rounded-lg text-[11px] font-extrabold ${
+                    currentAward.kind === 'unlucky'
+                      ? 'bg-violet-100 text-violet-800'
+                      : 'bg-emerald-100 text-emerald-800'
+                  }`}
+                >
+                  {currentAward.kind === 'unlucky' ? '倒楣獎 · 反逆' : '正面獎'}
+                </span>
+                <span className="text-[13px] font-bold text-slate-600">
+                  {currentAward.criteria ?? currentAward.badgeLabel}：{currentAward.metricValue} {currentAward.metricUnit ?? ''}
+                </span>
+              </div>
+              {/* Live standings after this award — the reversal, visible */}
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {rankings.map(({ rank, player }) => (
+                  <span
+                    key={player.config.id}
+                    className={`px-2 py-1 rounded-xl text-[12px] font-extrabold flex items-center gap-1 tabular-nums ${
+                      currentAward.winnerIds.includes(player.config.id)
+                        ? 'bg-amber-100 text-amber-900 ring-1 ring-amber-300'
+                        : 'game-card-soft text-slate-600'
+                    }`}
+                  >
+                    <span>#{rank}</span>
+                    <PlayerBadgeAvatar
+                      colorHex={player.config.colorHex}
+                      hatId={player.config.cosmeticIds.hatId}
+                      slotNumber={player.config.slotIndex + 1}
+                      className="w-4 h-4"
+                    />
+                    <span className="max-w-[64px] truncate">{player.config.name}</span>
+                    <StarIcon3D className="w-3 h-3" />
+                    <span>{player.stars}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
 
           {currentAward && (
             <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200/70">

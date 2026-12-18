@@ -99,18 +99,19 @@ export const BOARD_CONFIGS: Record<string, BoardEnvironmentConfig> = {
     tileCount: 34,
     description:
       '巨型發條齒輪與滾滾巧克力河交織的糖果工廠，充滿輸送帶加速與高風險焦糖管線。',
-    mechanicSummary: '輸送帶推進 · 齒輪輪替變格 · 高壓風險管線',
+    mechanicSummary: '輸送帶推進 · 齒輪輪替變格 · 黑市偷竊商店',
     mechanicHints: [
       '糖果輸送帶會自動推動玩家前進並附帶糖霜紅利',
       '齒輪格每輪切換效果（金幣 / 道具 / 陷阱）',
       '高壓焦糖閥可選擇穩拿金幣或拼高報酬賭注',
       '機械手怪每輪巡邏產線：踩中紅圈格被抓起與隨機對手交換位置',
+      '黑市偷竊商店：免費偷對手 5–15 金幣，或花 40 金幣偷 1 顆星星',
     ],
     features: [
       { icon: 'gear', label: '齒輪變換格' },
       { icon: 'bridge', label: '高速輸送帶' },
       { icon: 'duel', label: '高壓風險閥' },
-      { icon: 'shop', label: '員工販賣部' },
+      { icon: 'shop', label: '黑市偷竊商店' },
     ],
     unlockCondition: {
       id: 'unlock-factory',

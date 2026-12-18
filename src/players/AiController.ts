@@ -22,6 +22,8 @@ export interface AiMatchContext {
   shopStockIds?: string[];
   blockedTileIds?: string[];
   opponentCoinsById?: Record<string, number>;
+  /** Opponents with distance-to-star, for position-swap decisions. */
+  opponents?: { id: string; stars: number; coins: number; distToStar: number }[];
 }
 
 export class AiController {
@@ -57,6 +59,14 @@ export class AiController {
       }
       if (ctx.inventory.includes('coin-magnet') && (ctx.richestOpponentCoins ?? 0) >= 5 && ctx.coins < ctx.board.starPrice) {
         return 'coin-magnet';
+      }
+      if (
+        ctx.inventory.includes('position-swap') &&
+        (ctx.opponents ?? []).some(
+          (o) => o.stars > ctx.stars && o.distToStar <= distToStar - 3,
+        )
+      ) {
+        return 'position-swap';
       }
       if (ctx.inventory.includes('warp-feather') && distToStar > 9) {
         return 'warp-feather';
@@ -101,6 +111,16 @@ export class AiController {
       (ctx.coins + 5 >= ctx.board.starPrice || ctx.coins < 10)
     ) {
       return 'coin-magnet';
+    }
+    if (
+      ctx.inventory.includes('position-swap') &&
+      (ctx.opponents ?? []).some(
+        (o) =>
+          (o.stars > ctx.stars && o.distToStar <= distToStar - 2) ||
+          (distToStar >= 12 && o.distToStar <= 4),
+      )
+    ) {
+      return 'position-swap';
     }
     if (ctx.inventory.includes('warp-feather') && distToStar > 8 && ctx.coins >= discountedPrice) {
       return 'warp-feather';
@@ -154,6 +174,8 @@ export class AiController {
         return (ctx.inventory.length < 3 ? 8.0 : 5.5) + mechanicBonus;
       case 'shop':
         return ctx.coins >= 10 && ctx.inventory.length < 3 ? 5 : 1;
+      case 'thief-shop':
+        return ctx.coins >= 40 && (ctx.leaderStars ?? 0) > ctx.stars ? 9 : 6;
       case 'battle':
       case 'party-challenge':
         return ctx.coins >= 6 ? 3.5 : 1.0;
@@ -363,9 +385,53 @@ export class AiController {
     return null;
   }
 
+  /**
+   * Thief shop (factory): steal a star for 40 when behind and able to
+   * pay, otherwise steal coins from the richest opponent for free.
+   */
+  static chooseThiefAction(ctx: AiMatchContext): {
+    action: 'coins' | 'star' | 'leave';
+    targetPlayerId?: string;
+  } {
+    const opponents = ctx.opponents ?? [];
+    if (opponents.length === 0) return { action: 'leave' };
+    const starTarget = [...opponents]
+      .filter((o) => o.stars > 0)
+      .sort((a, b) => b.stars - a.stars || b.coins - a.coins)[0];
+    const coinTarget = [...opponents].sort((a, b) => b.coins - a.coins)[0];
+
+    if (ctx.difficulty === 'easy') {
+      if (Math.random() < 0.25) return { action: 'leave' };
+      if (starTarget && ctx.coins >= 40 && Math.random() < 0.35) {
+        return { action: 'star', targetPlayerId: starTarget.id };
+      }
+      return coinTarget && coinTarget.coins > 0
+        ? { action: 'coins', targetPlayerId: coinTarget.id }
+        : { action: 'leave' };
+    }
+
+    const behindLeader = (ctx.leaderStars ?? 0) > ctx.stars;
+    if (starTarget && ctx.coins >= 40 && behindLeader) {
+      return { action: 'star', targetPlayerId: starTarget.id };
+    }
+    if (
+      ctx.difficulty === 'hard' &&
+      starTarget &&
+      ctx.coins >= 55 &&
+      starTarget.stars >= ctx.stars
+    ) {
+      return { action: 'star', targetPlayerId: starTarget.id };
+    }
+    if (coinTarget && coinTarget.coins >= 5) {
+      return { action: 'coins', targetPlayerId: coinTarget.id };
+    }
+    return { action: 'leave' };
+  }
+
   private static pickBestShopItem(candidates: GameItemDefinition[]): string {
     const priority = [
       'star-discount-ticket',
+      'position-swap',
       'warp-feather',
       'turbo-ten-dice',
       'double-dice',
