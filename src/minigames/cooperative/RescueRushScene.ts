@@ -329,6 +329,89 @@ const spawnCoords: [number, number, number][] = [
     }
   });
 
+
+  // --- Action-button feedback: ring pulse / squash on success, grey-red
+  // ring shake on a failed press (human only), proximity & cooldown ring ---
+  interface ActionFx { pulse: number; squash: number; deny: number; denySoundCd: number; baseColor: THREE.Color }
+  const actionFx = new Map<string, ActionFx>();
+  actors.forEach((a) => actionFx.set(a.participant.playerId, {
+    pulse: 0, squash: 0, deny: 0, denySoundCd: 0,
+    baseColor: new THREE.Color(a.participant.colorHex),
+  }));
+  const FX_GREY = new THREE.Color('#94A3B8');
+  const FX_WHITE = new THREE.Color('#FFFFFF');
+  const FX_RED = new THREE.Color('#EF4444');
+  type ActorT = (typeof actors)[number];
+  function fxSuccess(actor: ActorT, color: string, count = 12, height = 0.9): void {
+    const fx = actionFx.get(actor.participant.playerId);
+    if (fx) { fx.pulse = 0.38; fx.squash = 0.34; fx.deny = 0; }
+    arena.spawnBurst(actor.group.position.clone().add(new THREE.Vector3(0, height, 0)), color, count);
+    arena.spawnBurst(actor.group.position.clone().add(new THREE.Vector3(0, 0.18, 0)), '#FFFFFF', 5);
+  }
+  function fxShake(actor: ActorT): void {
+    const fx = actionFx.get(actor.participant.playerId);
+    if (fx) fx.deny = 0.42;
+  }
+  function fxDeny(actor: ActorT): void {
+    // Callers gate this to human players: AI never gets deny prompts/sounds.
+    const fx = actionFx.get(actor.participant.playerId);
+    if (!fx) return;
+    fx.deny = 0.42;
+    if (fx.denySoundCd <= 0) { fx.denySoundCd = 0.28; audioManager.play('back'); }
+    arena.spawnBurst(actor.group.position.clone().add(new THREE.Vector3(0, 0.35, 0)), '#94A3B8', 5);
+  }
+  function fxUpdate(
+    actor: ActorT, dt: number, elapsed: number,
+    opts: { baseScale?: number; readyFrac?: number; near?: boolean } = {},
+  ): void {
+    const fx = actionFx.get(actor.participant.playerId);
+    if (!fx) return;
+    fx.pulse = Math.max(0, fx.pulse - dt);
+    fx.squash = Math.max(0, fx.squash - dt);
+    fx.deny = Math.max(0, fx.deny - dt);
+    fx.denySoundCd = Math.max(0, fx.denySoundCd - dt);
+    const base = opts.baseScale ?? 1;
+    const ringMat = actor.ringMesh.material as THREE.MeshBasicMaterial;
+    let scale = base;
+    let opacity = 0.92;
+    ringMat.color.copy(fx.baseColor);
+    if (opts.readyFrac !== undefined && opts.readyFrac < 1) {
+      const f = THREE.MathUtils.clamp(opts.readyFrac, 0, 1);
+      scale = base * (0.55 + 0.45 * f);
+      opacity = 0.3 + 0.62 * f;
+      ringMat.color.copy(FX_GREY).lerp(fx.baseColor, f);
+    } else if (opts.near) {
+      const p = 0.5 + 0.5 * Math.sin(elapsed * 7);
+      scale = base * (1.22 + p * 0.14);
+      opacity = 1;
+      ringMat.color.copy(fx.baseColor).lerp(FX_WHITE, 0.35 + p * 0.3);
+    }
+    if (fx.pulse > 0) {
+      const k = fx.pulse / 0.38;
+      scale = base * (1 + k * 0.95);
+      opacity = 1;
+      ringMat.color.copy(fx.baseColor).lerp(FX_WHITE, k * 0.55);
+    }
+    actor.ringMesh.position.x = 0;
+    if (fx.deny > 0) {
+      const k = fx.deny / 0.42;
+      scale = base * (0.92 + Math.sin(elapsed * 55) * 0.08 * k);
+      opacity = 0.45 + 0.5 * Math.abs(Math.sin(elapsed * 28));
+      ringMat.color.copy(Math.sin(elapsed * 28) > 0 ? FX_RED : FX_GREY);
+      actor.ringMesh.position.x = Math.sin(elapsed * 70) * 0.09 * k;
+    }
+    actor.ringMesh.scale.setScalar(scale);
+    ringMat.opacity = opacity;
+    const root = actor.model.joints.root;
+    if (fx.squash > 0) {
+      const s = Math.sin((1 - fx.squash / 0.34) * Math.PI);
+      root.scale.set(1 - 0.13 * s, 1 + 0.24 * s, 1 - 0.13 * s);
+    } else {
+      root.scale.set(1, 1, 1);
+    }
+    root.position.x = fx.deny > 0 ? Math.sin(elapsed * 70) * 0.05 * (fx.deny / 0.42) : 0;
+  }
+
   let running = false;
   let finished = false;
   let timeLeft = MATCH_DURATION;
@@ -373,6 +456,13 @@ const spawnCoords: [number, number, number][] = [
         pet.popTimer = Math.max(0, pet.popTimer - dt);
         const pop = 1 - pet.popTimer / 0.3;
         pet.mesh.scale.setScalar(Math.max(0.4, 0.4 + 0.6 * pop));
+      } else if (!pet.carrierId && running) {
+        // Highlight a pet a human can grab right now (within reach).
+        const nearHuman = pet.pickupCooldown <= 0 && actors.some(
+          (a) => a.participant.controlType === 'human' &&
+            Math.hypot(pet.x - a.group.position.x, pet.z - a.group.position.z) < 1.35,
+        );
+        pet.mesh.scale.setScalar(nearHuman ? 1.2 + Math.sin(elapsed * 8 + pet.id) * 0.08 : 1);
       }
       if (pet.carrierId) continue;
       pet.wanderTimer -= dt;
@@ -518,7 +608,9 @@ const spawnCoords: [number, number, number][] = [
         }
         carrying.mesh.position.set(carrying.x, 0.3, carrying.z);
         carrying.mesh.scale.setScalar(1);
-        audioManager.play('tap');
+        fxSuccess(actor, '#F9A8D4', 10, 0.7);
+        arena.spawnBurst(new THREE.Vector3(carrying.x, 0.6, carrying.z), '#F9A8D4', 8);
+        audioManager.play(actor.participant.controlType === 'human' ? 'switch' : 'tap');
         setStatus(`${actor.participant.name} 放下小動物`);
       }
     }
@@ -542,16 +634,36 @@ const spawnCoords: [number, number, number][] = [
       if (winner) {
         pet.carrierId = winner.participant.playerId;
         pet.popTimer = 0.3;
-        audioManager.play('tap');
-        arena.spawnBurst(
-          winner.group.position.clone().add(new THREE.Vector3(0, 1.0, 0)),
-          pet.golden ? '#FFD21F' : '#F9A8D4',
-          7,
-        );
+        audioManager.play(winner.participant.controlType === 'human' ? 'item' : 'tap');
+        fxSuccess(winner, pet.golden ? '#FFD21F' : '#F9A8D4', 15, 1.05);
+        arena.emitEffect('sparkle', winner.group.position.clone().add(new THREE.Vector3(0, 1.1, 0)), pet.golden ? '#FFD21F' : '#F9A8D4');
         setStatus(
           `${winner.participant.name} 抱起${pet.golden ? '金色小動物' : '小動物'}，送回帳篷！`,
         );
       }
+    }
+    // Failed grab (human only): ring shake + reason, never silence.
+    for (const actor of actors) {
+      const pid = actor.participant.playerId;
+      if (actor.participant.controlType !== 'human') continue;
+      if (!intents.get(pid)?.wantGrab) continue;
+      if (pets.some((pt) => pt.carrierId === pid)) continue;
+      let nearestD = 99;
+      let nearestCooling = false;
+      for (const pet of pets) {
+        if (pet.carrierId) continue;
+        const d = Math.hypot(pet.x - actor.group.position.x, pet.z - actor.group.position.z);
+        if (d < nearestD) { nearestD = d; nearestCooling = pet.pickupCooldown > 0; }
+      }
+      fxDeny(actor);
+      setStatus(
+        nearestD < 1.35 && nearestCooling
+          ? '剛放下小動物，等一下再抱'
+          : nearestD < 2.4
+            ? '再靠近一點再按抱起'
+            : '附近沒有小動物，靠近再按抱起',
+        0.9,
+      );
     }
     for (const actor of actors) {
       const pid = actor.participant.playerId;
@@ -573,17 +685,30 @@ const spawnCoords: [number, number, number][] = [
         scores[pid] = (scores[pid] ?? 0) + pts;
         teamRescued += 1;
         audioManager.play('celebrate');
+        fxSuccess(actor, carrying.golden ? '#FFD21F' : '#4ADE80', 15, 1.0);
         arena.spawnBurst(
           new THREE.Vector3(0, 1.0, 0),
           carrying.golden ? '#FFD21F' : '#4ADE80',
-          carrying.golden ? 16 : 10,
+          carrying.golden ? 18 : 12,
         );
+        arena.emitEffect('mg-score', new THREE.Vector3(0, 1.2, 0), carrying.golden ? '#FFD21F' : '#4ADE80');
         setStatus(
           `${actor.participant.name} 救援成功 +${pts}（共 ${teamRescued} 隻）`,
           1.5,
         );
         respawnPet(carrying);
       }
+    }
+
+    for (const actor of actors) {
+      const pid = actor.participant.playerId;
+      const isHuman = actor.participant.controlType === 'human';
+      const carrying = pets.some((pt) => pt.carrierId === pid);
+      const near = isHuman && (carrying
+        ? Math.hypot(actor.group.position.x, actor.group.position.z) < 2.7
+        : pets.some((pt) => !pt.carrierId && pt.pickupCooldown <= 0 &&
+            Math.hypot(pt.x - actor.group.position.x, pt.z - actor.group.position.z) < 1.35));
+      fxUpdate(actor, dt, elapsed, { near });
     }
 
     lastHudEmit += dt;

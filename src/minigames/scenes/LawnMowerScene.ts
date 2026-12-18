@@ -458,6 +458,91 @@ export function createLawnMowerScene(options: {
   arena.camera.position.set(0, 13.4, 13.2);
   arena.camera.lookAt(0, 0.2, 0.2);
 
+
+  // --- Action-button feedback: ring pulse / squash on success, grey-red
+  // ring shake on a failed press (human only), proximity & cooldown ring ---
+  interface ActionFx { pulse: number; squash: number; deny: number; denySoundCd: number; baseColor: THREE.Color }
+  const actionFx = new Map<string, ActionFx>();
+  actors.forEach((a) => actionFx.set(a.participant.playerId, {
+    pulse: 0, squash: 0, deny: 0, denySoundCd: 0,
+    baseColor: new THREE.Color(a.participant.colorHex),
+  }));
+  const FX_GREY = new THREE.Color('#94A3B8');
+  const FX_WHITE = new THREE.Color('#FFFFFF');
+  const FX_RED = new THREE.Color('#EF4444');
+  type ActorT = (typeof actors)[number];
+  function fxSuccess(actor: ActorT, color: string, count = 12, height = 0.9): void {
+    const fx = actionFx.get(actor.participant.playerId);
+    if (fx) { fx.pulse = 0.38; fx.squash = 0.34; fx.deny = 0; }
+    arena.spawnBurst(actor.group.position.clone().add(new THREE.Vector3(0, height, 0)), color, count);
+    arena.spawnBurst(actor.group.position.clone().add(new THREE.Vector3(0, 0.18, 0)), '#FFFFFF', 5);
+  }
+  function fxShake(actor: ActorT): void {
+    const fx = actionFx.get(actor.participant.playerId);
+    if (fx) fx.deny = 0.42;
+  }
+  function fxDeny(actor: ActorT): void {
+    // Callers gate this to human players: AI never gets deny prompts/sounds.
+    const fx = actionFx.get(actor.participant.playerId);
+    if (!fx) return;
+    fx.deny = 0.42;
+    if (fx.denySoundCd <= 0) { fx.denySoundCd = 0.28; audioManager.play('back'); }
+    arena.spawnBurst(actor.group.position.clone().add(new THREE.Vector3(0, 0.35, 0)), '#94A3B8', 5);
+  }
+  function fxUpdate(
+    actor: ActorT, dt: number, elapsed: number,
+    opts: { baseScale?: number; readyFrac?: number; near?: boolean } = {},
+  ): void {
+    const fx = actionFx.get(actor.participant.playerId);
+    if (!fx) return;
+    fx.pulse = Math.max(0, fx.pulse - dt);
+    fx.squash = Math.max(0, fx.squash - dt);
+    fx.deny = Math.max(0, fx.deny - dt);
+    fx.denySoundCd = Math.max(0, fx.denySoundCd - dt);
+    const base = opts.baseScale ?? 1;
+    const ringMat = actor.ringMesh.material as THREE.MeshBasicMaterial;
+    let scale = base;
+    let opacity = 0.92;
+    ringMat.color.copy(fx.baseColor);
+    if (opts.readyFrac !== undefined && opts.readyFrac < 1) {
+      const f = THREE.MathUtils.clamp(opts.readyFrac, 0, 1);
+      scale = base * (0.55 + 0.45 * f);
+      opacity = 0.3 + 0.62 * f;
+      ringMat.color.copy(FX_GREY).lerp(fx.baseColor, f);
+    } else if (opts.near) {
+      const p = 0.5 + 0.5 * Math.sin(elapsed * 7);
+      scale = base * (1.22 + p * 0.14);
+      opacity = 1;
+      ringMat.color.copy(fx.baseColor).lerp(FX_WHITE, 0.35 + p * 0.3);
+    }
+    if (fx.pulse > 0) {
+      const k = fx.pulse / 0.38;
+      scale = base * (1 + k * 0.95);
+      opacity = 1;
+      ringMat.color.copy(fx.baseColor).lerp(FX_WHITE, k * 0.55);
+    }
+    actor.ringMesh.position.x = 0;
+    if (fx.deny > 0) {
+      const k = fx.deny / 0.42;
+      scale = base * (0.92 + Math.sin(elapsed * 55) * 0.08 * k);
+      opacity = 0.45 + 0.5 * Math.abs(Math.sin(elapsed * 28));
+      ringMat.color.copy(Math.sin(elapsed * 28) > 0 ? FX_RED : FX_GREY);
+      actor.ringMesh.position.x = Math.sin(elapsed * 70) * 0.09 * k;
+    }
+    actor.ringMesh.scale.setScalar(scale);
+    ringMat.opacity = opacity;
+    const root = actor.model.joints.root;
+    if (fx.squash > 0) {
+      const s = Math.sin((1 - fx.squash / 0.34) * Math.PI);
+      root.scale.set(1 - 0.13 * s, 1 + 0.24 * s, 1 - 0.13 * s);
+    } else {
+      root.scale.set(1, 1, 1);
+    }
+    root.position.x = fx.deny > 0 ? Math.sin(elapsed * 70) * 0.05 * (fx.deny / 0.42) : 0;
+  }
+
+  const boostTrailCds: Record<string, number> = {};
+
   function setStatus(tag: string, seconds: number): void {
     hudStatusTag = tag;
     statusTagTimer = seconds;
@@ -679,18 +764,45 @@ export function createLawnMowerScene(options: {
       }
 
       if (actor.boostTimer > 0) actor.boostTimer -= dt;
+      const prevBoostCd = boostCooldowns[pid];
       if (boostCooldowns[pid] > 0) boostCooldowns[pid] -= dt;
       if (fullPromptCooldowns[pid] > 0) fullPromptCooldowns[pid] -= dt;
+      if (isHuman && prevBoostCd > 0 && boostCooldowns[pid] <= 0) {
+        // Ready ping: ring flash + soft sound the moment sprint recharges.
+        fxSuccess(actor, actor.participant.colorHex, 6, 0.25);
+        audioManager.play('switch');
+      }
 
-      if (wantBoost && boostCooldowns[pid] <= 0) {
+      const boostMoveLen = Math.hypot(mx, mz);
+      if (wantBoost && boostCooldowns[pid] <= 0 && isHuman && boostMoveLen <= 0.08) {
+        // Stationary sprint used to burn the cooldown and move nowhere;
+        // keep the charge and tell the player to push the stick first.
+        fxDeny(actor);
+        setStatus('推動搖桿再按衝刺！', 0.9);
+      } else if (wantBoost && boostCooldowns[pid] <= 0) {
         boostCooldowns[pid] = 2.2;
         actor.boostTimer = Math.max(actor.boostTimer, 0.55);
         if (isHuman) audioManager.play('boost');
-        arena.spawnBurst(
-          actor.group.position.clone().add(new THREE.Vector3(0, 0.2, 0)),
-          actor.participant.colorHex,
-          6,
-        );
+        fxSuccess(actor, actor.participant.colorHex, 13, 0.35);
+        arena.emitEffect('sparkle', actor.group.position.clone().add(new THREE.Vector3(0, 0.5, 0)), actor.participant.colorHex);
+      } else if (wantBoost && isHuman) {
+        fxDeny(actor);
+        setStatus(`衝刺冷卻中（${Math.max(0, boostCooldowns[pid]).toFixed(1)} 秒）`, 0.7);
+      }
+
+      // Speed trail while boosting.
+      if (actor.boostTimer > 0) {
+        boostTrailCds[pid] = (boostTrailCds[pid] ?? 0) - dt;
+        if (boostTrailCds[pid] <= 0) {
+          boostTrailCds[pid] = 0.055;
+          arena.spawnBurst(
+            actor.group.position.clone().add(new THREE.Vector3(
+              -Math.sin(actor.headingYaw) * 0.7, 0.28, -Math.cos(actor.headingYaw) * 0.7,
+            )),
+            '#A7F3D0',
+            3,
+          );
+        }
       }
 
       // A fuller mower is a touch heavier.
@@ -720,6 +832,11 @@ export function createLawnMowerScene(options: {
       actor.group.position.y = 0.06;
 
       const spd = Math.hypot(actor.vx, actor.vz);
+      fxUpdate(actor, dt, elapsed, {
+        baseScale: isHuman ? 1.18 : 0.95,
+        readyFrac: 1 - Math.max(0, boostCooldowns[pid]) / 2.2,
+        near: isHuman && boostCooldowns[pid] <= 0,
+      });
       arena.setActorAnimation(actor, spd > 3.6 ? 'run' : spd > 0.45 ? 'walk' : 'idle');
       // Spin mower wheels with travel speed.
       const rig = mowerRigs.get(pid)!;

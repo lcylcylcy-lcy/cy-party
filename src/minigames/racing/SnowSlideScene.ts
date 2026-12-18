@@ -8,6 +8,7 @@ import type {
   MinigameSceneHandle,
   MinigameScoreEntry,
 } from '../core/types';
+import { ActionFeedback, jumpReadiness, timeToLand } from '../scenes/ActionFeedback';
 import { MinigameArenaBase } from '../scenes/MinigameArenaBase';
 import { box, cloud, cone, flag, sphere, torus, tree } from '../scenes/DecorKit';
 
@@ -83,6 +84,7 @@ export function createSnowSlideScene(options: {
     3.5,
   ]);
   const actors = arena.spawnActors(participants, spawnCoords, 0.85);
+  const feedback = new ActionFeedback(actors);
 
   // Add twin skis under each character
   const skiGeo = arena.trackGeometry(new THREE.BoxGeometry(0.14, 0.05, 1.15));
@@ -359,6 +361,18 @@ export function createSnowSlideScene(options: {
           if (input.actionTriggerCount > prev) {
             lastActionCounts.set(pid, input.actionTriggerCount);
             wantJump = true;
+            // Too early for the jump buffer to save it: respond, don't eat it.
+            const tooEarly =
+              (sk.jumpY > 0.02 && timeToLand(sk.jumpY, sk.jumpVy, 18) > 0.16) ||
+              sk.stunTimer > 0.16;
+            if (tooEarly) {
+              if (feedback.denied(actor)) audioManager.play('back');
+              statusTag =
+                sk.stunTimer > 0.16
+                  ? `${actor.participant.name} 被撞暈了，稍等一下！`
+                  : '還在空中，落地才能再跳！';
+              statusTagTimer = 0.75;
+            }
           }
         }
       } else {
@@ -412,17 +426,28 @@ export function createSnowSlideScene(options: {
       if (sk.jumpBuffer > 0 && sk.jumpY <= 0.02 && sk.stunTimer <= 0) {
         sk.jumpBuffer = 0;
         sk.jumpVy = 6.6;
-        audioManager.play('jump');
-        arena.spawnBurst(actor.group.position.clone(), '#FFFFFF', 5);
+        feedback.success(actor);
+        if (actor.participant.controlType === 'human') audioManager.play('jump');
+        arena.spawnBurst(actor.group.position.clone().add(new THREE.Vector3(0, 0.1, 0)), '#FFFFFF', 12);
+        arena.spawnBurst(
+          actor.group.position.clone().add(new THREE.Vector3(0, 0.35, 0)),
+          actor.participant.colorHex,
+          8,
+        );
       }
 
       if (sk.jumpY > 0 || sk.jumpVy !== 0) {
         sk.jumpVy -= 18 * dt;
         sk.jumpY += sk.jumpVy * dt;
+        // Snow sparkle trail while airborne.
+        if (sk.jumpY > 0.15 && Math.random() < dt * 22) {
+          arena.spawnBurst(actor.group.position.clone().add(new THREE.Vector3(0, 0.05, 0.35)), '#FFFFFF', 2);
+        }
         if (sk.jumpY <= 0) {
           sk.jumpY = 0;
           sk.jumpVy = 0;
-          arena.spawnBurst(actor.group.position.clone(), '#E0F2FE', 6);
+          feedback.land(actor);
+          arena.spawnBurst(actor.group.position.clone(), '#E0F2FE', 10);
         }
       }
       if (sk.comboTimer > 0) {
@@ -445,7 +470,12 @@ export function createSnowSlideScene(options: {
       if ((Math.abs(sk.vx) > 3.4 || sk.boostTimer > 0) && sk.jumpY <= 0.02 && Math.random() < dt * 18) {
         arena.spawnBurst(actor.group.position.clone().add(new THREE.Vector3(0, 0.08, 0.4)), '#FFFFFF', 2);
       }
-      actor.ringMesh.scale.setScalar(sk.boostTimer > 0 ? 1.35 : 1);
+      feedback.update(
+        actor,
+        dt,
+        jumpReadiness(sk.jumpY <= 0.02, sk.jumpY, sk.jumpVy, 18),
+        sk.boostTimer > 0 ? 1.35 : 1,
+      );
 
       // Collisions at player plane z = 3.5, resolved once per skier.
       for (const ent of entities) {

@@ -8,6 +8,7 @@ import type {
   MinigameSceneHandle,
   MinigameScoreEntry,
 } from '../core/types';
+import { ActionFeedback } from './ActionFeedback';
 import { MinigameArenaBase, type MinigameActor } from './MinigameArenaBase';
 import { balloon, box, cloudRing, cyl, flag, ringTrim, sphere } from './DecorKit';
 
@@ -161,11 +162,14 @@ const spawnCoords: [number, number, number][] = [
     [2.4, 0.09, -2.4],
   ];
   const actors = arena.spawnActors(participants, spawnCoords, 0.94);
+  const feedback = new ActionFeedback(actors);
 
   const scores: Record<string, number> = {};
   const koCounts: Record<string, number> = {};
   const dashCooldowns: Record<string, number> = {};
   const dashActive: Record<string, number> = {};
+  const dashBuffers: Record<string, number> = {};
+  const dashTrailTimers: Record<string, number> = {};
   const lastAttacker: Record<string, string | null> = {};
   const lastHitAt: Record<string, number> = {};
   const survivalSeconds: Record<string, number> = {};
@@ -182,6 +186,8 @@ const spawnCoords: [number, number, number][] = [
     koCounts[p.playerId] = 0;
     dashCooldowns[p.playerId] = 0;
     dashActive[p.playerId] = 0;
+    dashBuffers[p.playerId] = 0;
+    dashTrailTimers[p.playerId] = 0;
     lastAttacker[p.playerId] = null;
     lastHitAt[p.playerId] = -99;
     survivalSeconds[p.playerId] = 0;
@@ -271,10 +277,22 @@ const spawnCoords: [number, number, number][] = [
     // 1. Movement & Dash Input (simultaneous per-player)
     for (const actor of actors) {
       const pid = actor.participant.playerId;
-      if (dashCooldowns[pid] > 0) dashCooldowns[pid] -= dt;
+      if (dashCooldowns[pid] > 0) {
+        dashCooldowns[pid] -= dt;
+        if (dashCooldowns[pid] <= 0 && !actor.eliminated) {
+          feedback.ready(actor);
+          arena.spawnBurst(
+            actor.group.position.clone().add(new THREE.Vector3(0, 0.15, 0)),
+            actor.participant.colorHex,
+            5,
+          );
+          if (actor.participant.controlType === 'human') audioManager.play('tap');
+        }
+      }
       if (dashActive[pid] > 0) dashActive[pid] -= dt;
 
       if (actor.eliminated) {
+        feedback.update(actor, dt, 1);
         actor.vy -= 19 * dt;
         actor.yOffset += actor.vy * dt;
         actor.group.position.x += actor.vx * dt;
@@ -297,8 +315,6 @@ const spawnCoords: [number, number, number][] = [
       } else if (!nearEdge) {
         edgeWarned[pid] = false;
       }
-      // Dash-cooldown ring: small while cooling, full when ready.
-      actor.ringMesh.scale.setScalar(dashCooldowns[pid] > 0 ? 0.72 : nearEdge ? 1.3 : 1);
 
       const isHuman = actor.participant.controlType === 'human';
       let mx = 0;
@@ -375,6 +391,18 @@ const spawnCoords: [number, number, number][] = [
         }
       }
 
+      if (isHuman && wantDash && (dashCooldowns[pid] > 0.16 || actor.stunTimer > 0.16)) {
+        if (feedback.denied(actor)) audioManager.play('back');
+        statusTag =
+          actor.stunTimer > 0.16
+            ? `${actor.participant.name} 被撞暈了，稍等一下！`
+            : `衝刺還沒好（${dashCooldowns[pid].toFixed(1)} 秒）！`;
+        statusTagTimer = 0.75;
+      }
+      // Input buffer: a press just before cooldown/stun ends still dashes.
+      if (wantDash) dashBuffers[pid] = 0.14;
+      else if (dashBuffers[pid] > 0) dashBuffers[pid] -= dt;
+
       if (actor.stunTimer > 0) {
         actor.stunTimer -= dt;
       } else {
@@ -393,20 +421,28 @@ const spawnCoords: [number, number, number][] = [
         actor.vx *= Math.exp(-friction * dt);
         actor.vz *= Math.exp(-friction * dt);
 
-        if (wantDash && dashCooldowns[pid] <= 0) {
+        if (dashBuffers[pid] > 0 && dashCooldowns[pid] <= 0) {
+          dashBuffers[pid] = 0;
           dashCooldowns[pid] = 1.05;
           dashActive[pid] = 0.28;
+          dashTrailTimers[pid] = 0;
           // Dash toward the stick if it's held, not the lagging model yaw.
           const dashYaw = len > 0.25 ? Math.atan2(mx, mz) : actor.headingYaw;
           actor.headingYaw = dashYaw;
           actor.vx = Math.sin(dashYaw) * 10.2;
           actor.vz = Math.cos(dashYaw) * 10.2;
+          feedback.success(actor);
           arena.spawnBurst(
             actor.group.position.clone().add(new THREE.Vector3(0, 0.45, 0)),
-            '#FFE135',
-            6,
+            actor.participant.colorHex,
+            12,
           );
-          if (isHuman) audioManager.play('jump');
+          arena.spawnBurst(
+            actor.group.position.clone().add(new THREE.Vector3(0, 0.25, 0)),
+            '#FFE135',
+            8,
+          );
+          if (isHuman) audioManager.play('boost');
         }
       }
 
@@ -423,6 +459,27 @@ const spawnCoords: [number, number, number][] = [
       if (actor.stunTimer <= 0) {
         arena.setActorAnimation(actor, spd > 3.6 ? 'run' : spd > 0.45 ? 'walk' : 'idle');
       }
+
+      // Speed trail while the dash is active.
+      if (dashActive[pid] > 0) {
+        dashTrailTimers[pid] -= dt;
+        if (dashTrailTimers[pid] <= 0) {
+          dashTrailTimers[pid] = 0.04;
+          arena.spawnBurst(
+            actor.group.position.clone().add(new THREE.Vector3(0, 0.35, 0)),
+            actor.participant.colorHex,
+            3,
+          );
+        }
+      }
+      // Foot ring = dash cooldown meter: shrinks/dims/greys while cooling,
+      // refills to full (edge-warning size kept as base scale).
+      feedback.update(
+        actor,
+        dt,
+        1 - Math.max(0, dashCooldowns[pid]) / 1.05,
+        nearEdge ? 1.3 : 1,
+      );
     }
 
     // 2. Character-to-character bumps: impulse from closing speed along the

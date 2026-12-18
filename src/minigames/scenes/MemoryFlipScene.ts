@@ -70,6 +70,10 @@ interface Card3D {
   ringMat: THREE.MeshBasicMaterial;
   targetFlipRad: number;
   currentFlipRad: number;
+  baseX: number;
+  popTimer: number; // scale pop when flipped / matched
+  shakeTimer: number; // mismatch wobble
+  denyTimer: number; // grey ring flash after a tap that did nothing
 }
 
 function createCardFaceTexture(sym: SymbolMeta): THREE.CanvasTexture {
@@ -444,6 +448,10 @@ export function createMemoryFlipScene(options: {
       ringMat,
       targetFlipRad: 0,
       currentFlipRad: 0,
+      baseX: x,
+      popTimer: 0,
+      shakeTimer: 0,
+      denyTimer: 0,
     });
   }
 
@@ -503,6 +511,14 @@ export function createMemoryFlipScene(options: {
   let matchedPairs = 0;
   let lastHudEmit = 0;
   let statusTag: string | null = '記住牌面位置！';
+  // Human tap-denied hint; separate from statusTag because the turn banner
+  // rewrites statusTag every frame and would erase the hint instantly.
+  let hintTag: string | null = null;
+  let hintTagTimer = 0;
+  function showHint(tag: string): void {
+    hintTag = tag;
+    hintTagTimer = 0.95;
+  }
 
   function pickNextLuckyTarget(): void {
     const remaining = cards.filter((c) => !c.matched);
@@ -541,10 +557,24 @@ export function createMemoryFlipScene(options: {
     turnTimer = TURN_SECONDS;
   }
 
+  // A human tap that cannot flip anything: grey ring flash + dull sound +
+  // hint, so the tap never feels swallowed.
+  function denyTap(card: Card3D | null, hint: string): void {
+    if (card && card.denyTimer <= 0) card.denyTimer = 0.4;
+    audioManager.play('back');
+    showHint(hint);
+  }
+
   function handleSelectCard(card: Card3D): void {
     if (card.matched || card.faceUp || resolveWaitTimer > 0) return;
 
-    audioManager.play('tap');
+    audioManager.play('switch');
+    card.popTimer = 0.3;
+    arena.spawnBurst(
+      card.pivot.position.clone().add(new THREE.Vector3(0, 0.45, 0)),
+      participants[activeTurnIdx]?.colorHex ?? '#FFD21F',
+      5,
+    );
     flipCardUp(card);
 
     if (!firstPick) {
@@ -561,24 +591,31 @@ export function createMemoryFlipScene(options: {
   const pointerNdc = new THREE.Vector2();
 
   const onCanvasPointerDown = (e: PointerEvent) => {
-    if (!running || inMemorizePhase || finished || resolveWaitTimer > 0) {
-      return;
-    }
-    const currentP = participants[activeTurnIdx];
-    if (!currentP || currentP.controlType !== 'human') return;
-
+    if (!running || finished) return;
     const rect = arena.renderer.domElement.getBoundingClientRect();
     pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
 
     raycaster.setFromCamera(pointerNdc, arena.camera);
     const hits = raycaster.intersectObjects(raycastTargets, false);
-    if (hits.length > 0) {
-      const idx = hits[0].object.userData.cardIndex as number;
-      const card = cards[idx];
-      if (card) {
-        handleSelectCard(card);
-      }
+    if (hits.length === 0) return; // tapped empty table, not a card
+    const idx = hits[0].object.userData.cardIndex as number;
+    const card = cards[idx];
+    if (!card) return;
+
+    const currentP = participants[activeTurnIdx];
+    if (inMemorizePhase) {
+      denyTap(card, '記憶階段，先記住牌面位置！');
+    } else if (!currentP || currentP.controlType !== 'human') {
+      denyTap(card, `還沒輪到你，等 ${currentP?.name ?? '對手'} 翻完`);
+    } else if (resolveWaitTimer > 0) {
+      denyTap(card, '等這兩張牌判定完！');
+    } else if (card.matched) {
+      denyTap(card, '這張已經配對成功了！');
+    } else if (card.faceUp) {
+      denyTap(card, '這張已經翻開了，選另一張！');
+    } else {
+      handleSelectCard(card);
     }
   };
   arena.renderer.domElement.addEventListener('pointerdown', onCanvasPointerDown);
@@ -655,19 +692,40 @@ export function createMemoryFlipScene(options: {
   arena.startLoop((elapsed, dt) => {
     if (finished) return;
 
-    // Smooth card flip animations
+    if (hintTagTimer > 0) {
+      hintTagTimer -= dt;
+      if (hintTagTimer <= 0) hintTag = null;
+    }
+    // Smooth card flip animations + tap feedback (pop / mismatch shake)
     for (const c of cards) {
       c.currentFlipRad += (c.targetFlipRad - c.currentFlipRad) * Math.min(1, 14 * dt);
       c.pivot.rotation.z = c.currentFlipRad;
       const lift = Math.sin(Math.min(Math.PI, Math.abs(c.targetFlipRad - c.currentFlipRad))) * 0.45;
       c.pivot.position.y = (c.matched ? 0.08 : 0.15) + lift;
+      if (c.popTimer > 0) {
+        c.popTimer -= dt;
+        const k = Math.max(0, c.popTimer / 0.3);
+        c.pivot.scale.setScalar(1 + Math.sin((1 - k) * Math.PI) * 0.16);
+      } else {
+        c.pivot.scale.setScalar(1);
+      }
+      if (c.shakeTimer > 0) {
+        c.shakeTimer -= dt;
+        c.pivot.position.x = c.baseX + Math.sin(elapsed * 44 + c.index) * 0.07 * Math.max(0, c.shakeTimer / 0.45);
+      } else {
+        c.pivot.position.x = c.baseX;
+      }
+      if (c.denyTimer > 0) c.denyTimer -= dt;
     }
 
     // State rings: gold = matched, player colour = current pick,
     // red = mismatch being shown before flipping back.
     const activeColor = participants[activeTurnIdx]?.colorHex ?? '#FFD21F';
     for (const c of cards) {
-      if (c.matched) {
+      if (c.denyTimer > 0) {
+        c.ringMat.color.set('#94A3B8');
+        c.ringMat.opacity = 0.35 + 0.55 * Math.abs(Math.sin(elapsed * 28));
+      } else if (c.matched) {
         c.ringMat.color.set('#FFD21F');
         c.ringMat.opacity = 0.55 + 0.3 * Math.sin(elapsed * 5 + c.index);
       } else if (resolveWaitTimer > 0 && (c === firstPick || c === secondPick)) {
@@ -716,8 +774,11 @@ export function createMemoryFlipScene(options: {
           statusTag = `${currentP.name} 配對成功 +${pts}！`;
           audioManager.play(pts === 3 ? 'star' : 'celebrate');
           if (currentActor) arena.setActorAnimation(currentActor, 'celebrate');
-          arena.spawnBurst(firstPick.pivot.position.clone().add(new THREE.Vector3(0, 0.5, 0)), '#FFD21F', 8);
-          arena.spawnBurst(secondPick.pivot.position.clone().add(new THREE.Vector3(0, 0.5, 0)), '#FFD21F', 8);
+          firstPick.popTimer = 0.3;
+          secondPick.popTimer = 0.3;
+          arena.spawnBurst(firstPick.pivot.position.clone().add(new THREE.Vector3(0, 0.5, 0)), '#FFD21F', 12);
+          arena.spawnBurst(secondPick.pivot.position.clone().add(new THREE.Vector3(0, 0.5, 0)), '#FFD21F', 12);
+          arena.emitEffect('sparkle', firstPick.pivot.position.clone().add(new THREE.Vector3(0, 0.5, 0)), '#FFD21F');
 
           firstPick = null;
           secondPick = null;
@@ -728,6 +789,12 @@ export function createMemoryFlipScene(options: {
           }
           advanceTurn();
         } else {
+          // Mismatch used to resolve silently; now it shakes + sounds.
+          firstPick.shakeTimer = 0.45;
+          secondPick.shakeTimer = 0.45;
+          audioManager.play('coin-loss');
+          arena.spawnBurst(firstPick.pivot.position.clone().add(new THREE.Vector3(0, 0.4, 0)), '#94A3B8', 5);
+          arena.spawnBurst(secondPick.pivot.position.clone().add(new THREE.Vector3(0, 0.4, 0)), '#94A3B8', 5);
           flipCardDown(firstPick);
           flipCardDown(secondPick);
           firstPick = null;
@@ -766,7 +833,7 @@ export function createMemoryFlipScene(options: {
         scores: { ...scores },
         activeTurnPlayerId: participants[activeTurnIdx]?.playerId ?? null,
         memoryTargetIconId: inMemorizePhase ? null : luckyTarget.id,
-        statusTag,
+        statusTag: hintTag ?? statusTag,
       });
     }
 

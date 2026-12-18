@@ -261,6 +261,46 @@ const spawnCoords: [number, number, number][] = [
   const actors = arena.spawnActors(participants, spawnCoords, 0.88);
 
   const splashCooldowns: Record<string, number> = {};
+  const SPLASH_COOLDOWN = 1.8;
+  // 3x3 splash area (was a 5-tile cross: the centre tile is already yours
+  // from standing on it and neighbours often are too, so a press frequently
+  // flipped 0-2 tiles and felt like nothing happened).
+  const SPLASH_OFFSETS: [number, number][] = [
+    [0, 0],
+    [1, 0], [-1, 0], [0, 1], [0, -1],
+    [1, 1], [1, -1], [-1, 1], [-1, -1],
+  ];
+  // Ripple waves: outer tiles flip a beat after the centre so the splash
+  // reads as paint spreading outward instead of an instant silent recolour.
+  interface SplashWave { tile: PaintTile; playerId: string; delay: number; dist: number }
+  let pendingWaves: SplashWave[] = [];
+  // Expanding ring shockwaves for splash feedback.
+  const waveRingGeo = arena.trackGeometry(new THREE.RingGeometry(0.85, 1, 40));
+  interface WaveRing { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; age: number }
+  const waveRings: WaveRing[] = [];
+  // Translucent 3x3 preview under each actor while the splash is ready, so
+  // players can see exactly what a press will paint before pressing.
+  const previewGeo = arena.trackGeometry(
+    new THREE.PlaneGeometry(TILE_STEP * 3 - 0.15, TILE_STEP * 3 - 0.15),
+  );
+  const splashPreviews = new Map<string, { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }>();
+  for (const p of participants) {
+    const mat = arena.trackMaterial(
+      new THREE.MeshBasicMaterial({
+        color: p.colorHex,
+        transparent: true,
+        opacity: 0.16,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
+    );
+    const mesh = new THREE.Mesh(previewGeo, mat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.y = 0.13;
+    mesh.visible = false;
+    arena.scene.add(mesh);
+    splashPreviews.set(p.playerId, { mesh, mat });
+  }
   const scores: Record<string, number> = {};
   const splashBonus: Record<string, number> = {};
   const humanInputs = new Map<string, MinigameControlInput>();
@@ -276,31 +316,53 @@ const spawnCoords: [number, number, number][] = [
     }
   });
 
-  function triggerCrossSplash(cx: number, cz: number, playerId: string): void {
+  function triggerBigSplash(cx: number, cz: number, playerId: string): void {
     const cgx = Math.round((cx + HALF_SPAN) / TILE_STEP);
     const cgz = Math.round((cz + HALF_SPAN) / TILE_STEP);
-    const offsets = [
-      [0, 0],
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ];
-    for (const [ox, oz] of offsets) {
+    for (const [ox, oz] of SPLASH_OFFSETS) {
       const t = tiles.find((tile) => tile.gx === cgx + ox && tile.gz === cgz + oz);
-      if (t) claimTile(t, playerId, Math.hypot(cx - t.x, cz - t.z), true);
+      if (!t) continue;
+      const dist = Math.hypot(cx - t.x, cz - t.z);
+      if (ox === 0 && oz === 0) {
+        claimTile(t, playerId, dist, true);
+      } else {
+        pendingWaves.push({
+          tile: t,
+          playerId,
+          delay: ox !== 0 && oz !== 0 ? 0.16 : 0.09,
+          dist,
+        });
+      }
     }
     audioManager.play('color');
-    arena.emitEffect('item-use', new THREE.Vector3(cx, 0.55, cz), colorMap.get(playerId));
-    arena.spawnBurst(new THREE.Vector3(cx, 0.5, cz), colorMap.get(playerId) ?? '#FFFFFF', 14);
+    audioManager.play('boost');
+    const color = colorMap.get(playerId) ?? '#FFFFFF';
+    arena.emitEffect('item-use', new THREE.Vector3(cx, 0.55, cz), color);
+    arena.spawnBurst(new THREE.Vector3(cx, 0.5, cz), color, 30);
+    // Expanding paint shockwave ring on the ground.
+    const ringMat = arena.trackMaterial(
+      new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.85,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
+    );
+    const ring = new THREE.Mesh(waveRingGeo, ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(cx, 0.16, cz);
+    ring.scale.setScalar(0.6);
+    arena.scene.add(ring);
+    waveRings.push({ mesh: ring, mat: ringMat, age: 0 });
   }
 
-  // How many tiles a cross splash centred on (cx,cz) would flip for playerId.
+  // How many tiles a 3x3 splash centred on (cx,cz) would flip for playerId.
   function splashGain(cx: number, cz: number, playerId: string): number {
     const cgx = Math.round((cx + HALF_SPAN) / TILE_STEP);
     const cgz = Math.round((cz + HALF_SPAN) / TILE_STEP);
     let gain = 0;
-    for (const [ox, oz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    for (const [ox, oz] of SPLASH_OFFSETS) {
       const t = tiles.find((tile) => tile.gx === cgx + ox && tile.gz === cgz + oz);
       if (t && t.ownerId !== playerId) gain++;
     }
@@ -327,7 +389,15 @@ const spawnCoords: [number, number, number][] = [
   let frameClaims = new Map<PaintTile, PaintClaim>();
   function claimTile(tile: PaintTile, playerId: string, dist: number, viaSplash: boolean): void {
     const prev = frameClaims.get(tile);
-    if (!prev || dist < prev.dist) frameClaims.set(tile, { playerId, dist, viaSplash });
+    // A splash claim beats someone merely standing on the tile (previously
+    // distance alone decided, so splashing a tile an enemy stood on lost).
+    if (
+      !prev ||
+      (viaSplash && !prev.viaSplash) ||
+      (viaSplash === prev.viaSplash && dist < prev.dist)
+    ) {
+      frameClaims.set(tile, { playerId, dist, viaSplash });
+    }
   }
 
   arena.camera.position.set(0, 12.2, 11.4);
@@ -366,6 +436,20 @@ const spawnCoords: [number, number, number][] = [
       t.mesh.position.y = THREE.MathUtils.damp(t.mesh.position.y, 0, 8, dt);
       const sc = THREE.MathUtils.damp(t.mesh.scale.x, 1, 10, dt);
       t.mesh.scale.set(sc, THREE.MathUtils.damp(t.mesh.scale.y, 1, 10, dt), sc);
+      t.mat.emissiveIntensity = THREE.MathUtils.damp(t.mat.emissiveIntensity, 0.18, 6, dt);
+    }
+    // Animate splash shockwave rings even while paused/finishing.
+    for (let i = waveRings.length - 1; i >= 0; i--) {
+      const w = waveRings[i];
+      w.age += dt;
+      const k = w.age / 0.45;
+      if (k >= 1) {
+        arena.scene.remove(w.mesh);
+        waveRings.splice(i, 1);
+      } else {
+        w.mesh.scale.setScalar(0.6 + k * 3.1);
+        w.mat.opacity = 0.85 * (1 - k);
+      }
     }
 
     if (!running) return;
@@ -436,17 +520,26 @@ const spawnCoords: [number, number, number][] = [
         // too now, just greedily/late) instead of firing on cooldown.
         if (splashCooldowns[pid] <= 0) {
           const gain = splashGain(actor.group.position.x, actor.group.position.z, pid);
-          const threshold = diff === 'hard' ? 3 : diff === 'normal' ? 3 : 4;
+          const threshold = diff === 'hard' ? 4 : diff === 'normal' ? 5 : 6;
           if (gain >= threshold) wantSplash = true;
         }
       }
 
+      if (wantSplash && splashCooldowns[pid] > 0) {
+        // Pressed during cooldown: give feedback instead of silence.
+        if (actor.participant.controlType === 'human') {
+          statusTag = '🎨 大噴漆冷卻中…';
+          statusTagTimer = 0.7;
+          audioManager.play('tap');
+        }
+        ringPulses[pid] = -0.18; // shrink-shake the readiness ring
+      }
       if (wantSplash && splashCooldowns[pid] <= 0) {
-        splashCooldowns[pid] = 2.4;
-        triggerCrossSplash(actor.group.position.x, actor.group.position.z, pid);
-        ringPulses[pid] = 0.3;
+        splashCooldowns[pid] = SPLASH_COOLDOWN;
+        triggerBigSplash(actor.group.position.x, actor.group.position.z, pid);
+        ringPulses[pid] = 0.35;
         if (actor.grounded) {
-          actor.vy = 4.6;
+          actor.vy = 5.4;
           actor.grounded = false;
         }
       }
@@ -468,13 +561,29 @@ const spawnCoords: [number, number, number][] = [
       actor.vx = THREE.MathUtils.damp(actor.vx, targetVx, 15, dt);
       actor.vz = THREE.MathUtils.damp(actor.vz, targetVz, 15, dt);
       if (len > 0.12) actor.headingYaw = Math.atan2(targetVx, targetVz);
-      // Ring shows splash readiness: small while cooling down, full + pulse
-      // the moment the cross splash is available again.
+      // Ring shows splash readiness: grows back as cooldown recovers, full
+      // size + pulse when ready, shrink-shake when pressed too early.
       if (ringPulses[pid] > 0) ringPulses[pid] -= dt;
+      else if (ringPulses[pid] < 0) ringPulses[pid] = Math.min(0, ringPulses[pid] + dt);
       const ready = splashCooldowns[pid] <= 0;
+      const cooldownFrac = ready
+        ? 1
+        : 1 - Math.max(0, splashCooldowns[pid]) / SPLASH_COOLDOWN;
       actor.ringMesh.scale.setScalar(
-        (ready ? 1 : 0.72) + Math.max(0, ringPulses[pid]) * 1.5,
+        0.55 + cooldownFrac * 0.45 + ringPulses[pid] * 1.5,
       );
+      // 3x3 splash preview snapped to the tile underfoot, only when ready.
+      const preview = splashPreviews.get(pid);
+      if (preview) {
+        preview.mesh.visible = ready;
+        if (ready) {
+          const pgx = Math.round((actor.group.position.x + HALF_SPAN) / TILE_STEP);
+          const pgz = Math.round((actor.group.position.z + HALF_SPAN) / TILE_STEP);
+          preview.mesh.position.x = pgx * TILE_STEP - HALF_SPAN;
+          preview.mesh.position.z = pgz * TILE_STEP - HALF_SPAN;
+          preview.mat.opacity = 0.13 + 0.07 * Math.sin(performance.now() / 180);
+        }
+      }
 
       actor.group.position.x = THREE.MathUtils.clamp(actor.group.position.x + actor.vx * dt, -HALF_SPAN - 0.3, HALF_SPAN + 0.3);
       actor.group.position.z = THREE.MathUtils.clamp(actor.group.position.z + actor.vz * dt, -HALF_SPAN - 0.3, HALF_SPAN + 0.3);
@@ -495,7 +604,18 @@ const spawnCoords: [number, number, number][] = [
       }
     }
 
-    // Resolve simultaneous claims: closest claimant paints the tile.
+    // Advance ripple waves: due tiles claim this frame (splash priority).
+    if (pendingWaves.length > 0) {
+      const stillPending: SplashWave[] = [];
+      for (const w of pendingWaves) {
+        w.delay -= dt;
+        if (w.delay <= 0) claimTile(w.tile, w.playerId, w.dist, true);
+        else stillPending.push(w);
+      }
+      pendingWaves = stillPending;
+    }
+
+    // Resolve simultaneous claims: splash first, then closest claimant.
     const splashFlips: Record<string, number> = {};
     for (const [tile, claim] of frameClaims) {
       const wasEnemy = tile.ownerId !== null && tile.ownerId !== claim.playerId;
@@ -503,10 +623,14 @@ const spawnCoords: [number, number, number][] = [
       if (claim.viaSplash) {
         splashFlips[claim.playerId] = (splashFlips[claim.playerId] ?? 0) + 1;
         splashBonus[claim.playerId] = (splashBonus[claim.playerId] ?? 0) + 1;
+        // Bigger pop + glow than a walked-over tile so the splash reads.
+        tile.mesh.position.y = 0.2;
+        tile.mesh.scale.set(1.28, 2.1, 1.28);
+        tile.mat.emissiveIntensity = 0.55;
         arena.spawnBurst(
-          new THREE.Vector3(tile.x, 0.35, tile.z),
+          new THREE.Vector3(tile.x, 0.4, tile.z),
           colorMap.get(claim.playerId) ?? '#FFFFFF',
-          5,
+          9,
         );
       } else if (wasEnemy) {
         arena.spawnBurst(
@@ -520,9 +644,10 @@ const spawnCoords: [number, number, number][] = [
     for (const [pid, flips] of Object.entries(splashFlips)) {
       if (flips >= 3) {
         const who = participants.find((p) => p.playerId === pid);
-        statusTag = `${who?.name ?? ''} 大噴漆翻了 ${flips} 格！`;
+        statusTag = `🎨 ${who?.name ?? ''} 大噴漆 +${flips} 格！`;
         statusTagTimer = 1.2;
-        ringPulses[pid] = 0.3;
+        ringPulses[pid] = 0.35;
+        if (flips >= 6) audioManager.play('combo');
       }
     }
 
@@ -533,7 +658,7 @@ const spawnCoords: [number, number, number][] = [
       callbacks.onHudUpdate({
         timeRemainingSec: Math.ceil(timeLeft),
         scores: { ...scores },
-        statusTag: statusTag ?? '踩地染色，右鍵十字大噴漆！',
+        statusTag: statusTag ?? '踩地染色，按大噴漆一次塗九格！',
       });
     }
 
