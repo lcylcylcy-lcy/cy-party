@@ -556,6 +556,16 @@ export function PlayerBadgeAvatar({
       {hatId === 'wizard-hat' && (
         <path d="M10 14h20l-10-11z" fill="#7C3AED" stroke="#FDE047" strokeWidth="1.3" />
       )}
+      {hatId === 'naidan-hood' && (
+        <>
+          <path d="M20 2c6 0 11 7 11.8 16C32.4 26.5 27 32 20 32S7.6 26.5 8.2 18C9 9 14 2 20 2z" fill="#FFB81C" />
+          <circle cx="14.5" cy="15" r="2.8" fill="#5FA83C" />
+          <circle cx="25.5" cy="15" r="2.8" fill="#5FA83C" />
+          <circle cx="14.5" cy="15" r="1.4" fill="#0F172A" />
+          <circle cx="25.5" cy="15" r="1.4" fill="#0F172A" />
+          <path d="M17.5 21a2.8 1.9 0 0 0 5 0" fill="none" stroke="#B97A1E" strokeWidth="1.4" strokeLinecap="round" />
+        </>
+      )}
       {hatId === 'oyster-baby-hood' && (
         <>
           <path d="M6 16a14 10 0 0 1 28 0l-3 2a11 8 0 0 0-22 0z" fill="#E8D8C8" stroke="#C9AE94" strokeWidth="1.2" />
