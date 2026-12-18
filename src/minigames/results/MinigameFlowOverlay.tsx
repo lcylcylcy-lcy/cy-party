@@ -16,16 +16,15 @@ import {
 import { MultiPlayerRhythmPads } from '../controls/MultiPlayerRhythmPads';
 import { MinigameRegistry } from '../registry/MinigameRegistry';
 import {
-  TEAM_COLORS,
   detectTeamMode,
   teamColorHex,
   teamLabel,
   toTeamHudScores,
 } from '../core/teamMode';
 import { MinigameCoverArt } from './MinigameCoverArt';
+import { MinigameIntro } from './MinigameIntro';
 import {
   CoinIcon3D,
-  PlayBadgeIcon3D,
   PlayerBadgeAvatar,
   RankMedalIcon,
   SparkleMagicIcon3D,
@@ -173,89 +172,17 @@ export function MinigameFlowOverlay({
     );
   }
 
-  // 2. Cover Intro Card
+  // 2. Cover Intro Card — 圖文玩法介紹（目的／操作步驟／得分提示／分隊），
+  // 按「開始」或自動倒數結束才進 3-2-1 倒數（見 MinigameIntro）。
   if (phase === 'cover-intro') {
     return (
-      <div className="fixed inset-0 z-30 bg-slate-950/50 flex items-center justify-center px-safe pt-safe pb-safe pointer-events-auto">
-        <div className="game-panel animate-pop-in w-full max-w-sm landscape:max-w-md rounded-[28px] p-4 sm:p-5 landscape:p-3.5 text-center max-h-full flex flex-col overflow-hidden">
-          <div className="flex-1 min-h-0 overflow-y-auto w-full">
-          <div className="flex items-center justify-center gap-3">
-            <MinigameCoverArt minigameId={minigame.id} className="w-16 h-16 landscape:w-12 landscape:h-12 shrink-0" />
-            <div className="text-left min-w-0">
-              <span
-                className="inline-block px-2.5 py-0.5 rounded-full text-[13px] font-extrabold text-white"
-                style={{ backgroundColor: minigame.accentHex }}
-              >
-                {minigame.categoryLabel}
-              </span>
-              <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#172554] mt-1 truncate">
-                {minigame.name}
-              </h2>
-            </div>
-          </div>
-
-          <div className="mt-3 landscape:mt-2 flex items-center justify-center gap-2 flex-wrap">
-            {participants.map((p) => (
-              <div
-                key={p.playerId}
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-slate-200 shadow-xs"
-              >
-                <PlayerBadgeAvatar
-                  colorHex={p.colorHex}
-                  hatId={p.cosmeticIds.hatId}
-                  slotNumber={p.slotIndex + 1}
-                  className="w-5 h-5"
-                />
-                <span className="text-[13px] font-extrabold text-[#172554] max-w-[64px] truncate">
-                  {p.name}
-                </span>
-              </div>
-            ))}
-          </div>
-
-          {(() => {
-            const teamMode = detectTeamMode(participants);
-            if (!teamMode) return null;
-            const side = (idx: 0 | 1) =>
-              participants.filter((p) => p.teamIndex === idx);
-            const names = (idx: 0 | 1) =>
-              side(idx)
-                .map((p) => `P${p.slotIndex + 1} ${p.name}`)
-                .join('＋');
-            return (
-              <div className="mt-3 landscape:mt-2 rounded-2xl border-2 border-dashed border-amber-400 bg-amber-50 px-3 py-2">
-                <div className="font-display text-base font-extrabold text-[#172554]">
-                  {teamMode === '2v2' ? '🤝 2v2 團隊戰' : '👑 1v3 王者挑戰'}
-                </div>
-                <div className="mt-1 flex items-center justify-center gap-2 text-[13px] font-extrabold flex-wrap">
-                  <span style={{ color: teamMode === '1v3' ? '#B45309' : TEAM_COLORS[0] }}>
-                    {teamMode === '1v3' ? `👑 王者 ${names(0)}（更強！）` : `紅隊 ${names(0)}`}
-                  </span>
-                  <span className="text-slate-400">VS</span>
-                  <span style={{ color: TEAM_COLORS[1] }}>
-                    {teamMode === '1v3' ? `挑戰者 ${names(1)}` : `藍隊 ${names(1)}`}
-                  </span>
-                </div>
-                <div className="mt-0.5 text-[12px] font-bold text-slate-500">
-                  {teamMode === '2v2'
-                    ? '隊友同分同獎勵 · 腳下光圈同色就是隊友'
-                    : '王者體型/力量/速度強化 · 三人合作圍攻他'}
-                </div>
-              </div>
-            );
-          })()}
-
-          </div>
-          <button
-            type="button"
-            onClick={onStartFromIntro}
-            className="game-btn game-btn-coral mt-4 landscape:mt-2.5 w-full min-h-[48px] landscape:min-h-[44px] rounded-2xl font-display font-extrabold text-base flex items-center justify-center gap-2 cursor-pointer shrink-0"
-          >
-            <PlayBadgeIcon3D className="w-6 h-6" />
-            <span>全員準備開戰！</span>
-          </button>
-        </div>
-      </div>
+      <MinigameIntro
+        minigame={minigame}
+        participants={participants}
+        practiceMode={practiceMode}
+        currentRound={currentRound}
+        onStart={onStartFromIntro}
+      />
     );
   }
 
