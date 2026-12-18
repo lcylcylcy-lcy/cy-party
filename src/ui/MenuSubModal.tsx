@@ -189,6 +189,11 @@ export function MenuSubModal({
                         <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-extrabold">
                           {mg.minPlayers}-{mg.maxPlayers}人
                         </span>
+                        {mg.teamMode && (
+                          <span className="px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[11px] font-extrabold">
+                            試玩自動補 AI 到 4 人
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>

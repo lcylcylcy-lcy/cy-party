@@ -1005,10 +1005,29 @@ export default function App() {
   const launchPracticeMinigame = useCallback(
     (minigameId: MinigameId) => {
       minigameRunCounterRef.current += 1;
-      const baseParticipants = MinigameManager.buildParticipants(players);
       const practiceDef = MinigameSystem.getById(minigameId);
-      if (practiceDef.teamMode && baseParticipants.length !== 4) return;
-      // 專屬團隊遊戲（2v2/1v3）練習也要 4 人，分隊依座位（1+4 vs 2+3 / P1 當王者）；不足 4 人不啟動。
+      // 試玩自動補 AI 到該遊戲需要的最少人數（2v2/1v3 專屬團隊遊戲要 4 人）：
+      // 真人照原座位，缺的人用 AI 補滿，按試玩一定進介紹畫面，不再靜默沒反應。
+      const requiredPlayers = Math.min(
+        practiceDef.maxPlayers,
+        Math.max(practiceDef.minPlayers, practiceDef.teamMode ? 4 : 0),
+      );
+      const practiceConfigs = [...players];
+      while (practiceConfigs.length < requiredPlayers) {
+        const slotIndex = practiceConfigs.length;
+        practiceConfigs.push(
+          createPlayerSlot(
+            slotIndex,
+            `AI 玩家 ${slotIndex + 1}`,
+            pickNextUnusedColor(practiceConfigs),
+            'ai',
+            'normal',
+            pickNextUnusedCharacter(practiceConfigs).id,
+          ),
+        );
+      }
+      const baseParticipants = MinigameManager.buildParticipants(practiceConfigs);
+      // 專屬團隊遊戲（2v2/1v3）分隊依座位（1+4 vs 2+3 / P1 當王者）。
       const practiceTeamMode = rollTeamMode(
         MinigameSystem.getById(minigameId),
         baseParticipants.length,
