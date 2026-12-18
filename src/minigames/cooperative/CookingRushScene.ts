@@ -9,7 +9,6 @@ import type {
   MinigameScoreEntry,
 } from '../core/types';
 import { MinigameArenaBase } from '../scenes/MinigameArenaBase';
-import { TEAM_COLORS, detectTeamMode, isTeammate } from '../core/teamMode';
 import {
   barrel,
   box,
@@ -42,12 +41,6 @@ export function createCookingRushScene(options: {
   });
 
   const MATCH_DURATION = 24;
-  // 2v2: both teams race in the same kitchen. The oven/serve counter stay
-  // central (equidistant from every spawn corner, so neither team gets a
-  // side advantage), but each team has its own oven queue + ready-cake pool
-  // inside it, so opponents can never steal a baked cake or fill your queue.
-  const teamMode = detectTeamMode(participants) === '2v2';
-  const teamName = (t: 0 | 1) => (t === 0 ? '紅隊' : '藍隊');
   const HALF_W = 5.8;
   const HALF_D = 4.6;
 
@@ -220,17 +213,6 @@ export function createCookingRushScene(options: {
     puff.scale.y = 0.75;
     oven.add(puff);
   }
-  if (teamMode) {
-    // Red/blue side pillars + pennants: one shared oven, two team queues.
-    oven.add(box(arena, 0.2, 1.45, 0.1, TEAM_COLORS[0], -0.92, 0.72, 0.66, 0.45));
-    oven.add(box(arena, 0.2, 1.45, 0.1, TEAM_COLORS[1], 0.92, 0.72, 0.66, 0.45));
-    for (const [tx, tc] of [[-0.92, TEAM_COLORS[0]], [0.92, TEAM_COLORS[1]]] as const) {
-      const pennant = cone(arena, 0.2, 0.52, tc, tx, 1.86, 0.55, 4);
-      pennant.rotation.z = tx < 0 ? Math.PI / 2 : -Math.PI / 2;
-      pennant.scale.z = 0.2;
-      oven.add(pennant);
-    }
-  }
   oven.position.set(ovenSt.x, 0, ovenSt.z);
   add(oven);
 
@@ -251,12 +233,6 @@ export function createCookingRushScene(options: {
   serve.add(glass);
   serve.add(cyl(arena, 0.34, 0.28, 0.2, '#FFFFFF', 0.62, 1.04, 0.12, 16, 0.35)); // plate stack
   serve.add(cyl(arena, 0.3, 0.3, 0.05, '#E0F2FE', 0.62, 1.17, 0.12, 16, 0.35));
-  if (teamMode) {
-    // Split the front stripe red/blue: either half serves, dishes are
-    // credited to the carrier's team.
-    serve.add(box(arena, 1.08, 0.26, 0.07, TEAM_COLORS[0], -0.56, 0.48, 0.61, 0.5));
-    serve.add(box(arena, 1.08, 0.26, 0.07, TEAM_COLORS[1], 0.56, 0.48, 0.61, 0.5));
-  }
   serve.position.set(serveSt.x, 0, serveSt.z);
   add(serve);
 
@@ -458,17 +434,10 @@ export function createCookingRushScene(options: {
 
   // Counts (not booleans): a second strawberry/dough can queue for the next
   // cake instead of leaving its carrier stuck holding an unusable ingredient.
-  // Non-team play uses slot 0 only (the original shared oven). In 2v2 each
-  // team gets its own queue/ready pool/dish count in the same central oven.
+  // One shared oven queue + ready-cake pool for everyone.
   interface OvenState { berry: number; dough: number; ready: number; dishes: number }
-  const ovens: [OvenState, OvenState] = [
-    { berry: 0, dough: 0, ready: 0, dishes: 0 },
-    { berry: 0, dough: 0, ready: 0, dishes: 0 },
-  ];
+  const sharedOven: OvenState = { berry: 0, dough: 0, ready: 0, dishes: 0 };
   const participantById = new Map(participants.map((p) => [p.playerId, p]));
-  const teamOf = (pid: string): 0 | 1 =>
-    teamMode ? (participantById.get(pid)?.teamIndex ?? 0) : 0;
-  const ovenFor = (pid: string): OvenState => ovens[teamOf(pid)];
   let statusMsg: string | null = null;
   let statusTimer = 0;
   function setStatus(msg: string, secs = 1.25): void {
@@ -477,21 +446,12 @@ export function createCookingRushScene(options: {
   }
   let dishesServed = 0;
   function objectiveLabel(): string {
-    return teamMode
-      ? `紅隊 ${ovens[0].dishes} 份 · 藍隊 ${ovens[1].dishes} 份`
-      : `完成蛋糕 ${dishesServed} 份`;
+    return `完成蛋糕 ${dishesServed} 份`;
   }
   function ovenStatus(): string {
-    if (!teamMode) {
-      return ovens[0].ready > 0
-        ? `烤箱完成 ${ovens[0].ready} 份蛋糕！快送餐台`
-        : `烤箱：${ovens[0].berry > 0 ? '草莓✓' : '缺草莓'} · ${ovens[0].dough > 0 ? '麵糰✓' : '缺麵糰'}`;
-    }
-    const part = (t: 0 | 1) =>
-      ovens[t].ready > 0
-        ? `${t === 0 ? '紅' : '藍'}：蛋糕${ovens[t].ready}待送`
-        : `${t === 0 ? '紅' : '藍'}：${ovens[t].berry > 0 ? '草莓✓' : '缺草莓'}·${ovens[t].dough > 0 ? '麵糰✓' : '缺麵糰'}`;
-    return `烤箱 ${part(0)}｜${part(1)}`;
+    return sharedOven.ready > 0
+      ? `烤箱完成 ${sharedOven.ready} 份蛋糕！快送餐台`
+      : `烤箱：${sharedOven.berry > 0 ? '草莓✓' : '缺草莓'} · ${sharedOven.dough > 0 ? '麵糰✓' : '缺麵糰'}`;
   }
 
   participants.forEach((p) => {
@@ -524,23 +484,18 @@ export function createCookingRushScene(options: {
     }
   }
 
-  function tryBake(teamIdx: 0 | 1): void {
-    const ovenState = ovens[teamIdx];
+  function tryBake(): void {
+    const ovenState = sharedOven;
     while (ovenState.berry > 0 && ovenState.dough > 0) {
       ovenState.berry -= 1;
       ovenState.dough -= 1;
       ovenState.ready += 1;
       arena.spawnBurst(
         new THREE.Vector3(ovenSt.x, 1.35, ovenSt.z),
-        teamMode ? TEAM_COLORS[teamIdx] : '#FFD21F',
+        '#FFD21F',
         14,
       );
-      setStatus(
-        teamMode
-          ? `${teamName(teamIdx)}蛋糕烤好了（${ovenState.ready} 份）！去烤箱拿`
-          : `蛋糕烤好了（${ovenState.ready} 份）！去烤箱拿`,
-        1.6,
-      );
+      setStatus(`蛋糕烤好了（${ovenState.ready} 份）！去烤箱拿`, 1.6);
       audioManager.play('star');
     }
   }
@@ -587,7 +542,7 @@ export function createCookingRushScene(options: {
     }
 
     if (st.id === 'oven') {
-      const ovenState = ovenFor(pid);
+      const ovenState = sharedOven;
       if (held === 'berry' || held === 'dough') {
         const isBerry = held === 'berry';
         const label = isBerry ? '草莓' : '麵糰';
@@ -599,9 +554,7 @@ export function createCookingRushScene(options: {
         if (isBerry) ovenState.berry += 1;
         else ovenState.dough += 1;
         updateCarryVisual(pid, 'none');
-        // 2v2 personal score is only the cakes you serve (+5 at the counter);
-        // ingredient runs feed the team queue but pay no personal points.
-        const pts = teamMode ? 0 : queued === 0 ? 2 : 1; // queueing helps, but pays less
+        const pts = queued === 0 ? 2 : 1; // queueing helps, but pays less
         scores[pid] = (scores[pid] ?? 0) + pts;
         audioManager.play('confirm');
         if (actor) fxSuccess(actor, isBerry ? '#FF2E54' : '#FBBF24', 12, 1.0);
@@ -611,8 +564,8 @@ export function createCookingRushScene(options: {
           12,
         );
         arena.emitEffect('sparkle', new THREE.Vector3(st.x, 1.2, st.z), isBerry ? '#FF2E54' : '#FBBF24');
-        setStatus(teamMode ? `${name} 放入${label}` : `${name} 放入${label} +${pts}`);
-        tryBake(teamOf(pid));
+        setStatus(`${name} 放入${label} +${pts}`);
+        tryBake();
         return;
       }
       if (held === 'none' && ovenState.ready > 0) {
@@ -625,15 +578,7 @@ export function createCookingRushScene(options: {
       }
       if (isHuman && actor) {
         fxDeny(actor);
-        const enemyReady = teamMode && ovens[teamOf(pid) === 0 ? 1 : 0].ready > 0;
-        setStatus(
-          held === 'cake'
-            ? '蛋糕要送到前方餐台'
-            : enemyReady
-              ? `那是${teamName(teamOf(pid) === 0 ? 1 : 0)}的蛋糕，先補自己隊食材`
-              : '烤箱還沒烤好，先補食材',
-          0.9,
-        );
+        setStatus(held === 'cake' ? '蛋糕要送到前方餐台' : '烤箱還沒烤好，先補食材', 0.9);
       }
       return;
     }
@@ -643,17 +588,12 @@ export function createCookingRushScene(options: {
         updateCarryVisual(pid, 'none');
         scores[pid] = (scores[pid] ?? 0) + 5;
         dishesServed += 1;
-        ovenFor(pid).dishes += 1;
+        sharedOven.dishes += 1;
         audioManager.play('celebrate');
         if (actor) fxSuccess(actor, '#10B981', 16, 1.0);
         arena.spawnBurst(new THREE.Vector3(st.x, 1.15, st.z), '#10B981', 18);
         arena.emitEffect('mg-score', new THREE.Vector3(st.x, 1.3, st.z), '#10B981');
-        setStatus(
-          teamMode
-            ? `${name} 出餐成功 +5（${teamName(teamOf(pid))}共 ${ovenFor(pid).dishes} 份）`
-            : `${name} 出餐成功 +5（共 ${dishesServed} 份）`,
-          1.5,
-        );
+        setStatus(`${name} 出餐成功 +5（共 ${dishesServed} 份）`, 1.5);
       } else if (isHuman && actor) {
         fxDeny(actor);
         setStatus('餐台只收烤好的蛋糕', 0.9);
@@ -676,13 +616,9 @@ export function createCookingRushScene(options: {
     callbacks.onHudUpdate({
       timeRemainingSec: 0,
       scores: { ...scores },
-      // Team mode: no combined teamScore (the objective shows red vs blue
-      // dishes; per-team score totals are the outer HUD's job).
-      teamScore: teamMode ? undefined : Object.values(scores).reduce((a, b) => a + b, 0),
+      teamScore: Object.values(scores).reduce((a, b) => a + b, 0),
       objectiveLabel: objectiveLabel(),
-      statusTag: teamMode
-        ? `時間到！紅隊 ${ovens[0].dishes} 份 · 藍隊 ${ovens[1].dishes} 份`
-        : `時間到！共出餐 ${dishesServed} 份`,
+      statusTag: `時間到！共出餐 ${dishesServed} 份`,
     });
     callbacks.onFinish(
       participants.map((p) => ({
@@ -724,21 +660,15 @@ export function createCookingRushScene(options: {
       } else {
         const diff = actor.participant.aiDifficulty;
         const spdMul = diff === 'hard' ? 1.0 : diff === 'normal' ? 0.86 : 0.7;
-        // Team coordination: don't fetch an ingredient a teammate is already
+        // Coordination: don't fetch an ingredient someone else is already
         // carrying or the oven already has queued; stage by the oven instead
-        // so the finished cake gets grabbed the moment it is ready. In 2v2
-        // only the actual teammate counts — racing opponents for the same
-        // ingredient is normal play.
-        const myOven = ovenFor(pid);
+        // so the finished cake gets grabbed the moment it is ready.
+        const myOven = sharedOven;
         let othersBerry = 0;
         let othersDough = 0;
         let othersCake = 0;
         for (const [otherId, kind] of carrying) {
           if (otherId === pid) continue;
-          if (teamMode) {
-            const other = participantById.get(otherId);
-            if (!other || !isTeammate(actor.participant, other)) continue;
-          }
           if (kind === 'berry') othersBerry += 1;
           else if (kind === 'dough') othersDough += 1;
           else if (kind === 'cake') othersCake += 1;
@@ -765,19 +695,9 @@ export function createCookingRushScene(options: {
         let gx = st.x;
         let gz = st.z + (st.id === 'serve' ? -1.2 : 1.2);
         if (staging) {
-          if (teamMode) {
-            // Wait on your own team's side of the oven, teammates staggered
-            // front/back so they don't stack on one spot.
-            const ordinal = participants
-              .filter((p) => p.teamIndex === actor.participant.teamIndex)
-              .findIndex((p) => p.playerId === pid);
-            gx = ovenSt.x + (actor.participant.teamIndex === 0 ? -1.7 : 1.7);
-            gz = ovenSt.z + (ordinal <= 0 ? 1.1 : 1.85);
-          } else {
-            const slot = actors.indexOf(actor);
-            gx = ovenSt.x + (slot % 2 === 0 ? -1.7 : 1.7);
-            gz = ovenSt.z + 1.35;
-          }
+          const slot = actors.indexOf(actor);
+          gx = ovenSt.x + (slot % 2 === 0 ? -1.7 : 1.7);
+          gz = ovenSt.z + 1.35;
         }
         const dx = gx - actor.group.position.x;
         const dz = gz - actor.group.position.z;
@@ -842,7 +762,7 @@ export function createCookingRushScene(options: {
         if (actor.participant.controlType === 'human') humanNearStation.set(pid, st.id);
         if (st.id === 'berry' || st.id === 'dough') nearActionable = held !== 'cake' && held !== st.id;
         else if (st.id === 'oven') {
-          const myOven = ovenFor(pid);
+          const myOven = sharedOven;
           nearActionable =
             (held === 'berry' && myOven.berry < 2) ||
             (held === 'dough' && myOven.dough < 2) ||
@@ -857,28 +777,15 @@ export function createCookingRushScene(options: {
       });
     }
 
-    // Guide rings: bright pulse on the station the team needs next.
+    // Guide rings: bright pulse on the station needed next.
     const anyCakeCarrier = [...carrying.values()].includes('cake');
     const anyIngredientCarrier = [...carrying.values()].some((k) => k === 'berry' || k === 'dough');
     const ringNeed: Record<string, boolean> = {
-      berry: teamMode ? ovens.some((o) => o.berry === 0) : ovens[0].berry === 0,
-      dough: teamMode ? ovens.some((o) => o.dough === 0) : ovens[0].dough === 0,
-      oven: ovens.some((o) => o.ready > 0) || anyIngredientCarrier,
+      berry: sharedOven.berry === 0,
+      dough: sharedOven.dough === 0,
+      oven: sharedOven.ready > 0 || anyIngredientCarrier,
       serve: anyCakeCarrier,
     };
-    if (teamMode) {
-      // Tint the oven guide ring by whose cake is waiting (purple if both).
-      const ovenRing = stationRings.get('oven');
-      if (ovenRing) {
-        ovenRing.mat.color.set(
-          ovens[0].ready > 0 && ovens[1].ready === 0
-            ? TEAM_COLORS[0]
-            : ovens[1].ready > 0 && ovens[0].ready === 0
-              ? TEAM_COLORS[1]
-              : '#7C3AED',
-        );
-      }
-    }
     for (const [id, ring] of stationRings) {
       const need = ringNeed[id];
       const pulse = 0.5 + 0.5 * Math.sin(elapsed * 5.2);
@@ -894,7 +801,7 @@ export function createCookingRushScene(options: {
       callbacks.onHudUpdate({
         timeRemainingSec: Math.ceil(timeLeft),
         scores: { ...scores },
-        teamScore: teamMode ? undefined : teamTotal,
+        teamScore: teamTotal,
         objectiveLabel: objectiveLabel(),
         statusTag: statusMsg ?? ovenStatus(),
       });
@@ -911,11 +818,9 @@ export function createCookingRushScene(options: {
       callbacks.onHudUpdate({
         timeRemainingSec: MATCH_DURATION,
         scores: { ...scores },
-        teamScore: teamMode ? undefined : 0,
+        teamScore: 0,
         objectiveLabel: objectiveLabel(),
-        statusTag: teamMode
-          ? '2v2 出餐競賽：拿草莓和麵糰放進烤箱！'
-          : '拿草莓和麵糰放進烤箱！',
+        statusTag: '拿草莓和麵糰放進烤箱！',
       });
     },
     resumeAfterHandoff: () => {},

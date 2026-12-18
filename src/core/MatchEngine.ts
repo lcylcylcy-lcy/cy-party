@@ -2843,7 +2843,7 @@ export class MatchEngine {
       round: state.currentRound,
     });
 
-    // 4 人時有機會打團隊版：2v2 依排名 1+4 vs 2+3 平衡分隊，
+    // 抽中專屬團隊遊戲時（4 人限定）：2v2 依排名 1+4 vs 2+3 平衡分隊，
     // 1v3 由領先者當王者（反逆平衡，王者在場景內有實質優勢）。
     const teamMode = rollTeamMode(pickedMinigame, workingPlayers.length);
     const rankedIds = [...workingPlayers]

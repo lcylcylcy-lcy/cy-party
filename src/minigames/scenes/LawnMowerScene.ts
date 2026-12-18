@@ -8,7 +8,6 @@ import type {
   MinigameSceneHandle,
   MinigameScoreEntry,
 } from '../core/types';
-import { TEAM_COLORS, detectTeamMode, teamLabel } from '../core/teamMode';
 import { MinigameArenaBase, type MinigameActor } from './MinigameArenaBase';
 import { box, bush, cloud, cone, cyl, flag, hills, mat, ringTrim, sphere, star, tree } from './DecorKit';
 
@@ -17,9 +16,6 @@ import { box, bush, cloud, cone, cyl, flag, hills, mat, ringTrim, sphere, star, 
  * Mow grass tufts into the mower's storage (capacity 10); depositing at
  * your own house scores the stored value, depositing at someone else's
  * house gives the points to that owner. Golden grass is worth 3.
- * 2v2: depositing at a teammate's house also scores for your team
- * (credited to the depositor); depositing at an enemy house gives the
- * points to that house's owner, so the enemy team total still adds up.
  */
 
 const MATCH_DURATION = 50;
@@ -43,7 +39,6 @@ const HOUSE_POS: [number, number][] = [
 interface House {
   slot: number;
   ownerId: string;
-  teamIndex?: 0 | 1;
   ownerName: string;
   colorHex: string;
   x: number;
@@ -100,9 +95,6 @@ export function createLawnMowerScene(options: {
     fogColor: '#A5E3FF',
     fov: 46,
   });
-
-  const teamMode = detectTeamMode(participants);
-  const isTeam = teamMode !== null;
 
   // ---------- Lawn platform with mow stripes ----------
   const surround = new THREE.Mesh(
@@ -176,11 +168,8 @@ export function createLawnMowerScene(options: {
     const padX = hx + toCenter.x * 1.7;
     const padZ = hz + toCenter.y * 1.7;
 
-    // Team mode: roof / flag / deposit pad wear the team colour so both
-    // houses of a team read as one side; door + mailbox keep the owner's
-    // personal colour.
-    const teamColor = isTeam && p.teamIndex !== undefined ? TEAM_COLORS[p.teamIndex] : null;
-    const houseColor = teamColor ?? p.colorHex;
+    // Roof / flag / deposit pad wear the owner's personal colour.
+    const houseColor = p.colorHex;
 
     const g = new THREE.Group();
     // Walls, roof, chimney.
@@ -211,7 +200,7 @@ export function createLawnMowerScene(options: {
 
     // Player flag beside the house + mailbox in owner color.
     const flagObj = flag(
-      arena, hx + toCenter.y * 1.35, hz - toCenter.x * 1.35, houseColor, teamColor ? 1.05 : 0.85,
+      arena, hx + toCenter.y * 1.35, hz - toCenter.x * 1.35, houseColor, 0.85,
     );
     arena.scene.add(flagObj);
     const mailbox = new THREE.Group();
@@ -244,7 +233,7 @@ export function createLawnMowerScene(options: {
     }
 
     const house: House = {
-      slot, ownerId: p.playerId, teamIndex: p.teamIndex, ownerName: p.name, colorHex: houseColor,
+      slot, ownerId: p.playerId, ownerName: p.name, colorHex: houseColor,
       x: hx, z: hz, padX, padZ, padRing,
     };
     houses.push(house);
@@ -586,33 +575,17 @@ export function createLawnMowerScene(options: {
     if (mustDeposit && stored > 0) {
       if (!state.decidedTrip) {
         state.decidedTrip = true;
-        // Occasionally drive to the wrong house (more often on easy). In
-        // team mode "wrong" means an enemy house — a teammate's house is
-        // a correct deposit, never a mistake.
+        // Occasionally drive to the wrong house (more often on easy).
         const wrongChance = diff === 'hard' ? 0.04 : diff === 'normal' ? 0.12 : 0.26;
-        const wrongHouses = isTeam
-          ? houses.filter((h) => h.teamIndex !== actor.participant.teamIndex)
-          : houses.filter((h) => h.ownerId !== pid);
+        const wrongHouses = houses.filter((h) => h.ownerId !== pid);
         state.wrongTrip = wrongHouses.length > 0 && Math.random() < wrongChance;
         if (state.wrongTrip) {
           state.homeSlot = wrongHouses[Math.floor(Math.random() * wrongHouses.length)].slot;
         }
       }
-      // Correct trip: head for the nearest own-team house (re-evaluated
-      // every frame, so the AI may switch to the teammate's closer pad).
       let home = ownHouse(actor);
       if (state.wrongTrip) {
         home = houseBySlot.get(state.homeSlot) ?? home;
-      } else if (isTeam) {
-        let bestD = Infinity;
-        for (const h of houses) {
-          if (h.teamIndex !== actor.participant.teamIndex) continue;
-          const d = Math.hypot(h.padX - pos.x, h.padZ - pos.z);
-          if (d < bestD) {
-            bestD = d;
-            home = h;
-          }
-        }
       }
       const dx = home.padX - pos.x;
       const dz = home.padZ - pos.z;
@@ -685,17 +658,15 @@ export function createLawnMowerScene(options: {
 
   function storageObjective(): string | null {
     if (timeLeft <= 6 && running) {
-      return isTeam ? '⏰ 快回自隊房子卸草！沒卸的不算分' : '⏰ 快回家卸草！沒卸的不算分';
+      return '⏰ 快回家卸草！沒卸的不算分';
     }
     if (humanParticipants.length === 1) {
       const pid = humanParticipants[0].playerId;
       const full = storedCount[pid] >= STORAGE_CAPACITY;
-      const goHome = isTeam ? '回自隊房子卸草' : '回家卸草';
+      const goHome = '回家卸草';
       return `🌿 儲存 ${storedCount[pid]}/${STORAGE_CAPACITY}${full ? ` 滿了！${goHome}` : ''}`;
     }
-    return isTeam
-      ? '🌿 2v2：卸進自隊房子得分，跑錯隊送分給敵隊！'
-      : '🌿 割草裝滿回家卸貨，跑錯家分數送人！';
+    return '🌿 割草裝滿回家卸貨，跑錯家分數送人！';
   }
 
   arena.startLoop((elapsed, dt) => {
@@ -934,7 +905,7 @@ export function createLawnMowerScene(options: {
         ) {
           fullPromptCooldowns[fullBlocker.participant.playerId] = 2.5;
           setStatus(
-            `${fullBlocker.participant.name} 儲存滿了！${isTeam ? '回自隊房子卸草' : '回家卸草'}`,
+            `${fullBlocker.participant.name} 儲存滿了！回家卸草`,
             1.6,
           );
           audioManager.play('hit');
@@ -966,7 +937,7 @@ export function createLawnMowerScene(options: {
       }
       if (storedCount[pid] >= STORAGE_CAPACITY) {
         setStatus(
-          `${winner.participant.name} 儲存滿了！${isTeam ? '回自隊房子卸草' : '回家卸草'}`,
+          `${winner.participant.name} 儲存滿了！回家卸草`,
           1.8,
         );
         if (winner.participant.controlType === 'human') audioManager.play('item');
@@ -982,14 +953,9 @@ export function createLawnMowerScene(options: {
         if (d > DEPOSIT_RADIUS) continue;
         const value = storedValue[pid];
         const isOwn = house.ownerId === pid;
-        // Team mode: own + teammate houses score for the depositor's
-        // team (personal score on the depositor); an enemy house scores
-        // for that house's owner, so the enemy team total still adds up.
-        const isTeamHouse =
-          isTeam && house.teamIndex !== undefined &&
-          house.teamIndex === actor.participant.teamIndex;
-        const scorerId = isTeamHouse ? pid : house.ownerId;
-        scores[scorerId] = (scores[scorerId] ?? 0) + value;
+        // Own house scores for the depositor; someone else's house
+        // scores for that house's owner.
+        scores[house.ownerId] = (scores[house.ownerId] ?? 0) + value;
         storedCount[pid] = 0;
         storedValue[pid] = 0;
         const aiState = aiStates.get(pid);
@@ -1003,7 +969,7 @@ export function createLawnMowerScene(options: {
           house.colorHex,
           16,
         );
-        const goodDeposit = isOwn || isTeamHouse;
+        const goodDeposit = isOwn;
         arena.emitEffect(
           goodDeposit ? 'mg-score' : 'coin-loss',
           new THREE.Vector3(house.padX, 1.0, house.padZ),
@@ -1012,21 +978,6 @@ export function createLawnMowerScene(options: {
         if (isOwn) {
           setStatus(`🏠 ${actor.participant.name} 卸草 +${value} 分！`, 1.8);
           if (actor.participant.controlType === 'human') audioManager.play('score');
-        } else if (isTeamHouse) {
-          setStatus(
-            `🏠 ${actor.participant.name} 卸進隊友 ${house.ownerName} 家，${teamLabel(actor.participant, teamMode!)} +${value} 分！`,
-            1.8,
-          );
-          if (actor.participant.controlType === 'human') audioManager.play('score');
-        } else if (isTeam) {
-          const enemy = participants.find((p) => p.playerId === house.ownerId);
-          const enemyLabel = enemy && teamMode ? teamLabel(enemy, teamMode) : '敵隊';
-          setStatus(
-            `😱 ${actor.participant.name} 跑錯隊！送給${enemyLabel} ${house.ownerName} +${value} 分`,
-            2.2,
-          );
-          if (actor.participant.controlType === 'human') audioManager.play('coin-loss');
-          else if (enemy?.controlType === 'human') audioManager.play('score');
         } else {
           setStatus(`😱 ${actor.participant.name} 跑錯家！${house.ownerName} +${value} 分`, 2.2);
           if (actor.participant.controlType === 'human') audioManager.play('coin-loss');
@@ -1064,9 +1015,7 @@ export function createLawnMowerScene(options: {
       callbacks.onHudUpdate({
         timeRemainingSec: MATCH_DURATION,
         scores: { ...scores },
-        statusTag: isTeam
-          ? '2v2 割草！卸進自隊顏色的房子，別跑錯隊！'
-          : '割草裝滿回家卸貨，別跑錯家！',
+        statusTag: '割草裝滿回家卸貨，別跑錯家！',
         objectiveLabel: storageObjective(),
       });
     },

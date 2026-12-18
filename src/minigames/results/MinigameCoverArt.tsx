@@ -246,5 +246,48 @@ export function MinigameCoverArt({ minigameId, className = 'w-14 h-14' }: Miniga
           <circle cx="32" cy="34" r="4" fill="#FFD21F" />
         </svg>
       );
+    case 'team-soccer':
+      return (
+        <svg viewBox="0 0 64 64" className={className}>
+          <rect x="4" y="4" width="56" height="56" rx="16" fill="#16A34A" />
+          <rect x="10" y="14" width="44" height="36" rx="4" fill="none" stroke="#FFFFFF" strokeWidth="2.5" />
+          <line x1="32" y1="14" x2="32" y2="50" stroke="#FFFFFF" strokeWidth="2" />
+          <circle cx="32" cy="32" r="8" fill="#FFFFFF" stroke="#1E293B" strokeWidth="2" />
+          <circle cx="18" cy="24" r="4" fill="#FF2E54" stroke="#FFFFFF" strokeWidth="2" />
+          <circle cx="46" cy="40" r="4" fill="#2563EB" stroke="#FFFFFF" strokeWidth="2" />
+        </svg>
+      );
+    case 'team-carry':
+      return (
+        <svg viewBox="0 0 64 64" className={className}>
+          <rect x="4" y="4" width="56" height="56" rx="16" fill="#D97706" />
+          <rect x="20" y="20" width="24" height="18" rx="4" fill="#78350F" stroke="#FDE68A" strokeWidth="2.5" />
+          <circle cx="32" cy="29" r="4" fill="#FFD21F" />
+          <circle cx="16" cy="44" r="5" fill="#FF2E54" stroke="#FFFFFF" strokeWidth="2" />
+          <circle cx="48" cy="44" r="5" fill="#FF2E54" stroke="#FFFFFF" strokeWidth="2" />
+          <path d="M18 40l6-4M46 40l-6-4" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round" />
+        </svg>
+      );
+    case 'king-hunt':
+      return (
+        <svg viewBox="0 0 64 64" className={className}>
+          <rect x="4" y="4" width="56" height="56" rx="16" fill="#92400E" />
+          <path d="M18 26l4-10 6 7 4-9 4 9 6-7 4 10z" fill="#FFD21F" stroke="#FFFFFF" strokeWidth="2" />
+          <circle cx="32" cy="38" r="9" fill="#F59E0B" stroke="#FFFFFF" strokeWidth="2.5" />
+          <circle cx="16" cy="50" r="4" fill="#2563EB" stroke="#FFFFFF" strokeWidth="2" />
+          <circle cx="32" cy="52" r="4" fill="#2563EB" stroke="#FFFFFF" strokeWidth="2" />
+          <circle cx="48" cy="50" r="4" fill="#2563EB" stroke="#FFFFFF" strokeWidth="2" />
+        </svg>
+      );
+    case 'king-stomp':
+      return (
+        <svg viewBox="0 0 64 64" className={className}>
+          <rect x="4" y="4" width="56" height="56" rx="16" fill="#991B1B" />
+          <path d="M24 18l3-7 5 5 3-6 3 6 5-5 3 7z" fill="#FFD21F" stroke="#FFFFFF" strokeWidth="2" />
+          <ellipse cx="32" cy="34" rx="10" ry="7" fill="#DC2626" stroke="#FFFFFF" strokeWidth="2.5" />
+          <ellipse cx="32" cy="50" rx="20" ry="6" fill="none" stroke="#FDE68A" strokeWidth="3" />
+          <ellipse cx="32" cy="50" rx="12" ry="3.5" fill="none" stroke="#FFFFFF" strokeWidth="2" />
+        </svg>
+      );
   }
 }
