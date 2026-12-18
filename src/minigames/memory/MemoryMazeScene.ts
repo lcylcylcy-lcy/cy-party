@@ -149,6 +149,8 @@ export function createMemoryMazeScene(options: {
     (i - (participants.length - 1) / 2) * 1.9,
     -HALF - STEP * 0.9,
   ]);
+  const DASH_TIME = 0.34;
+  const DASH_COOLDOWN = 1.7;
   interface MazeActorState {
     waypointIdx: number;
     visitedTopRow: boolean;
@@ -156,11 +158,22 @@ export function createMemoryMazeScene(options: {
     thinkTimer: number;
     dashTimer: number;
     dashCooldown: number;
+    denyTimer: number; // grey ring shake after a press that did nothing
+    trailTimer: number;
   }
   const actorStates = new Map<string, MazeActorState>(
     participants.map((p) => [
       p.playerId,
-      { waypointIdx: 0, visitedTopRow: false, reactionTimer: 0, thinkTimer: 0, dashTimer: 0, dashCooldown: 0 },
+      {
+        waypointIdx: 0,
+        visitedTopRow: false,
+        reactionTimer: 0,
+        thinkTimer: 0,
+        dashTimer: 0,
+        dashCooldown: 0,
+        denyTimer: 0,
+        trailTimer: 0,
+      },
     ]),
   );
 
@@ -267,7 +280,11 @@ export function createMemoryMazeScene(options: {
         st.thinkTimer = 0;
         st.dashTimer = 0;
         st.dashCooldown = 0;
+        st.denyTimer = 0;
+        st.trailTimer = 0;
       }
+      a.group.scale.setScalar(0.86);
+      a.ringMesh.position.x = 0;
       arena.setActorAnimation(a, 'idle');
     });
     gateMat.color.set('#EF4444');
@@ -276,6 +293,49 @@ export function createMemoryMazeScene(options: {
     gateFlashTimer = 0;
   }
   resetActorsToStart();
+
+  // Dash feedback ring: bright pulsing = ready, small + faded = cooling
+  // down (grows back as the cooldown refills), cyan flare while dashing,
+  // grey jitter after a press that did nothing.
+  function updateDashRing(
+    actor: (typeof actors)[number],
+    state: MazeActorState,
+    elapsed: number,
+    idx: number,
+  ): void {
+    const ringMat = actor.ringMesh.material as THREE.MeshBasicMaterial;
+    if (state.denyTimer > 0) {
+      ringMat.color.set('#94A3B8');
+      ringMat.opacity = 0.35 + 0.55 * Math.abs(Math.sin(elapsed * 28));
+      actor.ringMesh.scale.setScalar(0.85 + 0.12 * Math.sin(elapsed * 42));
+      actor.ringMesh.position.x = Math.sin(elapsed * 48) * 0.09;
+    } else if (state.dashTimer > 0) {
+      ringMat.color.set('#67E8F9');
+      ringMat.opacity = 1;
+      actor.ringMesh.scale.setScalar(1.5);
+      actor.ringMesh.position.x = 0;
+    } else if (state.dashCooldown > 0) {
+      const refill = 1 - state.dashCooldown / DASH_COOLDOWN;
+      ringMat.color.set(actor.participant.colorHex);
+      ringMat.opacity = 0.22 + 0.62 * refill;
+      actor.ringMesh.scale.setScalar(0.55 + 0.5 * refill);
+      actor.ringMesh.position.x = 0;
+    } else {
+      ringMat.color.set(actor.participant.colorHex);
+      ringMat.opacity = 0.95;
+      actor.ringMesh.scale.setScalar(1.14 + 0.09 * Math.sin(elapsed * 5 + idx * 1.7));
+      actor.ringMesh.position.x = 0;
+    }
+  }
+
+  // A human pressed dash but it cannot fire: grey ring shake + dull sound
+  // (+ optional hint), so the press never feels like it was swallowed.
+  function denyDash(state: MazeActorState, hint?: string): void {
+    if (state.denyTimer > 0) return; // already shaking; don't spam sound/status
+    state.denyTimer = 0.38;
+    audioManager.play('back');
+    if (hint && statusTimer <= 0) setStatus(hint, 0.8);
+  }
 
   function finishMatch(): void {
     if (finished) return;
@@ -380,12 +440,20 @@ export function createMemoryMazeScene(options: {
       const pid = actor.participant.playerId;
       const state = actorStates.get(pid)!;
       if (actor.stunTimer > 0) actor.stunTimer -= dt;
+      if (state.denyTimer > 0) state.denyTimer -= dt;
+      updateDashRing(actor, state, elapsed, i);
 
       // Already finished this stage: wait on the goal deck, cannot re-enter.
       if (stageScored.has(pid)) {
         actor.vx = 0;
         actor.vz = 0;
         actor.group.position.set(goalCoords[i][0], 0.04, goalCoords[i][1]);
+        actor.group.scale.setScalar(0.86);
+        const doneInp = humanInputs.get(pid);
+        if (doneInp && doneInp.actionTriggerCount > (lastActionCounts.get(pid) ?? 0)) {
+          lastActionCounts.set(pid, doneInp.actionTriggerCount);
+          denyDash(state, '已過關，等下一關！');
+        }
         arena.setActorAnimation(actor, 'celebrate');
         continue;
       }
@@ -399,8 +467,14 @@ export function createMemoryMazeScene(options: {
         actor.vy = 0;
         actor.grounded = true;
         actor.group.position.set(spawnCoords[i][0], 0.04, spawnCoords[i][2]);
+        actor.group.scale.setScalar(0.86);
         const inp = humanInputs.get(pid);
-        if (inp) lastActionCounts.set(pid, inp.actionTriggerCount);
+        if (inp) {
+          // Pressing dash while locked still gets a grey-shake + sound,
+          // even though the press itself is discarded (no queued dash).
+          if (inp.actionTriggerCount > (lastActionCounts.get(pid) ?? 0)) denyDash(state);
+          lastActionCounts.set(pid, inp.actionTriggerCount);
+        }
         arena.setActorAnimation(actor, 'idle');
         continue;
       }
@@ -459,6 +533,7 @@ export function createMemoryMazeScene(options: {
         }
       }
 
+      const humanPressedDash = wantDash && actor.participant.controlType === 'human';
       if (actor.stunTimer > 0) {
         mx = 0;
         mz = 0;
@@ -470,18 +545,44 @@ export function createMemoryMazeScene(options: {
       // The swept trap check below still applies at dash speed, so dashing
       // over a trap tile still triggers it — speed, not a shortcut.
       if (state.dashTimer > 0) state.dashTimer -= dt;
-      if (state.dashCooldown > 0) state.dashCooldown -= dt;
+      if (state.dashCooldown > 0) {
+        state.dashCooldown -= dt;
+        if (state.dashCooldown <= 0 && actor.participant.controlType === 'human') {
+          // Cooldown refilled: tiny sparkle so "ready again" is visible.
+          arena.spawnBurst(
+            actor.group.position.clone().add(new THREE.Vector3(0, 0.2, 0)),
+            actor.participant.colorHex,
+            5,
+          );
+        }
+      }
       const inputLen = Math.hypot(mx, mz);
       if (wantDash && actor.stunTimer <= 0 && state.dashCooldown <= 0 && inputLen > 0.12) {
-        state.dashTimer = 0.34;
-        state.dashCooldown = 1.7;
+        state.dashTimer = DASH_TIME;
+        state.dashCooldown = DASH_COOLDOWN;
+        state.trailTimer = 0;
         audioManager.play('boost');
         arena.spawnBurst(
-          actor.group.position.clone().add(new THREE.Vector3(0, 0.25, 0)),
+          actor.group.position.clone().add(new THREE.Vector3(0, 0.3, 0)),
           actor.participant.colorHex,
-          7,
+          14,
         );
+        arena.spawnBurst(
+          actor.group.position.clone().add(new THREE.Vector3(0, 0.15, 0)),
+          '#FFFFFF',
+          6,
+        );
+        arena.emitEffect('sparkle', actor.group.position.clone(), actor.participant.colorHex);
+      } else if (humanPressedDash) {
+        // Pressed but nothing fired — always answer the press.
+        if (actor.stunTimer > 0) denyDash(state, '暈眩中，衝刺不了！');
+        else if (state.dashCooldown > 0)
+          denyDash(state, `衝刺冷卻中（${Math.ceil(state.dashCooldown)}）`);
+        else denyDash(state, '先推搖桿再按衝刺！');
       }
+      // Squash-stretch along the heading while dashing.
+      if (state.dashTimer > 0) actor.group.scale.set(0.86 * 0.9, 0.86 * 0.94, 0.86 * 1.16);
+      else actor.group.scale.setScalar(0.86);
 
       const spd = state.dashTimer > 0 ? 8.6 : 4.9;
       const rawLen = Math.hypot(mx, mz);
@@ -511,6 +612,24 @@ export function createMemoryMazeScene(options: {
         actor,
         actor.stunTimer > 0 ? 'fall' : speedNow > 0.55 ? 'run' : 'idle',
       );
+
+      // Speed trail streaming behind the dasher.
+      if (state.dashTimer > 0 && speedNow > 0.5) {
+        state.trailTimer -= dt;
+        if (state.trailTimer <= 0) {
+          state.trailTimer = 0.03;
+          const back = 0.38 / speedNow;
+          arena.spawnBurst(
+            new THREE.Vector3(
+              actor.group.position.x - actor.vx * back,
+              0.22,
+              actor.group.position.z - actor.vz * back,
+            ),
+            Math.sin(elapsed * 42 + i) > 0 ? actor.participant.colorHex : '#BAE6FD',
+            2,
+          );
+        }
+      }
 
       // Trap check swept along this frame's movement segment, using the
       // nearest tile (full tile footprint, no safe seam between tiles) and
