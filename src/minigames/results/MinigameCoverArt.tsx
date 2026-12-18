@@ -8,19 +8,25 @@ interface MinigameCoverArtProps {
 export function MinigameCoverArt({ minigameId, className = 'w-14 h-14' }: MinigameCoverArtProps) {
   switch (minigameId) {
     case 'coin-rush':
+      // 割草大作戰 cover (id kept for compatibility).
       return (
         <svg viewBox="0 0 64 64" className={className}>
           <defs>
-            <linearGradient id="mgCoinBg" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#FFE14D" />
-              <stop offset="100%" stopColor="#FF9200" />
+            <linearGradient id="mgMowBg" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#4ADE80" />
+              <stop offset="100%" stopColor="#15803D" />
             </linearGradient>
           </defs>
-          <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#mgCoinBg)" />
-          <circle cx="32" cy="34" r="17" fill="#FFF2A8" stroke="#B96800" strokeWidth="3" />
-          <circle cx="32" cy="34" r="12" fill="#FFD21F" />
-          <rect x="29" y="25" width="6" height="18" rx="3" fill="#FFFDF2" />
-          <path d="M47 11l2.2 4.6 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5-3.6-3.5 5-.7z" fill="#FFFFFF" />
+          <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#mgMowBg)" />
+          <path d="M10 52c2-7 4-10 6-13 1 5 1 9 0 13zM20 52c1-8 3-12 6-15 1 6 0 11-1 15z" fill="#BBF7D0" />
+          <path d="M46 52c1-6 3-9 5-11 1 4 0 8-1 11z" fill="#FDE68A" />
+          <rect x="24" y="34" width="24" height="10" rx="4" fill="#FF3B30" stroke="#FFFFFF" strokeWidth="2.5" />
+          <rect x="31" y="27" width="11" height="8" rx="2.5" fill="#3A4356" />
+          <path d="M26 34L15 20" stroke="#E2E8F0" strokeWidth="3.5" strokeLinecap="round" />
+          <path d="M11 18h9" stroke="#3A4356" strokeWidth="3.5" strokeLinecap="round" />
+          <circle cx="30" cy="47" r="5" fill="#1E293B" stroke="#FFFFFF" strokeWidth="2" />
+          <circle cx="44" cy="47" r="5" fill="#1E293B" stroke="#FFFFFF" strokeWidth="2" />
+          <path d="M52 10l1.6 3.4 3.7.5-2.7 2.6.7 3.7-3.3-1.8-3.3 1.8.7-3.7-2.7-2.6 3.7-.5z" fill="#FFD21F" />
         </svg>
       );
     case 'obstacle-dodge':
