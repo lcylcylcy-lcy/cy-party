@@ -31,6 +31,9 @@ interface StrayPet {
   vz: number;
   carrierId: string | null;
   golden: boolean;
+  wanderTimer: number;
+  pickupCooldown: number; // after a drop, brief no-grab so it can be passed
+  popTimer: number;
   mesh: THREE.Group;
 }
 
@@ -215,33 +218,106 @@ const spawnCoords: [number, number, number][] = [
     new THREE.MeshStandardMaterial({ color: '#FACC15', emissive: '#D97706', emissiveIntensity: 0.35 }),
   );
 
-  function respawnPet(pet: StrayPet): void {
-    const a = Math.random() * Math.PI * 2;
-    const r = 3.2 + Math.random() * (ARENA_R - 4.0);
-    pet.x = Math.cos(a) * r;
-    pet.z = Math.sin(a) * r;
-    pet.vx = (Math.random() - 0.5) * 1.4;
-    pet.vz = (Math.random() - 0.5) * 1.4;
+  function respawnPet(pet: StrayPet, sector?: number): void {
+    // Fair placement: never right next to a player (free pickup) or stacked
+    // on another pet; sqrt radius keeps density even across the lawn.
+    let bestX = 0;
+    let bestZ = 0;
+    let bestScore = -1;
+    for (let attempt = 0; attempt < 24; attempt++) {
+      const a =
+        sector !== undefined
+          ? (sector / 8) * Math.PI * 2 + (Math.random() - 0.5) * 0.55
+          : Math.random() * Math.PI * 2;
+      const r = 3.1 + Math.sqrt(Math.random()) * (ARENA_R - 4.1);
+      const x = Math.cos(a) * r;
+      const z = Math.sin(a) * r;
+      let minActorD = 99;
+      for (const actor of actors) {
+        minActorD = Math.min(
+          minActorD,
+          Math.hypot(x - actor.group.position.x, z - actor.group.position.z),
+        );
+      }
+      let minPetD = 99;
+      for (const other of pets) {
+        if (other === pet || other.carrierId) continue;
+        minPetD = Math.min(minPetD, Math.hypot(x - other.x, z - other.z));
+      }
+      const score = Math.min(minActorD, 2.6) + Math.min(minPetD, 1.6);
+      if (score > bestScore) {
+        bestScore = score;
+        bestX = x;
+        bestZ = z;
+      }
+      if (minActorD >= 2.4 && minPetD >= 1.5) break;
+    }
+    pet.x = bestX;
+    pet.z = bestZ;
+    const heading = Math.random() * Math.PI * 2;
+    const speed = pet.golden ? 0.85 : 0.62;
+    pet.vx = Math.cos(heading) * speed;
+    pet.vz = Math.sin(heading) * speed;
     pet.carrierId = null;
+    pet.pickupCooldown = 0;
+    pet.popTimer = 0.3;
     pet.mesh.position.set(pet.x, 0.3, pet.z);
+    pet.mesh.scale.setScalar(0.4);
   }
 
+  const pinkMat = arena.trackMaterial(new THREE.MeshStandardMaterial({ color: '#F9A8D4', roughness: 0.4 }));
+  const darkMat = arena.trackMaterial(new THREE.MeshStandardMaterial({ color: '#1F2937', roughness: 0.4 }));
+  const beakMat = arena.trackMaterial(new THREE.MeshStandardMaterial({ color: '#F97316', roughness: 0.4 }));
   for (let i = 0; i < 8; i++) {
     const golden = i < 2;
     const g = new THREE.Group();
     const b = new THREE.Mesh(bodyGeo, golden ? goldMat : whiteMat);
     b.castShadow = true;
+    b.scale.set(1, 0.92, 1.08);
     const h = new THREE.Mesh(headGeo, golden ? goldMat : whiteMat);
-    h.position.set(0, 0.34, 0.14);
+    h.position.set(0, 0.34, 0.16);
+    h.castShadow = true;
     g.add(b, h);
+    // ears, eyes and beak: direction and identity read from any angle
+    for (const side of [-1, 1]) {
+      const ear = new THREE.Mesh(headGeo, golden ? goldMat : pinkMat);
+      ear.scale.set(0.38, 1.15, 0.38);
+      ear.position.set(side * 0.13, 0.62, 0.1);
+      ear.rotation.z = side * -0.18;
+      const eye = new THREE.Mesh(headGeo, darkMat);
+      eye.scale.setScalar(0.22);
+      eye.position.set(side * 0.1, 0.4, 0.35);
+      g.add(ear, eye);
+    }
+    const beak = new THREE.Mesh(headGeo, beakMat);
+    beak.scale.set(0.5, 0.32, 0.55);
+    beak.position.set(0, 0.3, 0.38);
+    const tail = new THREE.Mesh(headGeo, golden ? goldMat : pinkMat);
+    tail.scale.set(0.55, 0.55, 0.8);
+    tail.position.set(0, 0.12, -0.34);
+    g.add(beak, tail);
     arena.scene.add(g);
-    const pet: StrayPet = { id: i, x: 0, z: 0, vx: 0, vz: 0, carrierId: null, golden, mesh: g };
-    respawnPet(pet);
+    const pet: StrayPet = {
+      id: i, x: 0, z: 0, vx: 0, vz: 0, carrierId: null, golden,
+      wanderTimer: Math.random() * 2, pickupCooldown: 0, popTimer: 0, mesh: g,
+    };
     pets.push(pet);
+    // Initial pets are spread one per sector (golden pair opposite each
+    // other) so no spawn corner starts with a cluster advantage.
+    respawnPet(pet, golden ? i * 4 : i);
   }
 
   const scores: Record<string, number> = {};
   let teamRescued = 0;
+  let statusMsg: string | null = null;
+  let statusTimer = 0;
+  function setStatus(msg: string, secs = 1.25): void {
+    statusMsg = msg;
+    statusTimer = secs;
+  }
+  // Which pet each AI is heading for, so teammates split up instead of
+  // all chasing the same animal.
+  const aiTargets = new Map<string, number>();
   const humanInputs = new Map<string, MinigameControlInput>();
   const lastActionCounts = new Map<string, number>();
 
@@ -265,6 +341,13 @@ const spawnCoords: [number, number, number][] = [
     if (finished) return;
     finished = true;
     running = false;
+    callbacks.onHudUpdate({
+      timeRemainingSec: 0,
+      scores: { ...scores },
+      teamScore: Object.values(scores).reduce((a, b) => a + b, 0),
+      objectiveLabel: `協力救援 ${teamRescued} 隻`,
+      statusTag: `時間到！共救援 ${teamRescued} 隻`,
+    });
     callbacks.onFinish(
       participants.map((p) => ({
         playerId: p.playerId,
@@ -277,27 +360,67 @@ const spawnCoords: [number, number, number][] = [
     if (finished) return;
     if (!running) return;
     timeLeft = Math.max(0, timeLeft - dt);
+    if (statusTimer > 0) {
+      statusTimer -= dt;
+      if (statusTimer <= 0) statusMsg = null;
+    }
 
-    // Move uncarried pets gently
+    // Uncarried pets wander with steering: turn away from the tent and the
+    // rim smoothly instead of bouncing through them, and face their heading.
     for (const pet of pets) {
+      if (pet.pickupCooldown > 0) pet.pickupCooldown -= dt;
+      if (pet.popTimer > 0) {
+        pet.popTimer = Math.max(0, pet.popTimer - dt);
+        const pop = 1 - pet.popTimer / 0.3;
+        pet.mesh.scale.setScalar(Math.max(0.4, 0.4 + 0.6 * pop));
+      }
       if (pet.carrierId) continue;
+      pet.wanderTimer -= dt;
+      if (pet.wanderTimer <= 0) {
+        pet.wanderTimer = 1.4 + Math.random() * 1.8;
+        const turn = (Math.random() - 0.5) * 1.7;
+        const cos = Math.cos(turn);
+        const sin = Math.sin(turn);
+        const nvx = pet.vx * cos - pet.vz * sin;
+        pet.vz = pet.vx * sin + pet.vz * cos;
+        pet.vx = nvx;
+      }
+      const rad = Math.hypot(pet.x, pet.z) || 0.001;
+      if (rad > ARENA_R - 1.15) {
+        pet.vx += (-pet.x / rad) * 2.4 * dt;
+        pet.vz += (-pet.z / rad) * 2.4 * dt;
+      } else if (rad < 2.45) {
+        pet.vx += (pet.x / rad) * 2.4 * dt;
+        pet.vz += (pet.z / rad) * 2.4 * dt;
+      }
+      const spd = pet.golden ? 0.85 : 0.62;
+      const vLen = Math.hypot(pet.vx, pet.vz) || 1;
+      pet.vx = (pet.vx / vLen) * spd;
+      pet.vz = (pet.vz / vLen) * spd;
       pet.x += pet.vx * dt;
       pet.z += pet.vz * dt;
-      const rad = Math.hypot(pet.x, pet.z);
-      if (rad > ARENA_R - 0.8 || rad < 2.2) {
-        pet.vx *= -1;
-        pet.vz *= -1;
+      const clampedRad = Math.hypot(pet.x, pet.z);
+      if (clampedRad > ARENA_R - 0.65) {
+        pet.x *= (ARENA_R - 0.65) / clampedRad;
+        pet.z *= (ARENA_R - 0.65) / clampedRad;
       }
-      pet.mesh.position.set(pet.x, 0.3 + Math.abs(Math.sin(elapsed * 5 + pet.id)) * 0.12, pet.z);
+      pet.mesh.position.set(pet.x, 0.3 + Math.abs(Math.sin(elapsed * 5 + pet.id)) * 0.1, pet.z);
+      pet.mesh.rotation.y = Math.atan2(pet.vx, pet.vz);
     }
+
+    // Pass 1: read inputs / AI goals and move everyone. Pickups and
+    // deliveries are resolved afterwards so simultaneous touches go to the
+    // nearest player, not to whoever is first in the participant list.
+    interface Intent { wantGrab: boolean; wantDrop: boolean }
+    const intents = new Map<string, Intent>();
 
     for (const actor of actors) {
       const pid = actor.participant.playerId;
       const carrying = pets.find((pt) => pt.carrierId === pid) ?? null;
-
       let mx = 0;
       let mz = 0;
       let wantGrab = false;
+      let wantDrop = false;
 
       if (actor.participant.controlType === 'human') {
         const inp = humanInputs.get(pid);
@@ -307,52 +430,67 @@ const spawnCoords: [number, number, number][] = [
           const prev = lastActionCounts.get(pid) ?? 0;
           if (inp.actionTriggerCount > prev) {
             lastActionCounts.set(pid, inp.actionTriggerCount);
-            wantGrab = true;
+            if (carrying) wantDrop = true;
+            else wantGrab = true;
           }
         }
       } else {
         const diff = actor.participant.aiDifficulty;
-        const spdMul = diff === 'hard' ? 1.0 : diff === 'normal' ? 0.85 : 0.68;
+        const spdMul = diff === 'hard' ? 1.0 : diff === 'normal' ? 0.86 : 0.7;
         if (carrying) {
-          // Return pet to center barn
+          aiTargets.delete(pid);
           const dx = -actor.group.position.x;
           const dz = -actor.group.position.z;
           const d = Math.hypot(dx, dz) || 1;
           mx = (dx / d) * spdMul;
           mz = (dz / d) * spdMul;
         } else {
+          // Value-aware targeting that avoids pets a teammate AI claimed.
+          const claimed = new Set(
+            [...aiTargets.entries()].filter(([id]) => id !== pid).map(([, petId]) => petId),
+          );
           let bestPet: StrayPet | null = null;
-          let minD = 99;
+          let bestVal = -999;
           for (const pt of pets) {
-            if (pt.carrierId) continue;
+            if (pt.carrierId || pt.pickupCooldown > 0) continue;
             const d = Math.hypot(pt.x - actor.group.position.x, pt.z - actor.group.position.z);
-            if (d < minD) {
-              minD = d;
+            const v = (pt.golden ? 4 : 2) - d * 0.42 - (claimed.has(pt.id) ? 2.2 : 0);
+            if (v > bestVal) {
+              bestVal = v;
               bestPet = pt;
             }
           }
           if (bestPet) {
-            const dx = bestPet.x - actor.group.position.x;
-            const dz = bestPet.z - actor.group.position.z;
+            aiTargets.set(pid, bestPet.id);
+            // Lead the moving pet slightly instead of chasing its tail.
+            const tx = bestPet.x + bestPet.vx * 0.35;
+            const tz = bestPet.z + bestPet.vz * 0.35;
+            const dx = tx - actor.group.position.x;
+            const dz = tz - actor.group.position.z;
             const d = Math.hypot(dx, dz) || 1;
             mx = (dx / d) * spdMul;
             mz = (dz / d) * spdMul;
-            if (minD < 1.0) wantGrab = true;
+            if (Math.hypot(bestPet.x - actor.group.position.x, bestPet.z - actor.group.position.z) < 1.05) {
+              wantGrab = true;
+            }
           }
         }
       }
+      intents.set(pid, { wantGrab, wantDrop });
 
-      const spd = carrying ? 4.55 : 5.5;
-      const len = Math.hypot(mx, mz);
-      if (len > 0.05) {
-        actor.vx = (mx / len) * spd * Math.min(1, len);
-        actor.vz = (mz / len) * spd * Math.min(1, len);
-        actor.headingYaw = Math.atan2(actor.vx, actor.vz);
-      } else {
-        actor.vx *= 0.8;
-        actor.vz *= 0.8;
+      const spd = carrying ? 4.6 : 5.55;
+      const rawLen = Math.hypot(mx, mz);
+      const len = rawLen <= 0.12 ? 0 : Math.min(1, (rawLen - 0.12) / 0.88);
+      let targetVx = 0;
+      let targetVz = 0;
+      if (len > 0) {
+        targetVx = (mx / rawLen) * spd * len;
+        targetVz = (mz / rawLen) * spd * len;
+        actor.headingYaw = Math.atan2(targetVx, targetVz);
       }
-
+      const blend = 1 - Math.exp(-11 * dt);
+      actor.vx += (targetVx - actor.vx) * blend;
+      actor.vz += (targetVz - actor.vz) * blend;
       actor.group.position.x += actor.vx * dt;
       actor.group.position.z += actor.vz * dt;
       const rad = Math.hypot(actor.group.position.x, actor.group.position.z);
@@ -360,30 +498,88 @@ const spawnCoords: [number, number, number][] = [
         actor.group.position.x *= (ARENA_R - 0.55) / rad;
         actor.group.position.z *= (ARENA_R - 0.55) / rad;
       }
-      arena.setActorAnimation(actor, len > 0.1 ? 'run' : 'idle');
+      const speedNow = Math.hypot(actor.vx, actor.vz);
+      arena.setActorAnimation(actor, speedNow > 0.55 ? 'run' : 'idle');
+    }
 
-      // Pick up stray pet on touch or action button
-      if (!carrying) {
-        for (const pt of pets) {
-          if (pt.carrierId) continue;
-          const d = Math.hypot(pt.x - actor.group.position.x, pt.z - actor.group.position.z);
-          if (d < (wantGrab ? 1.25 : 0.78)) {
-            pt.carrierId = pid;
-            audioManager.play('tap');
-            break;
-          }
+    // Pass 2: drops, then nearest-wins pickups, then deliveries.
+    for (const actor of actors) {
+      const pid = actor.participant.playerId;
+      const carrying = pets.find((pt) => pt.carrierId === pid) ?? null;
+      if (carrying && intents.get(pid)?.wantDrop) {
+        carrying.carrierId = null;
+        carrying.pickupCooldown = 0.7;
+        carrying.x = actor.group.position.x + Math.sin(actor.headingYaw) * 0.85;
+        carrying.z = actor.group.position.z + Math.cos(actor.headingYaw) * 0.85;
+        const dropRad = Math.hypot(carrying.x, carrying.z);
+        if (dropRad > ARENA_R - 0.65) {
+          carrying.x *= (ARENA_R - 0.65) / dropRad;
+          carrying.z *= (ARENA_R - 0.65) / dropRad;
         }
-      } else {
-        carrying.mesh.position.set(actor.group.position.x, 1.32, actor.group.position.z);
-        // Deliver into central barn corral
-        if (Math.hypot(actor.group.position.x, actor.group.position.z) < 1.8) {
-          const pts = carrying.golden ? 4 : 2;
-          scores[pid] = (scores[pid] ?? 0) + pts;
-          teamRescued += 1;
-          audioManager.play('celebrate');
-          arena.spawnBurst(new THREE.Vector3(0, 1.0, 0), carrying.golden ? '#FFD21F' : '#4ADE80', 10);
-          respawnPet(carrying);
+        carrying.mesh.position.set(carrying.x, 0.3, carrying.z);
+        carrying.mesh.scale.setScalar(1);
+        audioManager.play('tap');
+        setStatus(`${actor.participant.name} 放下小動物`);
+      }
+    }
+    for (const pet of pets) {
+      if (pet.carrierId || pet.pickupCooldown > 0) continue;
+      let winner: (typeof actors)[number] | null = null;
+      let winnerD = 99;
+      for (const actor of actors) {
+        const pid = actor.participant.playerId;
+        if (pets.some((pt) => pt.carrierId === pid)) continue;
+        const reach = intents.get(pid)?.wantGrab ? 1.3 : 0.8;
+        const d = Math.hypot(pet.x - actor.group.position.x, pet.z - actor.group.position.z);
+        if (d < reach && d < winnerD) {
+          winnerD = d;
+          winner = actor;
         }
+      }
+      if (winner) {
+        pet.carrierId = winner.participant.playerId;
+        pet.popTimer = 0.3;
+        audioManager.play('tap');
+        arena.spawnBurst(
+          winner.group.position.clone().add(new THREE.Vector3(0, 1.0, 0)),
+          pet.golden ? '#FFD21F' : '#F9A8D4',
+          7,
+        );
+        setStatus(
+          `${winner.participant.name} 抱起${pet.golden ? '金色小動物' : '小動物'}，送回帳篷！`,
+        );
+      }
+    }
+    for (const actor of actors) {
+      const pid = actor.participant.playerId;
+      const carrying = pets.find((pt) => pt.carrierId === pid) ?? null;
+      if (!carrying) continue;
+      // Carried in front of the chest, facing the carrier's heading.
+      const fx = Math.sin(actor.headingYaw);
+      const fz = Math.cos(actor.headingYaw);
+      carrying.x = actor.group.position.x + fx * 0.58;
+      carrying.z = actor.group.position.z + fz * 0.58;
+      carrying.mesh.position.set(
+        carrying.x,
+        1.02 + Math.abs(Math.sin(elapsed * 8 + carrying.id)) * 0.05,
+        carrying.z,
+      );
+      carrying.mesh.rotation.y = actor.headingYaw;
+      if (Math.hypot(actor.group.position.x, actor.group.position.z) < 1.8) {
+        const pts = carrying.golden ? 4 : 2;
+        scores[pid] = (scores[pid] ?? 0) + pts;
+        teamRescued += 1;
+        audioManager.play('celebrate');
+        arena.spawnBurst(
+          new THREE.Vector3(0, 1.0, 0),
+          carrying.golden ? '#FFD21F' : '#4ADE80',
+          carrying.golden ? 16 : 10,
+        );
+        setStatus(
+          `${actor.participant.name} 救援成功 +${pts}（共 ${teamRescued} 隻）`,
+          1.5,
+        );
+        respawnPet(carrying);
       }
     }
 
@@ -396,6 +592,7 @@ const spawnCoords: [number, number, number][] = [
         scores: { ...scores },
         teamScore: teamTotal,
         objectiveLabel: `協力救援 ${teamRescued} 隻`,
+        statusTag: statusMsg ?? '抱起小動物送回中央帳篷（金色 +4）',
       });
     }
 
@@ -405,6 +602,14 @@ const spawnCoords: [number, number, number][] = [
   return {
     startPlay: () => {
       running = true;
+      for (const [pid, inp] of humanInputs) lastActionCounts.set(pid, inp.actionTriggerCount);
+      callbacks.onHudUpdate({
+        timeRemainingSec: MATCH_DURATION,
+        scores: { ...scores },
+        teamScore: 0,
+        objectiveLabel: '協力救援 0 隻',
+        statusTag: '抱起小動物送回中央帳篷（金色 +4）',
+      });
     },
     resumeAfterHandoff: () => {},
     setHumanInput: (playerId, input) => {
