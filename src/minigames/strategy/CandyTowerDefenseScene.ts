@@ -8,7 +8,6 @@ import type {
   MinigameSceneHandle,
   MinigameScoreEntry,
 } from '../core/types';
-import { computeTeamTotals, detectTeamMode, isTeammate, SOLO_COLOR } from '../core/teamMode';
 import { MinigameArenaBase } from '../scenes/MinigameArenaBase';
 import { box, cloud, cone, cyl, flag, hills, lollipop, mat, mushroom, ringTrim, sphere, torus } from '../scenes/DecorKit';
 
@@ -55,24 +54,6 @@ export function createCandyTowerDefenseScene(options: {
   const ARENA_R = 7.8;
   const MATCH_DURATION = 24;
 
-  // --- 1v3 王者模式（非 1v3 時以下倍率全為 1 / 不啟用，行為與亂鬥相同）---
-  // 王者優勢（保守取值）：砲塔傷害 ×1.8、建/升級冷卻 0.55s→0.33s、
-  // 猛擊範圍 1.85→2.4 / 傷害 1→2 / 冷卻 0.62s→0.45s、移動 +15%、體型 1.2 倍。
-  // 不易失衡的原因：一般史萊姆 HP=1，砲塔 ×1.8 多半是溢傷、擊殺節奏不變，
-  // 只對後期 HP2 史萊姆與 Boss(HP4) 真正加速；史萊姆/Boss 生成節奏照舊。
-  // 城牆存活獎勵是人人一份的非競爭分，王者原始獎勵 ×1.5 補人數差
-  // （×外層結算 2 = 等效三人份），擊殺分仍靠上述優勢去搶。
-  const is1v3 = detectTeamMode(participants) === '1v3';
-  const isSoloP = (p: MinigameParticipant): boolean => is1v3 && !!p.isSolo;
-  const soloIds = new Set(participants.filter(isSoloP).map((p) => p.playerId));
-  const SOLO_TOWER_DMG_MULT = 1.8;
-  const SOLO_BUILD_CD = 0.33;
-  const SOLO_SLAM_CD = 0.45;
-  const SOLO_SLAM_RANGE = 2.4;
-  const SOLO_SLAM_DMG = 2;
-  const SOLO_SPEED_MULT = 1.15;
-  const SOLO_SCALE = 1.2;
-  const SOLO_CITADEL_BONUS_RATE = 1.5;
 
   // Courtyard & Central Candy Cake Citadel
   const floorGeo = arena.trackGeometry(new THREE.CylinderGeometry(ARENA_R, ARENA_R + 0.5, 0.5, 40));
@@ -195,20 +176,6 @@ const spawnCoords: [number, number, number][] = [
     [2.0, 0.05, -2.0],
   ];
   const actors = arena.spawnActors(participants, spawnCoords, 0.88);
-  // 王者體型 1.2 倍只放大視覺；砲台/猛擊判定仍以中心距離計。
-  actors.forEach((a) => {
-    if (isSoloP(a.participant)) a.group.scale.multiplyScalar(SOLO_SCALE);
-  });
-  // 每位玩家出生象限對應的砲台（挑戰者 AI 分工守各自象限，不搶隊友的台）。
-  const preferredPadByPid = new Map<string, number>(
-    participants.map((p, idx) => {
-      const [sx, , sz] = spawnCoords[idx] ?? [0, 0, 0];
-      const padIdx = turretCoords.findIndex(
-        ([tx, tz]) => Math.sign(tx) === Math.sign(sx) && Math.sign(tz) === Math.sign(sz),
-      );
-      return [p.playerId, padIdx] as [string, number];
-    }),
-  );
 
   const scores: Record<string, number> = {};
   const attackCooldowns: Record<string, number> = {};
@@ -229,11 +196,6 @@ const spawnCoords: [number, number, number][] = [
       lastActionCounts.set(p.playerId, 0);
     }
   });
-
-  const teamScoreLabel = (): string => {
-    const [king, challengers] = computeTeamTotals(participants, scores);
-    return `👑王者 ${king} vs 挑戰者 ${challengers}`;
-  };
 
   // Slime invaders
   const slimes: SlimeInvader[] = [];
@@ -379,7 +341,7 @@ const spawnCoords: [number, number, number][] = [
     scores[ownerId] = (scores[ownerId] ?? 0) + slime.points;
     killCounts[ownerId] = (killCounts[ownerId] ?? 0) + 1;
     const who = participants.find((p) => p.playerId === ownerId);
-    const whoLabel = who && isSoloP(who) ? `👑王者 ${who.name}` : (who?.name ?? '');
+    const whoLabel = who?.name ?? '';
     statusTag = slime.isBoss
       ? `${whoLabel} 打倒大史萊姆 +${slime.points}！`
       : `${whoLabel} +${slime.points}`;
@@ -405,16 +367,13 @@ const spawnCoords: [number, number, number][] = [
     if (citadelHp > 0) {
       const bonus = Math.round(citadelHp / 10);
       participants.forEach((p) => {
-        scores[p.playerId] =
-          (scores[p.playerId] ?? 0) +
-          (isSoloP(p) ? Math.round(bonus * SOLO_CITADEL_BONUS_RATE) : bonus);
+        scores[p.playerId] = (scores[p.playerId] ?? 0) + bonus;
       });
     }
     callbacks.onHudUpdate({
       timeRemainingSec: Math.max(0, Math.ceil(timeLeft)),
       scores: { ...scores },
       statusTag: citadelHp > 0 ? `守住了！城牆剩 ${citadelHp}%` : '蛋糕城牆倒了！',
-      ...(is1v3 ? { objectiveLabel: teamScoreLabel() } : {}),
     });
     callbacks.onFinish(
       participants.map((p) => ({
@@ -465,11 +424,9 @@ const spawnCoords: [number, number, number][] = [
       }
       if (tur.fireCooldown <= 0 && target) {
         tur.fireCooldown = Math.max(0.8, 1.75 - tur.level * 0.34);
-        const soloTower = soloIds.has(tur.ownerId);
-        target.hp -= (tur.level >= 3 ? 2 : 1) * (soloTower ? SOLO_TOWER_DMG_MULT : 1);
+        target.hp -= tur.level >= 3 ? 2 : 1;
         // Tracer: burst at muzzle and at impact so shots are readable.
-        // 王者砲塔用金色彈道，方便辨認那座 ×1.8 火力塔。
-        const tracer = soloTower ? SOLO_COLOR : '#38BDF8';
+        const tracer = '#38BDF8';
         arena.spawnBurst(new THREE.Vector3(tur.x, 1.15, tur.z), tracer, 3);
         arena.spawnBurst(target.mesh.position, tracer, 7);
         target.knockX += (target.x / Math.max(1, Math.hypot(target.x, target.z))) * 0.55;
@@ -520,9 +477,7 @@ const spawnCoords: [number, number, number][] = [
     // Player movement & slam / turret activation
     for (const actor of actors) {
       const pid = actor.participant.playerId;
-      const soloActor = isSoloP(actor.participant);
-      const challengerActor = is1v3 && !soloActor;
-      const slamRange = soloActor ? SOLO_SLAM_RANGE : 1.85;
+      const slamRange = 1.85;
       if (attackCooldowns[pid] > 0) attackCooldowns[pid] -= dt;
 
       let mx = 0;
@@ -542,10 +497,7 @@ const spawnCoords: [number, number, number][] = [
         }
       } else {
         const diff = actor.participant.aiDifficulty;
-        const spdMul = Math.min(
-          1,
-          (diff === 'hard' ? 0.97 : diff === 'normal' ? 0.85 : 0.66) * (soloActor ? 1.1 : 1),
-        );
+        const spdMul = diff === 'hard' ? 0.97 : diff === 'normal' ? 0.85 : 0.66;
         const mem = aiMemory.get(pid)!;
         mem.timer -= dt;
         // Re-plan at a human cadence: claim/upgrade a turret when free
@@ -558,48 +510,21 @@ const spawnCoords: [number, number, number][] = [
         let tz = mem.tz;
         let hasTarget = true;
         if (mem.timer <= 0) {
-          // 王者 AI 重新規劃更快（×0.6），積極建塔/升級/搶第二座。
-          mem.timer = (diff === 'hard' ? 0.3 : diff === 'normal' ? 0.5 : 0.85) * (soloActor ? 0.6 : 1);
-          // 挑戰者 AI 一人一座分工（上限 1），王者 AI 上限 2 座；
-          // 升級永遠只碰自己的塔（candidates 只含空台或 ownTurret），
-          // 隊友的塔不會被搶升級（buildable 亦只認 ownerId === pid）。
+          mem.timer = diff === 'hard' ? 0.3 : diff === 'normal' ? 0.5 : 0.85;
+          // AI turret cap: 2 per player; upgrades only ever touch your own
+          // turret (candidates are empty pads or ownTurret).
           const wantsTurret =
-            (soloActor || diff !== 'easy' || Math.random() < 0.45) &&
+            (diff !== 'easy' || Math.random() < 0.45) &&
             (emptyTurrets.length > 0 || ownTurret) &&
-            // 上限只管搶新台；1v3 升級自己的塔不受上限擋（挑戰者 1 座也要能升滿）。
-            (myTurretCount < (challengerActor ? 1 : 2) || (is1v3 && !!ownTurret)) &&
-            slimes.filter((sl) => sl.active).length < (soloActor ? 9 : 7);
-          let candidates =
-            is1v3 && ownTurret && myTurretCount >= (challengerActor ? 1 : 2)
-              ? [ownTurret]
-              : emptyTurrets.length > 0
-                ? emptyTurrets
-                : ownTurret
-                  ? [ownTurret]
-                  : [];
-          if (challengerActor && candidates[0]?.level === 0) {
-            // 不占隊友出生象限的空台（隊友還沒塔時保留給他）；10 秒後隊友
-            // 仍未建才開放，避免空台整場閒置。
-            const unreserved = candidates.filter(
-              (t) =>
-                !participants.some(
-                  (other) =>
-                    isTeammate(actor.participant, other) &&
-                    preferredPadByPid.get(other.playerId) === turrets.indexOf(t) &&
-                    !turrets.some((owned) => owned.ownerId === other.playerId),
-                ),
-            );
-            candidates = unreserved.length > 0 ? unreserved : matchElapsed > 10 ? candidates : [];
-          }
+            myTurretCount < 2 &&
+            slimes.filter((sl) => sl.active).length < 7;
+          const candidates =
+            emptyTurrets.length > 0 ? emptyTurrets : ownTurret ? [ownTurret] : [];
           if (wantsTurret && candidates.length > 0) {
             let best: (typeof turrets)[number] | null = null;
             let bestD = Infinity;
             for (const t of candidates) {
-              // 挑戰者優先守自己象限的砲台，形成分工而非三人擠同一座。
-              const homeBonus =
-                challengerActor && preferredPadByPid.get(pid) === turrets.indexOf(t) ? 10 : 0;
-              const d =
-                Math.hypot(t.x - actor.group.position.x, t.z - actor.group.position.z) - homeBonus;
+              const d = Math.hypot(t.x - actor.group.position.x, t.z - actor.group.position.z);
               if (d < bestD) {
                 bestD = d;
                 best = t;
@@ -642,10 +567,7 @@ const spawnCoords: [number, number, number][] = [
             mx = (dx / d) * spdMul;
             mz = (dz / d) * spdMul;
           }
-          // 王者猛擊範圍大，可提早觸發；但目標是砲台時維持近距離才按，
-          // 免得還沒踩進建塔範圍就先猛擊吃冷卻。
-          const targetIsPad = turrets.some((t) => t.x === tx && t.z === tz);
-          if (d < (soloActor && !targetIsPad ? 1.6 : 1.25) && attackCooldowns[pid] <= 0) wantAction = true;
+          if (d < 1.25 && attackCooldowns[pid] <= 0) wantAction = true;
         }
       }
 
@@ -670,14 +592,14 @@ const spawnCoords: [number, number, number][] = [
             statusTagTimer = 0.8;
           }
         } else if (buildable) {
-          attackCooldowns[pid] = soloActor ? SOLO_BUILD_CD : 0.55;
+          attackCooldowns[pid] = 0.55;
           cooldownTotals[pid] = attackCooldowns[pid];
           pad.ownerId = pid;
           pad.level = Math.min(3, pad.level + 1);
-          pad.padMat.color.set(soloActor ? SOLO_COLOR : actor.participant.colorHex);
+          pad.padMat.color.set(actor.participant.colorHex);
           pad.barrel.visible = true;
-          pad.barrel.scale.setScalar((0.85 + pad.level * 0.16) * (soloActor ? 1.18 : 1));
-          statusTag = `${soloActor ? '👑王者 ' : ''}${actor.participant.name} 砲塔 Lv.${pad.level}！`;
+          pad.barrel.scale.setScalar(0.85 + pad.level * 0.16);
+          statusTag = `${actor.participant.name} 砲塔 Lv.${pad.level}！`;
           statusTagTimer = 1.1;
           audioManager.play(pad.level === 1 ? 'gear' : 'shop');
           fxSuccess(actor, actor.participant.colorHex, 15, 0.9);
@@ -686,7 +608,7 @@ const spawnCoords: [number, number, number][] = [
         } else if (actor.grounded) {
           // Slam: jump now, damage lands with you (timing matters, and the
           // landing shockwave knocks slimes back from the citadel).
-          attackCooldowns[pid] = soloActor ? SOLO_SLAM_CD : 0.62;
+          attackCooldowns[pid] = 0.62;
           cooldownTotals[pid] = attackCooldowns[pid];
           pendingSlams[pid] = true;
           actor.vy = 5.4;
@@ -719,9 +641,9 @@ const spawnCoords: [number, number, number][] = [
               const d = Math.hypot(slime.x - actor.group.position.x, slime.z - actor.group.position.z);
               if (d < slamRange) {
                 hits += 1;
-                slime.hp -= soloActor ? SOLO_SLAM_DMG : 1;
+                slime.hp -= 1;
                 const kd = Math.max(0.25, d);
-                const knock = soloActor ? 4.2 : 3.4;
+                const knock = 3.4;
                 slime.knockX += ((slime.x - actor.group.position.x) / kd) * knock;
                 slime.knockZ += ((slime.z - actor.group.position.z) / kd) * knock;
                 arena.spawnBurst(slime.mesh.position, '#FFB800', 8);
@@ -742,7 +664,7 @@ const spawnCoords: [number, number, number][] = [
               hits > 0 ? 14 : 6,
             );
             if (hits >= 1) {
-              statusTag = `${soloActor ? '👑王者 ' : ''}${actor.participant.name} 猛擊命中 ${hits} 隻！`;
+              statusTag = `${actor.participant.name} 猛擊命中 ${hits} 隻！`;
               statusTagTimer = 1.1;
             } else if (actor.participant.controlType === 'human') {
               statusTag = '猛擊落空，靠近史萊姆再砸';
@@ -754,7 +676,7 @@ const spawnCoords: [number, number, number][] = [
       }
 
       const len = Math.hypot(mx, mz);
-      const topSpeed = 5.2 * (soloActor ? SOLO_SPEED_MULT : 1); // 王者 5.2→5.98
+      const topSpeed = 5.2;
       const targetVx = len > 0.05 ? (mx / Math.max(1, len)) * topSpeed * Math.min(1, len) : 0;
       const targetVz = len > 0.05 ? (mz / Math.max(1, len)) * topSpeed * Math.min(1, len) : 0;
       const accel = actor.grounded ? 14 : 6.5;
@@ -794,7 +716,6 @@ const spawnCoords: [number, number, number][] = [
         timeRemainingSec: Math.ceil(timeLeft),
         scores: { ...scores },
         statusTag: statusTag ?? `蛋糕城牆 HP ${citadelHp}% · 踩砲台啟動，猛擊史萊姆`,
-        ...(is1v3 ? { objectiveLabel: teamScoreLabel() } : {}),
       });
     }
 
@@ -810,14 +731,6 @@ const spawnCoords: [number, number, number][] = [
         a.vx = 0;
         a.vz = 0;
       });
-      if (is1v3) {
-        callbacks.onHudUpdate({
-          timeRemainingSec: MATCH_DURATION,
-          scores: { ...scores },
-          statusTag: '👑王者 1打3：砲塔更痛、猛擊更強！',
-          objectiveLabel: teamScoreLabel(),
-        });
-      }
     },
     resumeAfterHandoff: () => {},
     setHumanInput: (playerId, input) => {
