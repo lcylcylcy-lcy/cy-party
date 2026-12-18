@@ -121,11 +121,13 @@ export interface BoardEnvironmentConfig {
   accentColor: string;
   tileCount: number;
   /**
-   * Suggested match length for this board. When the player picks the board
-   * in setup, totalRounds is raised to at least this value (they can still
-   * lower it afterwards); boards without it keep the global default.
+   * Fixed match settings for this board (li: 每個地圖固定輪數那些東西).
+   * Picking the board locks totalRounds / startingCoins / starPrice to
+   * these values; players no longer adjust them in setup.
    */
-  recommendedRounds?: number;
+  fixedRounds: number;
+  startingCoins: number;
+  starPrice: number;
   description: string;
   mechanicSummary: string;
   mechanicHints: string[];

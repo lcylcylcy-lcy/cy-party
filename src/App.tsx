@@ -1842,7 +1842,7 @@ export default function App() {
     const activeRules =
       safeBoardId === rawRules.boardId
         ? rawRules
-        : { ...rawRules, boardId: safeBoardId };
+        : PartyModeManager.normalizeRules({ ...rawRules, boardId: safeBoardId });
     const finalized = PartyModeManager.validatePlayers(
       validatedPlayers.map((p, idx) => ({
         ...p,
@@ -2633,10 +2633,7 @@ export default function App() {
                       }
                       onConfirmBoardToSetup={(bid) => {
                         handleUpdatePartyRules(
-                          PartyModeManager.getBoardSelectionRuleUpdate(
-                            bid,
-                            partyRulesRef.current.totalRounds,
-                          ),
+                          PartyModeManager.getBoardSelectionRuleUpdate(bid),
                         );
                         setPartySetupStep('players');
                         handleNavigate('player-setup');

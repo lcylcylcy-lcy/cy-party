@@ -10,6 +10,9 @@ export const BOARD_CONFIGS: Record<string, BoardEnvironmentConfig> = {
     themeColor: '#FF2E54',
     accentColor: '#FFD21F',
     tileCount: 30,
+    fixedRounds: 10,
+    startingCoins: 15,
+    starPrice: 20,
     description:
       '經典陽光糖果島嶼！融合糖果城堡、立體木橋、雙瀑布、移動星星商店與豐富事件。',
     mechanicSummary: '雙分岔橋樑 · 移動星星商店 · 經典糖果事件',
@@ -51,6 +54,9 @@ export const BOARD_CONFIGS: Record<string, BoardEnvironmentConfig> = {
     themeColor: '#38BDF8',
     accentColor: '#F472B6',
     tileCount: 32,
+    fixedRounds: 11,
+    startingCoins: 15,
+    starPrice: 20,
     description:
       '飄浮於星光高空的夢幻雲島，連結多層次浮島、天界瀑布與隨回合開關的彩虹橋樑。',
     mechanicSummary: '奇偶輪開關雲橋 · 彈跳雲額外步數 · 多層立體路線',
@@ -97,6 +103,9 @@ export const BOARD_CONFIGS: Record<string, BoardEnvironmentConfig> = {
     themeColor: '#F59E0B',
     accentColor: '#EC4899',
     tileCount: 34,
+    fixedRounds: 12,
+    startingCoins: 20,
+    starPrice: 20,
     description:
       '巨型發條齒輪與滾滾巧克力河交織的糖果工廠，充滿輸送帶加速與高風險焦糖管線。',
     mechanicSummary: '輸送帶推進 · 齒輪輪替變格 · 黑市偷竊商店',
@@ -146,6 +155,9 @@ export const BOARD_CONFIGS: Record<string, BoardEnvironmentConfig> = {
     themeColor: '#06B6D4',
     accentColor: '#A855F7',
     tileCount: 34,
+    fixedRounds: 12,
+    startingCoins: 15,
+    starPrice: 20,
     description:
       '發光珊瑚礁與人魚珍珠宮殿閃耀於深海之中，乘著洋流滑行並收集海珍珠累積倍率。',
     mechanicSummary: '海流推進 · 珍珠貝疊加金幣 · 珊瑚雙向傳送門',
@@ -194,12 +206,14 @@ export const BOARD_CONFIGS: Record<string, BoardEnvironmentConfig> = {
     themeColor: '#7C3AED',
     accentColor: '#F472B6',
     tileCount: 49,
-    recommendedRounds: 15,
+    fixedRounds: 15,
+    startingCoins: 20,
+    starPrice: 20,
     description:
-      '49 格的大型夜間嘉年華（其他地圖 30–34 格）！寬闊環場大道加三條高空支線，適合 15 輪以上的長局慢慢逛完整座樂園。',
-    mechanicSummary: '大圖 · 長局（建議 15 輪）· 旋轉木馬推進 · 煙火獎池隨輪次成長',
+      '49 格的大型夜間嘉年華（其他地圖 30–34 格）！寬闊環場大道加三條高空支線，固定 15 輪長局慢慢逛完整座樂園。',
+    mechanicSummary: '大圖 · 固定 15 輪長局 · 旋轉木馬推進 · 煙火獎池隨輪次成長',
     mechanicHints: [
-      '大圖長局：49 格環場，選圖時會自動把總輪數提高到建議的 15 輪（可再手動調整）',
+      '大圖長局：49 格環場，固定 15 輪、起始 20 金幣、星星 20 金幣',
       '三處岔路：安全大道有商店與幸運格，高空支線獎勵大但有對戰與陷阱（兩條還能少走一步）',
       '旋轉木馬格：依輪次轉圈推進 1–3 步，轉幾步領幾倍金幣',
       '煙火獎池格：獎金隨輪次成長，越晚踩中領越多',

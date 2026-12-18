@@ -9,9 +9,6 @@ import {
 } from '../players/PlayerManager';
 import type { PlayerConfig } from '../players/types';
 
-export const PARTY_ROUND_OPTIONS = [3, 5, 10, 15, 20] as const;
-export const STARTING_COIN_OPTIONS = [10, 15, 20, 30] as const;
-export const STAR_PRICE_OPTIONS = [10, 15, 20, 25] as const;
 
 export const MINIGAME_REWARD_TIER_META: Record<
   MinigameRewardTier,
@@ -34,6 +31,8 @@ export const MINIGAME_REWARD_TIER_META: Record<
   },
 };
 
+// totalRounds / startingCoins / starPrice mirror sunny-candy-island's fixed
+// board settings; normalizeRules always re-derives them from the board config.
 export const DEFAULT_PARTY_RULES: PartyGameRules = {
   boardId: 'sunny-candy-island',
   totalRounds: 10,
@@ -56,21 +55,32 @@ export class PartyModeManager {
   }
 
   /**
-   * Rule update for picking a board in setup. Boards with a
-   * `recommendedRounds` (e.g. the big Moonlight Carnival long-match map)
-   * raise totalRounds to at least the recommendation at pick time; the
-   * player can still lower it afterwards, and the global default is
-   * unchanged for other boards.
+   * Rule update for picking a board in setup. Every board has fixed
+   * rounds / starting coins / star price (li: 每個地圖固定輪數那些東西),
+   * so picking a board locks those three values to the board's settings.
    */
-  static getBoardSelectionRuleUpdate(
-    boardId: string,
-    currentTotalRounds: number,
-  ): Partial<PartyGameRules> {
-    const recommended = BoardRegistry.getConfig(boardId).recommendedRounds;
-    if (typeof recommended === 'number' && currentTotalRounds < recommended) {
-      return { boardId, totalRounds: recommended };
-    }
-    return { boardId };
+  static getBoardSelectionRuleUpdate(boardId: string): Partial<PartyGameRules> {
+    const cfg = BoardRegistry.getConfig(boardId);
+    return {
+      boardId,
+      totalRounds: cfg.fixedRounds,
+      startingCoins: cfg.startingCoins,
+      starPrice: cfg.starPrice,
+    };
+  }
+
+  /** Fixed per-board settings, for display in board select / setup. */
+  static getBoardFixedSettings(boardId: string): {
+    totalRounds: number;
+    startingCoins: number;
+    starPrice: number;
+  } {
+    const cfg = BoardRegistry.getConfig(boardId);
+    return {
+      totalRounds: cfg.fixedRounds,
+      startingCoins: cfg.startingCoins,
+      starPrice: cfg.starPrice,
+    };
   }
 
   static getMinigameRewardTable(tier: MinigameRewardTier): readonly [number, number, number, number] {
@@ -83,20 +93,12 @@ export class PartyModeManager {
     const selectedBoard = boards.find((b) => b.id === raw.boardId && b.status === 'playable');
     const boardId = selectedBoard ? selectedBoard.id : DEFAULT_PARTY_RULES.boardId;
 
-    const totalRounds =
-      typeof raw.totalRounds === 'number' && Number.isFinite(raw.totalRounds)
-        ? Math.max(1, Math.min(30, Math.round(raw.totalRounds)))
-        : DEFAULT_PARTY_RULES.totalRounds;
-
-    const startingCoins =
-      typeof raw.startingCoins === 'number' && Number.isFinite(raw.startingCoins)
-        ? Math.max(0, Math.min(100, Math.round(raw.startingCoins)))
-        : DEFAULT_PARTY_RULES.startingCoins;
-
-    const starPrice =
-      typeof raw.starPrice === 'number' && Number.isFinite(raw.starPrice)
-        ? Math.max(5, Math.min(50, Math.round(raw.starPrice)))
-        : DEFAULT_PARTY_RULES.starPrice;
+    // Rounds / starting coins / star price are fixed per board and cannot
+    // be adjusted by the player; ignore any stored/legacy values.
+    const fixed = PartyModeManager.getBoardFixedSettings(boardId);
+    const totalRounds = fixed.totalRounds;
+    const startingCoins = fixed.startingCoins;
+    const starPrice = fixed.starPrice;
 
     const minigameRewardTier: MinigameRewardTier =
       raw.minigameRewardTier === 'light' || raw.minigameRewardTier === 'rich'

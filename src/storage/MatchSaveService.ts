@@ -242,17 +242,31 @@ export class MatchSaveService {
       });
 
       const totalRounds = Math.max(1, Math.round(finiteOr(saved.totalRounds, base.totalRounds)));
+      // 存檔相容：進行中的舊局保留開局當下的輪數/起始金幣/星星價格，
+      // 不被新版「地圖固定規則」覆蓋（新局才套固定值）。
+      const savedRules = {
+        ...base.rules,
+        totalRounds,
+        startingCoins: Math.max(
+          0,
+          Math.round(finiteOr(saved.rules.startingCoins, base.rules.startingCoins)),
+        ),
+        starPrice: Math.max(
+          1,
+          Math.round(finiteOr(saved.rules.starPrice, base.rules.starPrice)),
+        ),
+      };
       const state: MatchState = {
         ...base,
         ...saved,
-        board,
+        board: { ...board, starPrice: savedRules.starPrice },
         baseBoardTiles:
           Array.isArray(saved.baseBoardTiles) &&
           saved.baseBoardTiles.length === base.baseBoardTiles.length
             ? saved.baseBoardTiles
             : base.baseBoardTiles,
         players,
-        rules: base.rules,
+        rules: savedRules,
         totalRounds,
         currentRound: Math.min(
           totalRounds,
