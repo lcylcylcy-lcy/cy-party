@@ -193,7 +193,7 @@ export function BoardSelectScreen({
                       {cfg.name}
                     </div>
                     <div className="text-[11px] font-bold text-slate-500 tabular-nums mt-0.5">
-                      {cfg.tileCount} 格
+                      {cfg.tileCount} 格 · 固定 {cfg.fixedRounds} 輪
                     </div>
                   </div>
 
@@ -235,12 +235,16 @@ export function BoardSelectScreen({
               </span>
             </div>
             <span className="px-2.5 py-1 rounded-xl bg-slate-100 text-[13px] font-extrabold text-[#0f172a] tabular-nums shrink-0">
-              {activeConfig.tileCount} 格
+              {activeConfig.tileCount} 格 · 固定 {activeConfig.fixedRounds} 輪
             </span>
           </div>
 
           <p className="text-xs landscape:text-[11px] font-bold text-slate-500 leading-snug">
             {activeConfig.mechanicSummary}
+          </p>
+          <p className="text-xs landscape:text-[11px] font-extrabold text-slate-600 tabular-nums leading-snug">
+            固定規則：{activeConfig.fixedRounds} 輪 · 起始 {activeConfig.startingCoins} 金幣 ·
+            星星 {activeConfig.starPrice} 金幣
           </p>
 
           {/* Feature Icons */}

@@ -4,10 +4,7 @@ import { BoardRegistry } from '../board/BoardRegistry';
 import type { PartyGameRules } from '../match/MatchData';
 import {
   MINIGAME_REWARD_TIER_META,
-  PARTY_ROUND_OPTIONS,
   PartyModeManager,
-  STAR_PRICE_OPTIONS,
-  STARTING_COIN_OPTIONS,
 } from '../party/PartyModeManager';
 import {
   CHARACTER_PRESETS,
@@ -455,7 +452,7 @@ export function PlayerSetupScreen({
                       );
                       onPlaySfx('confirm');
                       onUpdateRules(
-                        PartyModeManager.getBoardSelectionRuleUpdate(picked, rules.totalRounds),
+                        PartyModeManager.getBoardSelectionRuleUpdate(picked),
                       );
                     }}
                     className="min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[32px] px-3 [@media(orientation:landscape)_and_(max-height:500px)]:px-2 py-1 rounded-xl bg-amber-50 border border-amber-200 text-[13px] font-extrabold text-amber-900 flex items-center gap-1 cursor-pointer"
@@ -494,7 +491,7 @@ export function PlayerSetupScreen({
                         if (!unlock.unlocked) return;
                         onPlaySfx('tap');
                         onUpdateRules(
-                          PartyModeManager.getBoardSelectionRuleUpdate(board.id, rules.totalRounds),
+                          PartyModeManager.getBoardSelectionRuleUpdate(board.id),
                         );
                       }}
                       className={`game-card-soft text-left p-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:p-1.5 rounded-2xl flex items-center justify-between gap-2 transition ${
@@ -525,7 +522,7 @@ export function PlayerSetupScreen({
                           </div>
                           <div className="text-xs [@media(orientation:landscape)_and_(max-height:500px)]:text-[11px] font-bold text-slate-500 truncate tabular-nums">
                             {unlock.unlocked
-                              ? `${board.tileCount} 格${board.recommendedRounds ? ` · 建議 ${board.recommendedRounds} 輪` : ''}`
+                              ? `${board.tileCount} 格 · 固定 ${board.fixedRounds} 輪`
                               : unlock.progressText}
                           </div>
                         </div>
@@ -556,27 +553,11 @@ export function PlayerSetupScreen({
                 <div className="flex items-center justify-between text-[13px] font-extrabold text-[#0f172a]">
                   <span className="flex items-center gap-1.5">
                     <SparkleMagicIcon3D className="w-4 h-4" />
-                    <span>總輪數</span>
+                    <span>固定輪數</span>
                   </span>
                   <span className="text-[#FF2E54] tabular-nums">{rules.totalRounds} 輪</span>
                 </div>
-                <div className="flex flex-wrap gap-1">
-                  {PARTY_ROUND_OPTIONS.map((r) => (
-                    <button
-                      key={r}
-                      type="button"
-                      onClick={() => {
-                        onPlaySfx('tap');
-                        onUpdateRules({ totalRounds: r });
-                      }}
-                      className={`game-btn min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[32px] px-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:px-2 rounded-xl text-sm [@media(orientation:landscape)_and_(max-height:500px)]:text-[13px] font-extrabold cursor-pointer tabular-nums ${
-                        rules.totalRounds === r ? 'game-btn-sky' : 'game-btn-cream'
-                      }`}
-                    >
-                      {r}
-                    </button>
-                  ))}
-                </div>
+                <div className="text-xs font-bold text-slate-500">依地圖大小固定，不用調整</div>
               </div>
 
               {/* Starting Coins */}
@@ -588,23 +569,7 @@ export function PlayerSetupScreen({
                   </span>
                   <span className="text-amber-700 tabular-nums">{rules.startingCoins}</span>
                 </div>
-                <div className="flex flex-wrap gap-1">
-                  {STARTING_COIN_OPTIONS.map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      onClick={() => {
-                        onPlaySfx('tap');
-                        onUpdateRules({ startingCoins: c });
-                      }}
-                      className={`game-btn min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[32px] px-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:px-2 rounded-xl text-sm [@media(orientation:landscape)_and_(max-height:500px)]:text-[13px] font-extrabold cursor-pointer tabular-nums ${
-                        rules.startingCoins === c ? 'game-btn-gold' : 'game-btn-cream'
-                      }`}
-                    >
-                      {c}
-                    </button>
-                  ))}
-                </div>
+                <div className="text-xs font-bold text-slate-500">依地圖固定</div>
               </div>
 
               {/* Star Price */}
@@ -616,23 +581,7 @@ export function PlayerSetupScreen({
                   </span>
                   <span className="text-amber-700 tabular-nums">{rules.starPrice} 金幣</span>
                 </div>
-                <div className="flex flex-wrap gap-1">
-                  {STAR_PRICE_OPTIONS.map((sp) => (
-                    <button
-                      key={sp}
-                      type="button"
-                      onClick={() => {
-                        onPlaySfx('tap');
-                        onUpdateRules({ starPrice: sp });
-                      }}
-                      className={`game-btn min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[32px] px-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:px-2 rounded-xl text-sm [@media(orientation:landscape)_and_(max-height:500px)]:text-[13px] font-extrabold cursor-pointer tabular-nums ${
-                        rules.starPrice === sp ? 'game-btn-gold' : 'game-btn-cream'
-                      }`}
-                    >
-                      {sp}
-                    </button>
-                  ))}
-                </div>
+                <div className="text-xs font-bold text-slate-500">依地圖固定</div>
               </div>
 
               {/* Minigame Reward Tier */}
