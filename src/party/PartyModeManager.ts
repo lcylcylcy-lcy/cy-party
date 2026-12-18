@@ -1,3 +1,4 @@
+import { BoardRegistry } from '../board/BoardRegistry';
 import { BoardSystem } from '../board/BoardSystem';
 import type { BoardDefinition, BoardThemeDefinition } from '../board/types';
 import type { MinigameRewardTier, PartyGameRules } from '../match/MatchData';
@@ -52,6 +53,24 @@ export interface PartyMatchLaunchConfig {
 export class PartyModeManager {
   static getAvailableBoards(): BoardThemeDefinition[] {
     return BoardSystem.getPlannedBoards();
+  }
+
+  /**
+   * Rule update for picking a board in setup. Boards with a
+   * `recommendedRounds` (e.g. the big Moonlight Carnival long-match map)
+   * raise totalRounds to at least the recommendation at pick time; the
+   * player can still lower it afterwards, and the global default is
+   * unchanged for other boards.
+   */
+  static getBoardSelectionRuleUpdate(
+    boardId: string,
+    currentTotalRounds: number,
+  ): Partial<PartyGameRules> {
+    const recommended = BoardRegistry.getConfig(boardId).recommendedRounds;
+    if (typeof recommended === 'number' && currentTotalRounds < recommended) {
+      return { boardId, totalRounds: recommended };
+    }
+    return { boardId };
   }
 
   static getMinigameRewardTable(tier: MinigameRewardTier): readonly [number, number, number, number] {
