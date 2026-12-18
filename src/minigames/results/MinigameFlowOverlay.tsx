@@ -173,7 +173,7 @@ export function MinigameFlowOverlay({
   }
 
   // 2. Cover Intro Card — 圖文玩法介紹（目的／操作步驟／得分提示／分隊），
-  // 按「開始」或自動倒數結束才進 3-2-1 倒數（見 MinigameIntro）。
+  // 按「開始」才進 3-2-1 倒數（真人局不自動開始，見 MinigameIntro）。
   if (phase === 'cover-intro') {
     return (
       <MinigameIntro
