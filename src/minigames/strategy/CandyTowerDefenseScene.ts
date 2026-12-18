@@ -245,6 +245,90 @@ const spawnCoords: [number, number, number][] = [
     arena.spawnBurst(mesh.position.clone(), isBoss ? '#A855F7' : '#84CC16', isBoss ? 10 : 5);
   }
 
+
+  // --- Action-button feedback: ring pulse / squash on success, grey-red
+  // ring shake on a failed press (human only), proximity & cooldown ring ---
+  interface ActionFx { pulse: number; squash: number; deny: number; denySoundCd: number; baseColor: THREE.Color }
+  const actionFx = new Map<string, ActionFx>();
+  actors.forEach((a) => actionFx.set(a.participant.playerId, {
+    pulse: 0, squash: 0, deny: 0, denySoundCd: 0,
+    baseColor: new THREE.Color(a.participant.colorHex),
+  }));
+  const FX_GREY = new THREE.Color('#94A3B8');
+  const FX_WHITE = new THREE.Color('#FFFFFF');
+  const FX_RED = new THREE.Color('#EF4444');
+  type ActorT = (typeof actors)[number];
+  function fxSuccess(actor: ActorT, color: string, count = 12, height = 0.9): void {
+    const fx = actionFx.get(actor.participant.playerId);
+    if (fx) { fx.pulse = 0.38; fx.squash = 0.34; fx.deny = 0; }
+    arena.spawnBurst(actor.group.position.clone().add(new THREE.Vector3(0, height, 0)), color, count);
+    arena.spawnBurst(actor.group.position.clone().add(new THREE.Vector3(0, 0.18, 0)), '#FFFFFF', 5);
+  }
+  function fxShake(actor: ActorT): void {
+    const fx = actionFx.get(actor.participant.playerId);
+    if (fx) fx.deny = 0.42;
+  }
+  function fxDeny(actor: ActorT): void {
+    // Callers gate this to human players: AI never gets deny prompts/sounds.
+    const fx = actionFx.get(actor.participant.playerId);
+    if (!fx) return;
+    fx.deny = 0.42;
+    if (fx.denySoundCd <= 0) { fx.denySoundCd = 0.28; audioManager.play('back'); }
+    arena.spawnBurst(actor.group.position.clone().add(new THREE.Vector3(0, 0.35, 0)), '#94A3B8', 5);
+  }
+  function fxUpdate(
+    actor: ActorT, dt: number, elapsed: number,
+    opts: { baseScale?: number; readyFrac?: number; near?: boolean } = {},
+  ): void {
+    const fx = actionFx.get(actor.participant.playerId);
+    if (!fx) return;
+    fx.pulse = Math.max(0, fx.pulse - dt);
+    fx.squash = Math.max(0, fx.squash - dt);
+    fx.deny = Math.max(0, fx.deny - dt);
+    fx.denySoundCd = Math.max(0, fx.denySoundCd - dt);
+    const base = opts.baseScale ?? 1;
+    const ringMat = actor.ringMesh.material as THREE.MeshBasicMaterial;
+    let scale = base;
+    let opacity = 0.92;
+    ringMat.color.copy(fx.baseColor);
+    if (opts.readyFrac !== undefined && opts.readyFrac < 1) {
+      const f = THREE.MathUtils.clamp(opts.readyFrac, 0, 1);
+      scale = base * (0.55 + 0.45 * f);
+      opacity = 0.3 + 0.62 * f;
+      ringMat.color.copy(FX_GREY).lerp(fx.baseColor, f);
+    } else if (opts.near) {
+      const p = 0.5 + 0.5 * Math.sin(elapsed * 7);
+      scale = base * (1.22 + p * 0.14);
+      opacity = 1;
+      ringMat.color.copy(fx.baseColor).lerp(FX_WHITE, 0.35 + p * 0.3);
+    }
+    if (fx.pulse > 0) {
+      const k = fx.pulse / 0.38;
+      scale = base * (1 + k * 0.95);
+      opacity = 1;
+      ringMat.color.copy(fx.baseColor).lerp(FX_WHITE, k * 0.55);
+    }
+    actor.ringMesh.position.x = 0;
+    if (fx.deny > 0) {
+      const k = fx.deny / 0.42;
+      scale = base * (0.92 + Math.sin(elapsed * 55) * 0.08 * k);
+      opacity = 0.45 + 0.5 * Math.abs(Math.sin(elapsed * 28));
+      ringMat.color.copy(Math.sin(elapsed * 28) > 0 ? FX_RED : FX_GREY);
+      actor.ringMesh.position.x = Math.sin(elapsed * 70) * 0.09 * k;
+    }
+    actor.ringMesh.scale.setScalar(scale);
+    ringMat.opacity = opacity;
+    const root = actor.model.joints.root;
+    if (fx.squash > 0) {
+      const s = Math.sin((1 - fx.squash / 0.34) * Math.PI);
+      root.scale.set(1 - 0.13 * s, 1 + 0.24 * s, 1 - 0.13 * s);
+    } else {
+      root.scale.set(1, 1, 1);
+    }
+    root.position.x = fx.deny > 0 ? Math.sin(elapsed * 70) * 0.05 * (fx.deny / 0.42) : 0;
+  }
+
+  const cooldownTotals: Record<string, number> = {};
   let running = false;
   let finished = false;
   let timeLeft = MATCH_DURATION;
@@ -376,6 +460,17 @@ const spawnCoords: [number, number, number][] = [
       }
     }
 
+    // Pad highlight: a pad a human can build/upgrade right now glows.
+    for (const tur of turrets) {
+      const humanNear = actors.some(
+        (a) => a.participant.controlType === 'human' &&
+          Math.hypot(a.group.position.x - tur.x, a.group.position.z - tur.z) < 1.0 &&
+          (tur.level === 0 || tur.ownerId === a.participant.playerId) && tur.level < 3,
+      );
+      tur.padMat.emissive.set('#FDE68A');
+      tur.padMat.emissiveIntensity = humanNear ? 0.55 + 0.35 * Math.sin(elapsed * 7) : 0;
+    }
+
     // Player movement & slam / turret activation
     for (const actor of actors) {
       const pid = actor.participant.playerId;
@@ -469,14 +564,29 @@ const spawnCoords: [number, number, number][] = [
         }
       }
 
-      if (wantAction && attackCooldowns[pid] <= 0) {
+      if (wantAction && attackCooldowns[pid] > 0) {
+        if (actor.participant.controlType === 'human') {
+          fxDeny(actor);
+          statusTag = '冷卻中，等腳下光圈恢復再按';
+          statusTagTimer = 0.7;
+        }
+      } else if (wantAction) {
         // Turret pads: build on empty, upgrade only your own. Standing on
         // someone else's pad falls through to a slam instead of stealing it.
         const pad = turrets.find(
           (tur) => Math.hypot(actor.group.position.x - tur.x, actor.group.position.z - tur.z) < 1.0,
         );
-        if (pad && (pad.level === 0 || pad.ownerId === pid) && pad.level < 3) {
+        const buildable = pad && (pad.level === 0 || pad.ownerId === pid) && pad.level < 3;
+        if (buildable && !actor.grounded) {
+          // No building mid-slam; tell the human instead of silently eating it.
+          if (actor.participant.controlType === 'human') {
+            fxDeny(actor);
+            statusTag = '落地後再建砲塔';
+            statusTagTimer = 0.8;
+          }
+        } else if (buildable) {
           attackCooldowns[pid] = 0.55;
+          cooldownTotals[pid] = 0.55;
           pad.ownerId = pid;
           pad.level = Math.min(3, pad.level + 1);
           pad.padMat.color.set(actor.participant.colorHex);
@@ -484,17 +594,28 @@ const spawnCoords: [number, number, number][] = [
           pad.barrel.scale.setScalar(0.85 + pad.level * 0.16);
           statusTag = `${actor.participant.name} 砲塔 Lv.${pad.level}！`;
           statusTagTimer = 1.1;
-          audioManager.play('shop');
+          audioManager.play(pad.level === 1 ? 'gear' : 'shop');
+          fxSuccess(actor, actor.participant.colorHex, 15, 0.9);
           arena.emitEffect('item-use', new THREE.Vector3(pad.x, 0.8, pad.z), actor.participant.colorHex);
-          arena.spawnBurst(new THREE.Vector3(pad.x, 0.6, pad.z), actor.participant.colorHex, 12);
+          arena.spawnBurst(new THREE.Vector3(pad.x, 0.6, pad.z), actor.participant.colorHex, 14);
         } else if (actor.grounded) {
           // Slam: jump now, damage lands with you (timing matters, and the
           // landing shockwave knocks slimes back from the citadel).
           attackCooldowns[pid] = 0.62;
+          cooldownTotals[pid] = 0.62;
           pendingSlams[pid] = true;
           actor.vy = 5.4;
           actor.grounded = false;
+          fxSuccess(actor, '#FDE68A', 9, 0.25);
+          if (pad && actor.participant.controlType === 'human') {
+            statusTag = pad.level >= 3 ? '砲塔已滿級，改為猛擊！' : '這是別人的砲塔，改為猛擊！';
+            statusTagTimer = 1.0;
+          }
           audioManager.play('jump');
+        } else if (actor.participant.controlType === 'human') {
+          fxDeny(actor);
+          statusTag = '還在空中，落地再猛擊';
+          statusTagTimer = 0.8;
         }
       }
 
@@ -521,17 +642,27 @@ const spawnCoords: [number, number, number][] = [
                 if (slime.hp <= 0) awardKill(slime, pid);
               }
             }
-            arena.emitEffect(
-              hits >= 2 ? 'mg-combo' : 'mg-score',
-              actor.group.position.clone().add(new THREE.Vector3(0, 0.4, 0)),
-              actor.participant.colorHex,
+            if (hits > 0) {
+              arena.emitEffect(
+                hits >= 2 ? 'mg-combo' : 'mg-score',
+                actor.group.position.clone().add(new THREE.Vector3(0, 0.4, 0)),
+                actor.participant.colorHex,
+              );
+            }
+            fxSuccess(actor, hits > 0 ? '#FFB800' : '#94A3B8', hits > 0 ? 15 : 7, 0.25);
+            arena.spawnBurst(
+              actor.group.position.clone().add(new THREE.Vector3(0, 0.2, 0)),
+              hits > 0 ? '#FDE68A' : '#94A3B8',
+              hits > 0 ? 14 : 6,
             );
-            arena.spawnBurst(actor.group.position.clone().add(new THREE.Vector3(0, 0.2, 0)), '#FDE68A', 12);
-            if (hits >= 2) {
+            if (hits >= 1) {
               statusTag = `${actor.participant.name} 猛擊命中 ${hits} 隻！`;
               statusTagTimer = 1.1;
+            } else if (actor.participant.controlType === 'human') {
+              statusTag = '猛擊落空，靠近史萊姆再砸';
+              statusTagTimer = 0.9;
             }
-            audioManager.play('confirm');
+            audioManager.play('hammer-slam');
           }
         }
       }
@@ -543,7 +674,17 @@ const spawnCoords: [number, number, number][] = [
       actor.vx = THREE.MathUtils.damp(actor.vx, targetVx, accel, dt);
       actor.vz = THREE.MathUtils.damp(actor.vz, targetVz, accel, dt);
       if (len > 0.12) actor.headingYaw = Math.atan2(targetVx, targetVz);
-      actor.ringMesh.scale.setScalar(attackCooldowns[pid] > 0 ? 0.78 : 1.08);
+      fxUpdate(actor, dt, elapsed, {
+        baseScale: 1.08,
+        readyFrac: cooldownTotals[pid] ? 1 - Math.max(0, attackCooldowns[pid]) / cooldownTotals[pid] : 1,
+        near: actor.participant.controlType === 'human' && attackCooldowns[pid] <= 0 && (
+          turrets.some((tur) =>
+            Math.hypot(actor.group.position.x - tur.x, actor.group.position.z - tur.z) < 1.0 &&
+            (tur.level === 0 || tur.ownerId === pid) && tur.level < 3) ||
+          slimes.some((s) => s.active &&
+            Math.hypot(s.x - actor.group.position.x, s.z - actor.group.position.z) < 1.85)
+        ),
+      });
 
       actor.group.position.x += actor.vx * dt;
       actor.group.position.z += actor.vz * dt;
