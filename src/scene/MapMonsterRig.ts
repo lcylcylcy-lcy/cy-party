@@ -22,6 +22,7 @@ const HOVER_Y: Record<MapMonsterEffectKind, number> = {
   'storm-blowback': 1.55,
   'claw-swap': 1.05,
   'octopus-grab': 0.85,
+  'clown-juggle': 0.95,
 };
 
 function mat(color: string, opts: Partial<THREE.MeshStandardMaterialParameters> = {}) {
@@ -359,11 +360,126 @@ function buildOctopusMonster(): BuiltMonster {
   };
 }
 
+function buildClownMonster(): BuiltMonster {
+  const g = new THREE.Group();
+  // Round striped body.
+  const body = mesh(new THREE.SphereGeometry(0.46, 22, 18), mat('#7C3AED', { roughness: 0.45 }), 0, -0.18, 0);
+  body.scale.y = 1.05;
+  g.add(body);
+  for (let i = 0; i < 3; i++) {
+    const stripe = mesh(
+      new THREE.TorusGeometry(0.44 - Math.abs(i - 1) * 0.06, 0.05, 8, 26),
+      mat(i % 2 === 0 ? '#F472B6' : '#FFD21F'),
+      0,
+      -0.38 + i * 0.22,
+      0,
+    );
+    stripe.rotation.x = Math.PI / 2;
+    g.add(stripe);
+  }
+  // Ruffle collar.
+  const collar = mesh(new THREE.TorusGeometry(0.3, 0.13, 10, 20), mat('#FFF7ED', { roughness: 0.7 }), 0, 0.3, 0);
+  collar.rotation.x = Math.PI / 2;
+  collar.scale.z = 0.55;
+  g.add(collar);
+  // White face, red nose, grin.
+  const head = mesh(new THREE.SphereGeometry(0.38, 24, 18), mat('#FFFDF8', { roughness: 0.35 }), 0, 0.68, 0);
+  g.add(head);
+  const nose = mesh(
+    new THREE.SphereGeometry(0.13, 14, 12),
+    mat('#FF2E54', { emissive: '#A4133C', emissiveIntensity: 0.35, roughness: 0.25 }),
+    0,
+    0.64,
+    0.36,
+  );
+  g.add(nose);
+  addEyes(g, 0.82, 0.31, 0.15, 0.085);
+  const grin = mesh(new THREE.TorusGeometry(0.16, 0.04, 8, 18, Math.PI), mat('#FF2E54'), 0, 0.52, 0.33);
+  grin.rotation.z = Math.PI;
+  g.add(grin);
+  for (const side of [-1, 1]) {
+    const cheek = mesh(new THREE.SphereGeometry(0.09, 10, 8), mat('#F9A8D4'), side * 0.26, 0.56, 0.27);
+    cheek.scale.z = 0.4;
+    g.add(cheek);
+  }
+  // Rainbow wig puffs.
+  const wigColors = ['#FF2E54', '#FFB800', '#10B981', '#38BDF8', '#A855F7'];
+  const wigPuffs: THREE.Mesh[] = [];
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2;
+    const puff = mesh(
+      new THREE.SphereGeometry(0.16, 12, 10),
+      mat(wigColors[i % wigColors.length], { roughness: 0.6 }),
+      Math.cos(a) * 0.34,
+      0.92 + Math.sin(a * 2) * 0.05,
+      Math.sin(a) * 0.34,
+    );
+    wigPuffs.push(puff);
+    g.add(puff);
+  }
+  // Party hat with pompom.
+  const hat = mesh(new THREE.ConeGeometry(0.24, 0.55, 16), mat('#F472B6', { roughness: 0.4 }), 0, 1.28, 0);
+  hat.rotation.z = 0.14;
+  const pompom = mesh(new THREE.SphereGeometry(0.11, 12, 10), mat('#FFD21F', { emissive: '#B8860B', emissiveIntensity: 0.4 }), -0.08, 1.58, 0);
+  g.add(hat, pompom);
+  // Bowtie.
+  for (const side of [-1, 1]) {
+    const wing = mesh(new THREE.ConeGeometry(0.13, 0.3, 10), mat('#FFD21F'), side * 0.17, 0.18, 0.4);
+    wing.rotation.z = side * (Math.PI / 2);
+    wing.scale.z = 0.45;
+    g.add(wing);
+  }
+  // Arms raised for juggling + big shoes.
+  const arms: THREE.Group[] = [];
+  for (const side of [-1, 1]) {
+    const arm = new THREE.Group();
+    arm.position.set(side * 0.42, 0.02, 0);
+    const limb = mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.55, 10), mat('#7C3AED'), side * 0.2, 0.22, 0);
+    limb.rotation.z = side * -0.75;
+    const hand = mesh(new THREE.SphereGeometry(0.13, 12, 10), mat('#FFFDF8'), side * 0.42, 0.44, 0);
+    arm.add(limb, hand);
+    arms.push(arm);
+    g.add(arm);
+    const shoe = mesh(new THREE.SphereGeometry(0.19, 14, 10), mat('#FF2E54', { roughness: 0.3 }), side * 0.24, -0.68, 0.14);
+    shoe.scale.set(1, 0.55, 1.6);
+    g.add(shoe);
+  }
+  // Juggling balls orbiting overhead.
+  const balls: THREE.Mesh[] = [];
+  const ballColors = ['#FFD21F', '#38BDF8', '#F472B6', '#10B981'];
+  for (let i = 0; i < 4; i++) {
+    const ball = mesh(
+      new THREE.SphereGeometry(0.13, 14, 12),
+      mat(ballColors[i], { emissive: ballColors[i], emissiveIntensity: 0.35, roughness: 0.25 }),
+    );
+    balls.push(ball);
+    g.add(ball);
+  }
+  return {
+    group: g,
+    animate: (t) => {
+      balls.forEach((ball, i) => {
+        const phase = t * 3.4 + (i / balls.length) * Math.PI * 2;
+        ball.position.set(Math.cos(phase) * 0.62, 1.05 + Math.abs(Math.sin(phase)) * 0.55, Math.sin(phase) * 0.3);
+      });
+      arms[0].rotation.z = Math.sin(t * 6.8) * 0.22;
+      arms[1].rotation.z = Math.sin(t * 6.8 + Math.PI) * 0.22;
+      head.rotation.z = Math.sin(t * 3.4) * 0.12;
+      wigPuffs.forEach((puff, i) => {
+        const s = 1 + Math.sin(t * 6.8 + i * 0.9) * 0.1;
+        puff.scale.setScalar(s);
+      });
+      pompom.position.y = 1.58 + Math.abs(Math.sin(t * 6.8)) * 0.06;
+    },
+  };
+}
+
 const BUILDERS: Record<MapMonsterEffectKind, () => BuiltMonster> = {
   'candy-bounce': buildCandyMonster,
   'storm-blowback': buildStormMonster,
   'claw-swap': buildClawMonster,
   'octopus-grab': buildOctopusMonster,
+  'clown-juggle': buildClownMonster,
 };
 
 export class MapMonsterRig {

@@ -232,6 +232,10 @@ export class BoardGameScene {
   private actors = new Map<string, BoardActor>();
   private ringGeo: THREE.RingGeometry;
   private ringMaterials: THREE.Material[] = [];
+  private bananaTrapGroup: THREE.Group | null = null;
+  private bananaTrapGeometries: THREE.BufferGeometry[] = [];
+  private bananaTrapMaterials: THREE.Material[] = [];
+  private bananaTrapKey = '';
   private hemiLight: THREE.HemisphereLight | null = null;
   private sunLight: THREE.DirectionalLight | null = null;
   private rimLight: THREE.DirectionalLight | null = null;
@@ -423,6 +427,59 @@ export class BoardGameScene {
 
   setDynamicMechanicState(blockedTileIds: string[], round: number): void {
     this.island.setDynamicMechanicState?.(blockedTileIds, round);
+  }
+
+  /** 香蕉皮陷阱標記：每格一個黃色果皮，同步自 MatchState.bananaTraps。 */
+  setBananaTraps(traps: { tileId: string; ownerId: string }[]): void {
+    const key = traps.map((t) => `${t.tileId}:${t.ownerId}`).sort().join('|');
+    if (key === this.bananaTrapKey) return;
+    this.bananaTrapKey = key;
+    this.clearBananaTrapMeshes();
+    if (traps.length === 0) return;
+    const group = new THREE.Group();
+    const peelMat = new THREE.MeshStandardMaterial({
+      color: '#FFD21F',
+      emissive: '#F59F00',
+      emissiveIntensity: 0.35,
+      roughness: 0.35,
+      metalness: 0.15,
+    });
+    const stemMat = new THREE.MeshStandardMaterial({ color: '#65A30D', roughness: 0.5 });
+    this.bananaTrapMaterials.push(peelMat, stemMat);
+    const stripGeo = new THREE.ConeGeometry(0.1, 0.5, 8);
+    stripGeo.scale(1, 1, 0.45);
+    const stemGeo = new THREE.CylinderGeometry(0.032, 0.045, 0.2, 8);
+    this.bananaTrapGeometries.push(stripGeo, stemGeo);
+    for (const trap of traps) {
+      const tile = this.board.tiles.find((t) => t.id === trap.tileId);
+      if (!tile) continue;
+      const peel = new THREE.Group();
+      peel.position.set(tile.position[0] + 0.34, tile.position[1] + 0.2, tile.position[2] + 0.34);
+      for (let i = 0; i < 4; i++) {
+        const strip = new THREE.Mesh(stripGeo, peelMat);
+        const ang = (i / 4) * Math.PI * 2 + 0.4;
+        strip.position.set(Math.cos(ang) * 0.18, 0.08, Math.sin(ang) * 0.18);
+        strip.rotation.set(Math.sin(ang) * 1.15, 0, -Math.cos(ang) * 1.15);
+        peel.add(strip);
+      }
+      const stem = new THREE.Mesh(stemGeo, stemMat);
+      stem.position.y = 0.18;
+      peel.add(stem);
+      group.add(peel);
+    }
+    this.bananaTrapGroup = group;
+    this.scene.add(group);
+  }
+
+  private clearBananaTrapMeshes(): void {
+    if (this.bananaTrapGroup) {
+      this.scene.remove(this.bananaTrapGroup);
+      this.bananaTrapGroup = null;
+    }
+    this.bananaTrapGeometries.forEach((g) => g.dispose());
+    this.bananaTrapMaterials.forEach((m) => m.dispose());
+    this.bananaTrapGeometries = [];
+    this.bananaTrapMaterials = [];
   }
 
   private initPlayers(players: PlayerConfig[], initialTilePositions: Record<string, string>): void {
@@ -2181,6 +2238,7 @@ export class BoardGameScene {
     this.actors.clear();
     this.ringGeo.dispose();
     this.ringMaterials.forEach((m) => m.dispose());
+    this.clearBananaTrapMeshes();
 
     this.exitPodiumCeremony(false);
     this.particles.dispose();
