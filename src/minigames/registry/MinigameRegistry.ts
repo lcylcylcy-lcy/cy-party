@@ -8,7 +8,7 @@ import { createMemoryMazeScene } from '../memory/MemoryMazeScene';
 import { createCandyKartRushScene } from '../racing/CandyKartRushScene';
 import { createSnowSlideScene } from '../racing/SnowSlideScene';
 import { createBumpArenaScene } from '../scenes/BumpArenaScene';
-import { createCoinRushScene } from '../scenes/CoinRushScene';
+import { createLawnMowerScene } from '../scenes/LawnMowerScene';
 import { createMemoryFlipScene } from '../scenes/MemoryFlipScene';
 import { createObstacleDodgeScene } from '../scenes/ObstacleDodgeScene';
 import { createRhythmReactionScene } from '../scenes/RhythmReactionScene';
@@ -22,24 +22,26 @@ export interface RegisteredMinigame {
 
 const REGISTRY: RegisteredMinigame[] = [
   {
+    // Id kept as 'coin-rush' for save/pending-minigame compatibility;
+    // the game itself is now 割草大作戰 (replaced 搶金幣大作戰).
     definition: {
       id: 'coin-rush',
-      name: '搶金幣大作戰',
+      name: '割草大作戰',
       category: 'all-vs-all',
       categoryLabel: '全員搶分',
       minPlayers: 1,
       maxPlayers: 4,
-      durationSeconds: 22,
+      durationSeconds: 50,
       controlKind: 'joystick-action',
-      shortControlHint: '搖桿移動 · 跳躍衝刺搶星幣',
-      actionLabel: '跳衝刺',
-      previewTag: '草地奪幣',
+      shortControlHint: '割草裝滿回家卸貨才得分 · 跑錯家分數送人 · 金草 +3',
+      actionLabel: '衝刺',
+      previewTag: '草坪割草',
       selectionWeight: 1,
-      accentHex: '#FFB800',
-      secondaryHex: '#FF9200',
-      badgeText: '+3 星幣',
+      accentHex: '#22C55E',
+      secondaryHex: '#15803D',
+      badgeText: '金草 +3',
     },
-    createScene: createCoinRushScene,
+    createScene: createLawnMowerScene,
   },
   {
     definition: {
