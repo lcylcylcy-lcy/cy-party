@@ -130,6 +130,13 @@ export interface MatchState {
   branchOptions: BoardTileDefinition[];
   branchPreviews: BranchPreviewOption[];
   resolvedStarThisStep: boolean;
+  /**
+   * True once the current player has bought a star during this turn.
+   * Hard per-turn purchase limit: even if the relocated star (or a warp /
+   * extra-steps chain) is reached again with steps to spare, no second
+   * star-shop prompt opens until the next player's turn.
+   */
+  starBoughtThisTurn: boolean;
   battleDuel: BattleDuelState | null;
   lastMinigameId: MinigameId | null;
   pendingMinigameId: MinigameId | null;
@@ -161,6 +168,50 @@ export interface RankedMatchResult {
 
 const MAX_INVENTORY = 3;
 const PASS_START_BONUS = 5;
+
+/**
+ * Star-shop relocation spacing rules (see pickRelocatedStarTile).
+ *
+ * The old rule picked uniformly at random among the other candidate tiles,
+ * and several candidate pairs sit 1-3 tiles apart (e.g. factory f30->f12 is
+ * a single directed step), so a bought star routinely respawned right in
+ * front of the buyer or the next player and two stars were bought back to
+ * back. The replacement guarantees, whenever the board data allows it:
+ *
+ * 1. Previous-segment separation (hard): the new star is at least
+ *    STAR_RELOCATION_MIN_PREVIOUS_SEGMENT_TILES undirected tiles from the
+ *    tile it just left, so it never reappears in the same board segment.
+ *    Every current map has at least two such candidates from any star tile.
+ * 2. Player spacing (target): at least STAR_RELOCATION_MIN_PLAYER_STEPS
+ *    directed steps (the walk each player still needs) and at least
+ *    STAR_RELOCATION_MIN_PLAYER_SEGMENT_TILES undirected tiles from every
+ *    player's current tile. On a ~30-tile board with 4 players spread out
+ *    this is not always attainable from the 5 candidate tiles, so when no
+ *    candidate meets both minima the farthest-from-the-nearest-player
+ *    candidate wins (maximin) instead of a random nearby one.
+ * 3. Among candidates within one directed step of the best achievable
+ *    spacing, the pick is random so the star does not always land on the
+ *    same far corner.
+ *
+ * Independently, starBoughtThisTurn caps purchases at one per player turn,
+ * so a same-turn second purchase is impossible regardless of dice, warps
+ * or extra-step tiles.
+ */
+export const STAR_RELOCATION_MIN_PLAYER_STEPS = 8;
+export const STAR_RELOCATION_MIN_PLAYER_SEGMENT_TILES = 5;
+export const STAR_RELOCATION_MIN_PREVIOUS_SEGMENT_TILES = 6;
+
+export interface StarRelocationCandidateScore {
+  tileId: string;
+  /** Directed steps from the closest player to this candidate. */
+  minPlayerSteps: number;
+  /** Undirected tiles from the closest player to this candidate. */
+  minPlayerSegmentTiles: number;
+  /** Undirected tiles from the previous star tile to this candidate. */
+  previousSegmentTiles: number;
+  /** Meets both player-spacing minima above. */
+  meetsPlayerMinimums: boolean;
+}
 
 function cloneTiles(tiles: BoardTileDefinition[]): BoardTileDefinition[] {
   return tiles.map((t) => ({
@@ -323,6 +374,7 @@ export class MatchEngine {
       branchOptions: [],
       branchPreviews: [],
       resolvedStarThisStep: false,
+      starBoughtThisTurn: false,
       battleDuel: null,
       lastMinigameId: null,
       pendingMinigameId: null,
@@ -836,6 +888,7 @@ export class MatchEngine {
       totalRolledSteps: 0,
       remainingSteps: 0,
       resolvedStarThisStep: false,
+      starBoughtThisTurn: false,
       lastNotice: {
         title: '骰子高速旋轉中！',
         description: '隨時點擊「按停骰子」，點數將於按停瞬間完全隨機決定！',
@@ -888,6 +941,7 @@ export class MatchEngine {
       totalRolledSteps: totalSteps,
       remainingSteps: totalSteps,
       resolvedStarThisStep: false,
+      starBoughtThisTurn: false,
       lastNotice: null,
       logs: MatchEngine.appendLog(
         state,
@@ -1037,7 +1091,9 @@ export class MatchEngine {
     const updatedPlayer = workingPlayers[state.currentPlayerIndex];
     const effectivePrice = MatchEngine.getEffectiveStarPrice(state, updatedPlayer);
 
-    if (arrivedTileId === state.activeStarTileId) {
+    // One star purchase per player turn: reaching the (relocated) star
+    // again with steps to spare passes through without a second prompt.
+    if (arrivedTileId === state.activeStarTileId && !state.starBoughtThisTurn) {
       const rawStarPrompt: MatchState = {
         ...state,
         players: workingPlayers,
@@ -1074,10 +1130,89 @@ export class MatchEngine {
     return MatchEngine.syncEconomyAndRankChanges(state, rawMoving);
   }
 
-  static pickRelocatedStarTile(board: BoardDefinition, currentStarTileId: string): string {
-    const candidates = board.starCandidateTileIds.filter((id) => id !== currentStarTileId);
-    if (candidates.length === 0) return currentStarTileId;
-    return candidates[Math.floor(Math.random() * candidates.length)];
+  /**
+   * Spacing score for every relocation candidate (see the
+   * STAR_RELOCATION_MIN_* rules above). Exposed so the spacing of a pick
+   * can be verified without depending on the random tie-break.
+   */
+  static scoreStarRelocationCandidates(
+    board: BoardDefinition,
+    currentStarTileId: string,
+    playerTileIds: string[],
+  ): StarRelocationCandidateScore[] {
+    return board.starCandidateTileIds
+      .filter((id) => id !== currentStarTileId)
+      .map((tileId) => {
+        let minPlayerSteps = 99;
+        let minPlayerSegmentTiles = 99;
+        for (const playerTileId of playerTileIds) {
+          minPlayerSteps = Math.min(
+            minPlayerSteps,
+            BoardSystem.getDistanceBetweenTiles(board, playerTileId, tileId),
+          );
+          minPlayerSegmentTiles = Math.min(
+            minPlayerSegmentTiles,
+            BoardSystem.getUndirectedDistanceBetweenTiles(board, playerTileId, tileId),
+          );
+        }
+        return {
+          tileId,
+          minPlayerSteps,
+          minPlayerSegmentTiles,
+          previousSegmentTiles: BoardSystem.getUndirectedDistanceBetweenTiles(
+            board,
+            currentStarTileId,
+            tileId,
+          ),
+          meetsPlayerMinimums:
+            minPlayerSteps >= STAR_RELOCATION_MIN_PLAYER_STEPS &&
+            minPlayerSegmentTiles >= STAR_RELOCATION_MIN_PLAYER_SEGMENT_TILES,
+        };
+      });
+  }
+
+  static pickRelocatedStarTile(
+    board: BoardDefinition,
+    currentStarTileId: string,
+    playerTileIds: string[] = [],
+  ): string {
+    const scored = MatchEngine.scoreStarRelocationCandidates(
+      board,
+      currentStarTileId,
+      playerTileIds,
+    );
+    if (scored.length === 0) return currentStarTileId;
+
+    // Hard rule: never respawn in the same segment as the previous star.
+    // (Falls back to all candidates only if board data ever leaves none.)
+    const separated = scored.filter(
+      (s) => s.previousSegmentTiles >= STAR_RELOCATION_MIN_PREVIOUS_SEGMENT_TILES,
+    );
+    let pool = separated.length > 0 ? separated : scored;
+
+    // Never respawn on a tile a player is standing on when any separated
+    // candidate is unoccupied.
+    const unoccupied = pool.filter((s) => s.minPlayerSegmentTiles > 0);
+    if (unoccupied.length > 0) pool = unoccupied;
+
+    // Prefer candidates meeting both player-spacing minima; otherwise the
+    // maximin candidate (farthest from the nearest player, proportionally
+    // to the two minima) is the best attainable spacing.
+    const eligible = pool.filter((s) => s.meetsPlayerMinimums);
+    const base = eligible.length > 0 ? eligible : pool;
+    const spacingRatio = (s: StarRelocationCandidateScore): number =>
+      Math.min(
+        s.minPlayerSteps / STAR_RELOCATION_MIN_PLAYER_STEPS,
+        s.minPlayerSegmentTiles / STAR_RELOCATION_MIN_PLAYER_SEGMENT_TILES,
+      );
+    const bestRatio = Math.max(...base.map(spacingRatio));
+    // Random among candidates within one directed step of the best spacing,
+    // so the star varies without ever landing noticeably closer than the
+    // farthest option.
+    const nearBest = base.filter(
+      (s) => spacingRatio(s) >= bestRatio - 1 / STAR_RELOCATION_MIN_PLAYER_STEPS,
+    );
+    return nearBest[Math.floor(Math.random() * nearBest.length)].tileId;
   }
 
   static resolveStarShopDecision(
@@ -1100,7 +1235,9 @@ export class MatchEngine {
     let workingLedger = state.ledger;
     let didBuy = false;
 
-    if (buyStar && canAfford) {
+    // Per-turn purchase limit (defensive: prompts are already gated on
+    // starBoughtThisTurn, so a second prompt should never reach here).
+    if (buyStar && canAfford && !state.starBoughtThisTurn) {
       const starRes = EconomySystem.spendCoinsForStar(
         workingPlayers,
         player.config.id,
@@ -1130,9 +1267,13 @@ export class MatchEngine {
     let logs = state.logs;
 
     if (didBuy) {
-      if (player.currentTileId === state.activeStarTileId) {
-        nextStarTileId = MatchEngine.pickRelocatedStarTile(state.board, state.activeStarTileId);
-      }
+      // A purchase always moves the shop, spaced away from every player's
+      // current tile (buyer included) and from the segment it just left.
+      nextStarTileId = MatchEngine.pickRelocatedStarTile(
+        state.board,
+        state.activeStarTileId,
+        workingPlayers.map((p) => p.currentTileId),
+      );
       const nextTileName =
         state.board.tiles.find((t) => t.id === nextStarTileId)?.name ?? '新地點';
       notice = {
@@ -1176,6 +1317,7 @@ export class MatchEngine {
       ledger: workingLedger,
       activeStarTileId: nextStarTileId,
       resolvedStarThisStep: true,
+      starBoughtThisTurn: state.starBoughtThisTurn || didBuy,
       matchData: nextMatchData,
       phase: nextPhase,
       lastNotice: notice,
@@ -1631,13 +1773,35 @@ export class MatchEngine {
         break;
       }
       case 'star': {
-        if (!state.resolvedStarThisStep) {
+        // The fixed star tile only sells while it is the active (moved)
+        // star shop, and only once per player turn. Previously landing
+        // here always opened the shop even after it had relocated, which
+        // allowed buying here and at the active star back to back.
+        if (
+          !state.resolvedStarThisStep &&
+          !state.starBoughtThisTurn &&
+          tile.id === state.activeStarTileId
+        ) {
           const effectivePrice = MatchEngine.getEffectiveStarPrice(state, player);
           nextPhase = 'star-shop-prompt';
           notice = {
             title: `抵達${tile.name}！`,
             description: `可花費 ${effectivePrice} 金幣購買 1 顆星星！`,
             tone: 'star',
+          };
+        } else if (state.starBoughtThisTurn && tile.id === state.activeStarTileId) {
+          notice = {
+            title: tile.name,
+            description: '本回合已購買 1 顆星星，星星商店下回合再來！',
+            tone: 'info',
+          };
+        } else if (tile.id !== state.activeStarTileId) {
+          const activeTileName =
+            state.board.tiles.find((t) => t.id === state.activeStarTileId)?.name ?? '新地點';
+          notice = {
+            title: tile.name,
+            description: `星星商店已移動至「${activeTileName}」，這裡暫時沒有星星出售。`,
+            tone: 'info',
           };
         } else {
           notice = {
@@ -2272,6 +2436,7 @@ export class MatchEngine {
         branchOptions: [],
         branchPreviews: [],
         resolvedStarThisStep: false,
+        starBoughtThisTurn: false,
         battleDuel: null,
         lastNotice: {
           title: `輪到 ${nextPlayer.config.name}`,
@@ -2596,6 +2761,7 @@ export class MatchEngine {
       branchOptions: [],
       branchPreviews: [],
       resolvedStarThisStep: false,
+      starBoughtThisTurn: false,
       battleDuel: null,
       pendingMinigameId: null,
       minigameSessionResult: null,
