@@ -8,8 +8,8 @@ import type {
 /**
  * 團隊小遊戲（2v2 / 1v3）共用契約。
  *
- * - 只在 4 位參賽者時出現；抽中支援團隊模式的小遊戲後，
- *   有 TEAM_MODE_CHANCE 機率改打團隊版（其餘維持全員亂鬥）。
+ * - 只有專為團隊設計的遊戲（definition.teamMode）才是團隊戰，
+ *   且只在 4 位參賽者時出現；一般小遊戲永遠全員亂鬥。
  * - 分隊依目前排名平衡：2v2 是第 1+4 名 vs 第 2+3 名（強弱搭配），
  *   1v3 由目前領先者當那個「1」（反逆平衡），且 1 有實質優勢補償
  *   （各場景依玩法給體型/力量/速度/冷卻等強化）。
@@ -18,7 +18,6 @@ import type {
  *   補上人數差（場景內的實質優勢之外再加權，避免 1 人分數追不上 3 人總和）。
  */
 
-export const TEAM_MODE_CHANCE = 0.5;
 export const SOLO_SCORE_MULTIPLIER = 2;
 
 /** teamIndex 0 = 紅隊 / 王者，1 = 藍隊 / 挑戰者。 */
@@ -62,18 +61,13 @@ export function isOpponent(a: MinigameParticipant, b: MinigameParticipant): bool
   );
 }
 
-/** 抽中支援團隊模式的遊戲時決定這場打哪種；回傳 null = 全員亂鬥。 */
+/** 專屬團隊遊戲固定回傳其模式（4 人限定）；一般遊戲回傳 null = 全員亂鬥。 */
 export function rollTeamMode(
   definition: MinigameDefinition,
   playerCount: number,
-  random: () => number = Math.random,
 ): MinigameTeamMode | null {
   if (playerCount !== 4) return null;
-  const supported = definition.teamModes ?? [];
-  if (supported.length === 0) return null;
-  if (random() >= TEAM_MODE_CHANCE) return null;
-  if (supported.length === 1) return supported[0];
-  return supported[Math.floor(random() * supported.length)];
+  return definition.teamMode ?? null;
 }
 
 /**

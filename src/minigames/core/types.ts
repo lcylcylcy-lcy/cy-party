@@ -16,7 +16,11 @@ export type MinigameId =
   | 'memory-maze'
   | 'spin-platform' // 已移除（與躲避障礙重複），保留 id 相容舊存檔，抽選池不再出現
   | 'cooking-rush'
-  | 'treasure-hunt';
+  | 'treasure-hunt'
+  | 'team-soccer'
+  | 'team-carry'
+  | 'king-hunt'
+  | 'king-stomp';
 
 export type MinigameCategory =
   | 'all-vs-all'
@@ -28,7 +32,9 @@ export type MinigameCategory =
   | 'brawl'
   | 'strategy'
   | 'cooperative'
-  | 'exploration';
+  | 'exploration'
+  | 'team-2v2'
+  | 'team-1v3';
 
 export type MinigameControlKind = 'joystick-action' | 'rhythm-pads' | 'card-tap';
 
@@ -71,8 +77,8 @@ export interface MinigameDefinition {
   actionLabel?: string;
   previewTag?: string;
   isCooperative?: boolean;
-  /** 4 人時可抽成團隊版的模式（見 core/teamMode.ts）。 */
-  teamModes?: MinigameTeamMode[];
+  /** 專為團隊設計的遊戲才有：固定 2v2 或 1v3，只在 4 人時出現（見 core/teamMode.ts）。 */
+  teamMode?: MinigameTeamMode;
   selectionWeight?: number;
   accentHex: string;
   secondaryHex: string;
