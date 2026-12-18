@@ -330,6 +330,89 @@ export function createCookingRushScene(options: {
     carryVisuals.set(actor.participant.playerId, { group: g, models, popTimer: 0, phase: i * 1.7 });
   });
 
+
+  // --- Action-button feedback: ring pulse / squash on success, grey-red
+  // ring shake on a failed press (human only), proximity & cooldown ring ---
+  interface ActionFx { pulse: number; squash: number; deny: number; denySoundCd: number; baseColor: THREE.Color }
+  const actionFx = new Map<string, ActionFx>();
+  actors.forEach((a) => actionFx.set(a.participant.playerId, {
+    pulse: 0, squash: 0, deny: 0, denySoundCd: 0,
+    baseColor: new THREE.Color(a.participant.colorHex),
+  }));
+  const FX_GREY = new THREE.Color('#94A3B8');
+  const FX_WHITE = new THREE.Color('#FFFFFF');
+  const FX_RED = new THREE.Color('#EF4444');
+  type ActorT = (typeof actors)[number];
+  function fxSuccess(actor: ActorT, color: string, count = 12, height = 0.9): void {
+    const fx = actionFx.get(actor.participant.playerId);
+    if (fx) { fx.pulse = 0.38; fx.squash = 0.34; fx.deny = 0; }
+    arena.spawnBurst(actor.group.position.clone().add(new THREE.Vector3(0, height, 0)), color, count);
+    arena.spawnBurst(actor.group.position.clone().add(new THREE.Vector3(0, 0.18, 0)), '#FFFFFF', 5);
+  }
+  function fxShake(actor: ActorT): void {
+    const fx = actionFx.get(actor.participant.playerId);
+    if (fx) fx.deny = 0.42;
+  }
+  function fxDeny(actor: ActorT): void {
+    // Callers gate this to human players: AI never gets deny prompts/sounds.
+    const fx = actionFx.get(actor.participant.playerId);
+    if (!fx) return;
+    fx.deny = 0.42;
+    if (fx.denySoundCd <= 0) { fx.denySoundCd = 0.28; audioManager.play('back'); }
+    arena.spawnBurst(actor.group.position.clone().add(new THREE.Vector3(0, 0.35, 0)), '#94A3B8', 5);
+  }
+  function fxUpdate(
+    actor: ActorT, dt: number, elapsed: number,
+    opts: { baseScale?: number; readyFrac?: number; near?: boolean } = {},
+  ): void {
+    const fx = actionFx.get(actor.participant.playerId);
+    if (!fx) return;
+    fx.pulse = Math.max(0, fx.pulse - dt);
+    fx.squash = Math.max(0, fx.squash - dt);
+    fx.deny = Math.max(0, fx.deny - dt);
+    fx.denySoundCd = Math.max(0, fx.denySoundCd - dt);
+    const base = opts.baseScale ?? 1;
+    const ringMat = actor.ringMesh.material as THREE.MeshBasicMaterial;
+    let scale = base;
+    let opacity = 0.92;
+    ringMat.color.copy(fx.baseColor);
+    if (opts.readyFrac !== undefined && opts.readyFrac < 1) {
+      const f = THREE.MathUtils.clamp(opts.readyFrac, 0, 1);
+      scale = base * (0.55 + 0.45 * f);
+      opacity = 0.3 + 0.62 * f;
+      ringMat.color.copy(FX_GREY).lerp(fx.baseColor, f);
+    } else if (opts.near) {
+      const p = 0.5 + 0.5 * Math.sin(elapsed * 7);
+      scale = base * (1.22 + p * 0.14);
+      opacity = 1;
+      ringMat.color.copy(fx.baseColor).lerp(FX_WHITE, 0.35 + p * 0.3);
+    }
+    if (fx.pulse > 0) {
+      const k = fx.pulse / 0.38;
+      scale = base * (1 + k * 0.95);
+      opacity = 1;
+      ringMat.color.copy(fx.baseColor).lerp(FX_WHITE, k * 0.55);
+    }
+    actor.ringMesh.position.x = 0;
+    if (fx.deny > 0) {
+      const k = fx.deny / 0.42;
+      scale = base * (0.92 + Math.sin(elapsed * 55) * 0.08 * k);
+      opacity = 0.45 + 0.5 * Math.abs(Math.sin(elapsed * 28));
+      ringMat.color.copy(Math.sin(elapsed * 28) > 0 ? FX_RED : FX_GREY);
+      actor.ringMesh.position.x = Math.sin(elapsed * 70) * 0.09 * k;
+    }
+    actor.ringMesh.scale.setScalar(scale);
+    ringMat.opacity = opacity;
+    const root = actor.model.joints.root;
+    if (fx.squash > 0) {
+      const s = Math.sin((1 - fx.squash / 0.34) * Math.PI);
+      root.scale.set(1 - 0.13 * s, 1 + 0.24 * s, 1 - 0.13 * s);
+    } else {
+      root.scale.set(1, 1, 1);
+    }
+    root.position.x = fx.deny > 0 ? Math.sin(elapsed * 70) * 0.05 * (fx.deny / 0.42) : 0;
+  }
+
   // Pulsing floor rings mark where to go next (needed ingredient / ready cake).
   const stationRingGeo = arena.trackGeometry(new THREE.RingGeometry(0.98, 1.16, 32));
   stationRingGeo.rotateX(-Math.PI / 2);
@@ -408,6 +491,7 @@ export function createCookingRushScene(options: {
     const held = carrying.get(pid) ?? 'none';
     const who = participantById.get(pid);
     const isHuman = who?.controlType === 'human';
+    const actor = actors.find((a) => a.participant.playerId === pid);
     const name = who?.name ?? '';
     // Nearest station in range wins, so overlapping radii never pick wrong.
     let st: (typeof stations)[number] | null = null;
@@ -420,7 +504,7 @@ export function createCookingRushScene(options: {
       }
     }
     if (!st) {
-      if (isHuman) setStatus('靠近攤位 / 烤箱 / 餐台再按拿取', 0.9);
+      if (isHuman && actor) { fxDeny(actor); setStatus('靠近攤位 / 烤箱 / 餐台再按拿取', 0.9); }
       return;
     }
 
@@ -428,17 +512,18 @@ export function createCookingRushScene(options: {
       const kind: HeldKind = st.id;
       const label = kind === 'berry' ? '草莓' : '麵糰';
       if (held === 'cake') {
-        if (isHuman) setStatus('先把蛋糕送到餐台！', 0.9);
+        if (isHuman && actor) { fxDeny(actor); setStatus('先把蛋糕送到餐台！', 0.9); }
         return;
       }
       if (held === kind) {
-        if (isHuman) setStatus(`手上已經有${label}了`, 0.9);
+        if (isHuman && actor) { fxDeny(actor); setStatus(`手上已經有${label}了`, 0.9); }
         return;
       }
       // Empty hands pick up; holding the other ingredient swaps it, so a
       // wrong pickup is one button press to fix instead of a dead end.
       updateCarryVisual(pid, kind);
-      audioManager.play('tap');
+      if (actor) fxSuccess(actor, kind === 'berry' ? '#FF2E54' : '#FBBF24', 14, 1.15);
+      audioManager.play('item');
       setStatus(held === 'none' ? `${name} 拿起${label}` : `${name} 換成${label}`);
       return;
     }
@@ -449,7 +534,7 @@ export function createCookingRushScene(options: {
         const label = isBerry ? '草莓' : '麵糰';
         const queued = isBerry ? ovenBerryCount : ovenDoughCount;
         if (queued >= 2) {
-          if (isHuman) setStatus(`烤箱${label}已滿，去拿另一種食材`, 1.1);
+          if (isHuman && actor) { fxDeny(actor); setStatus(`烤箱${label}已滿，去拿另一種食材`, 1.1); }
           return;
         }
         if (isBerry) ovenBerryCount += 1;
@@ -458,11 +543,13 @@ export function createCookingRushScene(options: {
         const pts = queued === 0 ? 2 : 1; // queueing helps, but pays less
         scores[pid] = (scores[pid] ?? 0) + pts;
         audioManager.play('confirm');
+        if (actor) fxSuccess(actor, isBerry ? '#FF2E54' : '#FBBF24', 12, 1.0);
         arena.spawnBurst(
           new THREE.Vector3(st.x, 1.05, st.z),
           isBerry ? '#FF2E54' : '#FBBF24',
-          9,
+          12,
         );
+        arena.emitEffect('sparkle', new THREE.Vector3(st.x, 1.2, st.z), isBerry ? '#FF2E54' : '#FBBF24');
         setStatus(`${name} 放入${label} +${pts}`);
         tryBake();
         return;
@@ -470,11 +557,13 @@ export function createCookingRushScene(options: {
       if (held === 'none' && bakedCakesReady > 0) {
         bakedCakesReady -= 1;
         updateCarryVisual(pid, 'cake');
+        if (actor) fxSuccess(actor, '#F9A8D4', 16, 1.15);
         audioManager.play('item');
         setStatus(`${name} 拿起蛋糕，送去餐台！`);
         return;
       }
-      if (isHuman) {
+      if (isHuman && actor) {
+        fxDeny(actor);
         setStatus(
           held === 'cake' ? '蛋糕要送到前方餐台' : '烤箱還沒烤好，先補食材',
           0.9,
@@ -489,9 +578,12 @@ export function createCookingRushScene(options: {
         scores[pid] = (scores[pid] ?? 0) + 5;
         dishesServed += 1;
         audioManager.play('celebrate');
-        arena.spawnBurst(new THREE.Vector3(st.x, 1.15, st.z), '#10B981', 16);
+        if (actor) fxSuccess(actor, '#10B981', 16, 1.0);
+        arena.spawnBurst(new THREE.Vector3(st.x, 1.15, st.z), '#10B981', 18);
+        arena.emitEffect('mg-score', new THREE.Vector3(st.x, 1.3, st.z), '#10B981');
         setStatus(`${name} 出餐成功 +5（共 ${dishesServed} 份）`, 1.5);
-      } else if (isHuman) {
+      } else if (isHuman && actor) {
+        fxDeny(actor);
         setStatus('餐台只收烤好的蛋糕', 0.9);
       }
     }
@@ -533,6 +625,7 @@ export function createCookingRushScene(options: {
       if (statusTimer <= 0) statusMsg = null;
     }
 
+    const humanNearStation = new Map<string, string>();
     for (const actor of actors) {
       const pid = actor.participant.playerId;
       const held = carrying.get(pid) ?? 'none';
@@ -649,9 +742,25 @@ export function createCookingRushScene(options: {
         cv.group.rotation.x = Math.min(1, speedNow / 5.5) * 0.1;
       }
 
+      // Proximity prompt: ring lights up only when this press would work.
+      let nearActionable = false;
+      for (const st of stations) {
+        if (Math.hypot(actor.group.position.x - st.x, actor.group.position.z - st.z) > 1.75) continue;
+        if (actor.participant.controlType === 'human') humanNearStation.set(pid, st.id);
+        if (st.id === 'berry' || st.id === 'dough') nearActionable = held !== 'cake' && held !== st.id;
+        else if (st.id === 'oven') {
+          nearActionable =
+            (held === 'berry' && ovenBerryCount < 2) ||
+            (held === 'dough' && ovenDoughCount < 2) ||
+            (held === 'none' && bakedCakesReady > 0);
+        } else nearActionable = held === 'cake';
+      }
       if (wantInteract) {
         tryInteractStation(pid, actor.group.position.x, actor.group.position.z);
       }
+      fxUpdate(actor, dt, elapsed, {
+        near: actor.participant.controlType === 'human' && nearActionable,
+      });
     }
 
     // Guide rings: bright pulse on the station the team needs next.
@@ -666,8 +775,9 @@ export function createCookingRushScene(options: {
     for (const [id, ring] of stationRings) {
       const need = ringNeed[id];
       const pulse = 0.5 + 0.5 * Math.sin(elapsed * 5.2);
-      ring.mesh.scale.setScalar(need ? 1 + pulse * 0.1 : 1);
-      ring.mat.opacity = need ? 0.45 + pulse * 0.4 : 0.16;
+      const humanNear = [...humanNearStation.values()].includes(id);
+      ring.mesh.scale.setScalar(humanNear ? 1.2 + pulse * 0.14 : need ? 1 + pulse * 0.1 : 1);
+      ring.mat.opacity = humanNear ? 0.95 : need ? 0.45 + pulse * 0.4 : 0.16;
     }
 
     lastHudEmit += dt;
