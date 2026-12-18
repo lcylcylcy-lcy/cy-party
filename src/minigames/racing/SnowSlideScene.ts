@@ -13,6 +13,7 @@ import { box, cloud, cone, flag, sphere, torus, tree } from '../scenes/DecorKit'
 
 interface SkierState {
   x: number;
+  vx: number;
   speed: number;
   distance: number;
   bonus: number;
@@ -21,6 +22,11 @@ interface SkierState {
   stunTimer: number;
   boostTimer: number;
   aiTargetX: number;
+  aiTimer: number;
+  jumpBuffer: number;
+  gateCombo: number;
+  comboTimer: number;
+  gates: number;
 }
 
 interface SlopeEntity {
@@ -29,6 +35,9 @@ interface SlopeEntity {
   z: number;
   active: boolean;
   mesh: THREE.Object3D;
+  // Per-skier claim: a gate/bell/obstacle resolves once per player, so the
+  // first actor in list order can't consume it for everyone else.
+  claimedBy: Set<string>;
 }
 
 export function createSnowSlideScene(options: {
@@ -96,6 +105,7 @@ export function createSnowSlideScene(options: {
     const pid = actor.participant.playerId;
     skiers.set(pid, {
       x: spawnCoords[i][0],
+      vx: 0,
       speed: 7.5,
       distance: 0,
       bonus: 0,
@@ -104,6 +114,11 @@ export function createSnowSlideScene(options: {
       stunTimer: 0,
       boostTimer: 0,
       aiTargetX: spawnCoords[i][0],
+      aiTimer: Math.random() * 0.3,
+      jumpBuffer: 0,
+      gateCombo: 0,
+      comboTimer: 0,
+      gates: 0,
     });
     scores[pid] = 0;
     if (actor.participant.controlType === 'human') {
@@ -126,9 +141,30 @@ export function createSnowSlideScene(options: {
   const treeMat = arena.trackMaterial(new THREE.MeshStandardMaterial({ color: '#15803D', roughness: 0.65 }));
 
   function resetSlopeEntity(ent: SlopeEntity, zPos: number): void {
-    ent.x = (Math.random() - 0.5) * (SLOPE_HALF_W * 1.75);
-    ent.z = zPos;
+    // Keep entities from stacking at the same depth (an unavoidable
+    // gate+tree wall): sample x/z and prefer clearance from neighbours.
+    let bestX = (Math.random() - 0.5) * (SLOPE_HALF_W * 1.75);
+    let bestZ = zPos;
+    let bestClearance = -Infinity;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const cx = (Math.random() - 0.5) * (SLOPE_HALF_W * 1.75);
+      const cz = zPos - Math.random() * 2.4;
+      let clearance = Infinity;
+      for (const other of entities) {
+        if (other === ent) continue;
+        clearance = Math.min(clearance, Math.hypot(cx - other.x, (cz - other.z) * 0.7));
+      }
+      if (clearance > bestClearance) {
+        bestClearance = clearance;
+        bestX = cx;
+        bestZ = cz;
+      }
+      if (clearance > 2.6) break;
+    }
+    ent.x = bestX;
+    ent.z = bestZ;
     ent.active = true;
+    ent.claimedBy.clear();
     ent.mesh.visible = true;
     ent.mesh.position.set(ent.x, ent.kind === 'bell' ? 0.55 : ent.kind === 'snowball' ? 0.45 : 0, ent.z);
   }
@@ -155,7 +191,7 @@ export function createSnowSlideScene(options: {
       mesh = t;
     }
     arena.scene.add(mesh);
-    const ent: SlopeEntity = { kind, x: 0, z: -20, active: true, mesh };
+    const ent: SlopeEntity = { kind, x: 0, z: -20, active: true, mesh, claimedBy: new Set() };
     resetSlopeEntity(ent, -6 - i * 2.1);
     entities.push(ent);
   }
@@ -242,6 +278,8 @@ export function createSnowSlideScene(options: {
   let finished = false;
   let timeLeft = MATCH_DURATION;
   let lastHudEmit = 0;
+  let statusTag: string | null = null;
+  let statusTagTimer = 0;
 
   arena.camera.position.set(0, 5.8, 10.6);
   arena.camera.lookAt(0, 0.4, -2.5);
@@ -250,11 +288,16 @@ export function createSnowSlideScene(options: {
     if (finished) return;
     finished = true;
     running = false;
+    callbacks.onHudUpdate({ timeRemainingSec: 0, scores: { ...scores }, statusTag: '時間到！' });
     callbacks.onFinish(
-      participants.map((p) => ({
-        playerId: p.playerId,
-        score: scores[p.playerId] ?? 0,
-      })),
+      participants.map((p) => {
+        const sk = skiers.get(p.playerId);
+        return {
+          playerId: p.playerId,
+          score: scores[p.playerId] ?? 0,
+          tieBreaker: sk ? Math.round(sk.distance * 10) + sk.gates * 20 + sk.bonus : 0,
+        };
+      }),
     );
   }
 
@@ -265,10 +308,24 @@ export function createSnowSlideScene(options: {
     arena.camera.lookAt(0, 0.4, -2.5);
 
     if (!running) return;
+    dt = Math.min(dt, timeLeft);
     timeLeft = Math.max(0, timeLeft - dt);
+    if (statusTagTimer > 0) {
+      statusTagTimer -= dt;
+      if (statusTagTimer <= 0) statusTag = null;
+    }
 
-    // Move slope entities toward players (+Z) relative to average flow speed
-    const scrollSpeed = 8.4;
+    // Shared slope scroll follows the pack's median speed (boosts/stuns
+    // visibly change encounter rate) with a gentle difficulty ramp.
+    const speeds = actors
+      .map((a) => skiers.get(a.participant.playerId)!.speed)
+      .sort((a, b) => a - b);
+    const medianSpeed = speeds[Math.floor(speeds.length / 2)] ?? 8.4;
+    const scrollSpeed = THREE.MathUtils.clamp(
+      medianSpeed * 0.92 + (MATCH_DURATION - timeLeft) * 0.045,
+      6.4,
+      11.6,
+    );
     for (const ent of entities) {
       ent.z += scrollSpeed * dt;
       if (ent.kind === 'bell' && ent.active) {
@@ -294,8 +351,10 @@ export function createSnowSlideScene(options: {
       if (actor.participant.controlType === 'human') {
         const input = humanInputs.get(pid);
         if (input) {
-          moveX = input.moveX;
-          tuck = input.moveY < -0.35 ? 1 : 0; // pushing up on joystick tucks
+          moveX = Math.abs(input.moveX) < 0.07 ? 0 : input.moveX;
+          // Analog: push up = tuck (fast, less steering), pull down = brake
+          // (slower, sharper carving) for tight obstacle lines.
+          tuck = THREE.MathUtils.clamp(-input.moveY, -1, 1);
           const prev = lastActionCounts.get(pid) ?? 0;
           if (input.actionTriggerCount > prev) {
             lastActionCounts.set(pid, input.actionTriggerCount);
@@ -305,27 +364,56 @@ export function createSnowSlideScene(options: {
       } else {
         const diff = actor.participant.aiDifficulty;
         const skill = diff === 'hard' ? 1.0 : diff === 'normal' ? 0.72 : 0.45;
-        let targetX = sk.aiTargetX;
-        let bestScore = -999;
-        for (const ent of entities) {
-          if (!ent.active || ent.z > 3.3 || ent.z < -8) continue;
-          if (ent.kind === 'gate' || ent.kind === 'bell') {
-            const val = (ent.kind === 'gate' ? 5 : 4) * skill - Math.abs(ent.x - sk.x) * 0.4;
-            if (val > bestScore) {
-              bestScore = val;
-              targetX = ent.x;
+        sk.aiTimer -= dt;
+        if (sk.aiTimer <= 0) {
+          sk.aiTimer = diff === 'hard' ? 0.22 : diff === 'normal' ? 0.38 : 0.6;
+          let targetX = sk.x;
+          let bestScore = -Infinity;
+          for (const ent of entities) {
+            if (ent.claimedBy.has(pid) || ent.z > 3.3 || ent.z < -11) continue;
+            if (ent.kind === 'gate' || ent.kind === 'bell') {
+              const val =
+                (ent.kind === 'gate' ? 5 : 4) * (0.45 + skill * 0.55) -
+                Math.abs(ent.x - sk.x) * 0.45 -
+                Math.abs(ent.z - 3.5) * 0.08 +
+                Math.random() * (diff === 'easy' ? 2.2 : 0.7);
+              if (val > bestScore) {
+                bestScore = val;
+                targetX = ent.x;
+              }
             }
-          } else if (ent.z > 0.2 && Math.abs(ent.x - sk.x) < 1.0 && sk.jumpY <= 0.02 && Math.random() < skill * 0.2) {
-            wantJump = true;
           }
+          // Obstacle avoidance overrides greed when a hit is imminent:
+          // steer to the open side, or jump a snowball if lined up.
+          for (const ent of entities) {
+            if (ent.claimedBy.has(pid)) continue;
+            if (ent.kind !== 'snowball' && ent.kind !== 'tree') continue;
+            const dz = 3.5 - ent.z;
+            if (dz > 0 && dz < 3.4 && Math.abs(ent.x - sk.x) < 1.05) {
+              if (ent.kind === 'snowball' && dz < 1.5 && sk.jumpY <= 0.02 && Math.random() < skill) {
+                wantJump = true;
+              } else if (Math.random() < 0.35 + skill * 0.65) {
+                targetX = THREE.MathUtils.clamp(
+                  ent.x + (sk.x >= ent.x ? 1.7 : -1.7),
+                  -SLOPE_HALF_W + 0.8,
+                  SLOPE_HALF_W - 0.8,
+                );
+              }
+            }
+          }
+          sk.aiTargetX = targetX;
         }
-        moveX = THREE.MathUtils.clamp((targetX - sk.x) * 0.85, -1, 1);
-        tuck = diff === 'hard' ? 0.8 : 0.4;
+        moveX = THREE.MathUtils.clamp((sk.aiTargetX - sk.x) * 0.85, -1, 1) * (0.7 + skill * 0.3);
+        tuck = diff === 'hard' ? 0.75 : diff === 'normal' ? 0.4 : 0.1;
       }
 
-      if (wantJump && sk.jumpY <= 0.02 && sk.stunTimer <= 0) {
+      if (wantJump) sk.jumpBuffer = 0.14;
+      else if (sk.jumpBuffer > 0) sk.jumpBuffer -= dt;
+      if (sk.jumpBuffer > 0 && sk.jumpY <= 0.02 && sk.stunTimer <= 0) {
+        sk.jumpBuffer = 0;
         sk.jumpVy = 6.6;
         audioManager.play('jump');
+        arena.spawnBurst(actor.group.position.clone(), '#FFFFFF', 5);
       }
 
       if (sk.jumpY > 0 || sk.jumpVy !== 0) {
@@ -334,51 +422,83 @@ export function createSnowSlideScene(options: {
         if (sk.jumpY <= 0) {
           sk.jumpY = 0;
           sk.jumpVy = 0;
+          arena.spawnBurst(actor.group.position.clone(), '#E0F2FE', 6);
         }
       }
+      if (sk.comboTimer > 0) {
+        sk.comboTimer -= dt;
+        if (sk.comboTimer <= 0) sk.gateCombo = 0;
+      }
 
-      sk.x = THREE.MathUtils.clamp(sk.x + moveX * 6.2 * dt, -SLOPE_HALF_W + 0.55, SLOPE_HALF_W - 0.55);
-      const targetSpd = sk.stunTimer > 0 ? 3.5 : sk.boostTimer > 0 ? 12.2 : 8.2 + tuck * 2.1;
+      // Carving: lateral velocity builds and releases like edges on snow;
+      // tucking trades steering authority for speed, braking gains it.
+      const steerAuthority = tuck > 0.3 ? 0.78 : tuck < -0.3 ? 1.18 : 1;
+      const targetVx = sk.stunTimer > 0 ? 0 : moveX * 6.4 * steerAuthority;
+      sk.vx = THREE.MathUtils.damp(sk.vx, targetVx, sk.jumpY > 0.05 ? 3.2 : 9, dt);
+      sk.x = THREE.MathUtils.clamp(sk.x + sk.vx * dt, -SLOPE_HALF_W + 0.55, SLOPE_HALF_W - 0.55);
+      if (Math.abs(sk.x) >= SLOPE_HALF_W - 0.56) sk.vx *= 0.35;
+      const targetSpd =
+        sk.stunTimer > 0 ? 3.5 : sk.boostTimer > 0 ? 12.2 : 8.2 + tuck * 2.1 - Math.abs(sk.vx) * 0.12;
       sk.speed = THREE.MathUtils.damp(sk.speed, targetSpd, 6, dt);
       sk.distance += sk.speed * dt;
+      // Snow spray while carving hard or boosting.
+      if ((Math.abs(sk.vx) > 3.4 || sk.boostTimer > 0) && sk.jumpY <= 0.02 && Math.random() < dt * 18) {
+        arena.spawnBurst(actor.group.position.clone().add(new THREE.Vector3(0, 0.08, 0.4)), '#FFFFFF', 2);
+      }
+      actor.ringMesh.scale.setScalar(sk.boostTimer > 0 ? 1.35 : 1);
 
-      // Collisions at player plane z = 3.5
+      // Collisions at player plane z = 3.5, resolved once per skier.
       for (const ent of entities) {
-        if (!ent.active) continue;
-        if (Math.abs(ent.z - 3.5) < 0.72) {
-          const dx = Math.abs(sk.x - ent.x);
-          if (ent.kind === 'gate' && dx < 0.95) {
-            ent.active = false;
-            ent.mesh.visible = false;
-            sk.bonus += 5;
-            sk.boostTimer = 1.0;
-            audioManager.play('confirm');
-            arena.spawnBurst(actor.group.position, '#22D3EE', 7);
-          } else if (ent.kind === 'bell' && dx < 0.85) {
-            ent.active = false;
-            ent.mesh.visible = false;
-            sk.bonus += 4;
-            audioManager.play('coin');
-            arena.spawnBurst(actor.group.position, '#FFD21F', 7);
-          } else if ((ent.kind === 'snowball' || ent.kind === 'tree') && dx < 0.72) {
-            if (ent.kind === 'snowball' && sk.jumpY > 0.5) {
-              // Cleared snowball cleanly with a jump!
-              ent.active = false;
-              sk.bonus += 2;
-              audioManager.play('tap');
-            } else {
-              ent.active = false;
-              ent.mesh.visible = false;
-              sk.stunTimer = 0.85;
-              audioManager.play('fall');
-              arena.spawnBurst(actor.group.position, '#FFFFFF', 8);
-            }
+        if (ent.claimedBy.has(pid)) continue;
+        if (Math.abs(ent.z - 3.5) >= 0.72) continue;
+        const dx = Math.abs(sk.x - ent.x);
+        if (ent.kind === 'gate' && dx < 0.8) {
+          ent.claimedBy.add(pid);
+          sk.gates += 1;
+          sk.gateCombo += 1;
+          sk.comboTimer = 4;
+          sk.bonus += 5;
+          sk.boostTimer = Math.max(sk.boostTimer, 1.0);
+          statusTag =
+            sk.gateCombo >= 3
+              ? `${actor.participant.name} 連過 ${sk.gateCombo} 旗門！`
+              : `${actor.participant.name} 過旗門 +5！`;
+          statusTagTimer = 1.0;
+          audioManager.play('confirm');
+          arena.emitEffect(sk.gateCombo >= 3 ? 'mg-combo' : 'mg-score', actor.group.position.clone(), '#22D3EE');
+          arena.spawnBurst(actor.group.position, '#22D3EE', 9);
+        } else if (ent.kind === 'bell' && dx < 0.85) {
+          ent.claimedBy.add(pid);
+          sk.bonus += 4;
+          statusTag = `${actor.participant.name} 金鈴 +4！`;
+          statusTagTimer = 0.9;
+          audioManager.play('coin');
+          arena.emitEffect('coin-gain', actor.group.position.clone(), actor.participant.colorHex);
+          arena.spawnBurst(actor.group.position, '#FFD21F', 9);
+        } else if ((ent.kind === 'snowball' || ent.kind === 'tree') && dx < 0.72) {
+          ent.claimedBy.add(pid);
+          if (ent.kind === 'snowball' && sk.jumpY > 0.5) {
+            sk.bonus += 2;
+            statusTag = `${actor.participant.name} 跳過雪球 +2！`;
+            statusTagTimer = 0.9;
+            audioManager.play('tap');
+            arena.emitEffect('mg-score', actor.group.position.clone(), '#FFFFFF');
+          } else {
+            sk.stunTimer = 0.85;
+            sk.boostTimer = 0;
+            sk.gateCombo = 0;
+            sk.vx *= 0.25;
+            statusTag = `${actor.participant.name} 撞到了！`;
+            statusTagTimer = 0.9;
+            audioManager.play('fall');
+            arena.emitEffect('coin-loss', actor.group.position.clone(), '#FFFFFF');
+            arena.spawnBurst(actor.group.position, '#FFFFFF', 11);
           }
         }
       }
 
       actor.group.position.set(sk.x, 0.1 + sk.jumpY, 3.5);
-      actor.headingYaw = Math.PI - moveX * 0.38;
+      actor.headingYaw = Math.PI - THREE.MathUtils.clamp(sk.vx * 0.09, -0.5, 0.5);
       arena.setActorAnimation(actor, sk.stunTimer > 0 ? 'fall' : sk.jumpY > 0.1 ? 'jump' : 'run');
       scores[pid] = Math.max(0, Math.round(sk.distance * 0.45) + sk.bonus);
     }
@@ -389,6 +509,7 @@ export function createSnowSlideScene(options: {
       callbacks.onHudUpdate({
         timeRemainingSec: Math.ceil(timeLeft),
         scores: { ...scores },
+        statusTag: statusTag ?? '過旗門加速，跳躍閃雪球！',
       });
     }
 
@@ -397,13 +518,17 @@ export function createSnowSlideScene(options: {
 
   return {
     startPlay: () => {
+      if (running || finished) return;
       running = true;
+      for (const [pid, inp] of humanInputs) lastActionCounts.set(pid, inp.actionTriggerCount);
     },
     resumeAfterHandoff: () => {},
     setHumanInput: (playerId, input) => {
       humanInputs.set(playerId, input);
     },
     dispose: () => {
+      finished = true;
+      running = false;
       arena.dispose();
     },
   };
