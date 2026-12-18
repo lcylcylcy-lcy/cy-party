@@ -15,7 +15,8 @@ export type BoardTileType =
   | 'coin-swap'
   | 'item-boost'
   | 'route-shift'
-  | 'party-challenge';
+  | 'party-challenge'
+  | 'thief-shop';
 
 export type BoardMechanicTag =
   | 'cloud-gate'
@@ -171,4 +172,5 @@ export const TILE_TYPE_META: Record<
   'item-boost': { label: '道具強化', color: '#3B82F6', summary: '免費獲得進階道具或強化金幣' },
   'route-shift': { label: '路線轉換', color: '#14B8A6', summary: '觸發跨回合路線與格子狀態變化' },
   'party-challenge': { label: '派對挑戰', color: '#F43F5E', summary: '全員即時比骰子，奪取最高金幣獎池' },
+  'thief-shop': { label: '偷竊商店', color: '#1E293B', summary: '免費偷對手金幣，或花 40 金幣偷 1 顆星星' },
 };
