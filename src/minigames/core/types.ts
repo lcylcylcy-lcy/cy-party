@@ -148,6 +148,8 @@ export interface MinigameSceneCallbacks {
   onHudUpdate: (hud: MinigameLiveHudState) => void;
   onRequestHandoff?: (req: MinigameHandoffRequest) => void;
   onFinish: (scores: MinigameScoreEntry[]) => void;
+  /** Card-tap games: local human tapped card index (online guest -> host). */
+  onCardTap?: (cardIndex: number) => void;
 }
 
 export interface MinigameSceneHandle {
@@ -155,6 +157,8 @@ export interface MinigameSceneHandle {
   resumeAfterHandoff: () => void;
   setHumanInput: (playerId: string, input: MinigameControlInput) => void;
   triggerRhythmPad?: (playerId: string, lane: RhythmLane) => void;
+  /** Card-tap games: apply a remote human's card tap (host side). */
+  tapCard?: (cardIndex: number) => void;
   dispose: () => void;
 }
 
@@ -163,4 +167,8 @@ export type MinigameSceneFactory = (options: {
   participants: MinigameParticipant[];
   settings: GameSettings;
   callbacks: MinigameSceneCallbacks;
+  /** Deterministic layout seed (online: same deck/board on every device). */
+  seed?: number;
+  /** Online: this device's player; card taps only count on their turn. */
+  localPlayerId?: string | null;
 }) => MinigameSceneHandle;

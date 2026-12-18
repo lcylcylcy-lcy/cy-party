@@ -35,6 +35,9 @@ interface MinigameIntroProps {
   practiceMode: boolean;
   currentRound: number;
   onStart: () => void;
+  /** Online ready-up: everyone presses ready, host starts when all ready. */
+  onlineReady?: { readyCount: number; total: number; myReady: boolean; isHost: boolean } | null;
+  onForceStart?: () => void;
 }
 
 function StepIcon({ icon, className = 'w-6 h-6' }: { icon: MinigameIntroIcon; className?: string }) {
@@ -346,6 +349,8 @@ export function MinigameIntro({
   practiceMode,
   currentRound,
   onStart,
+  onlineReady = null,
+  onForceStart,
 }: MinigameIntroProps) {
   const guide = getMinigameIntroGuide(minigame.id);
   const hasHuman = participants.some((p) => p.controlType === 'human');
@@ -356,6 +361,7 @@ export function MinigameIntro({
   onStartRef.current = onStart;
 
   const startOnce = () => {
+    if (onlineReady) { onStartRef.current(); return; }
     if (startedRef.current) return;
     startedRef.current = true;
     onStartRef.current();
@@ -498,7 +504,9 @@ export function MinigameIntro({
           <div className="flex-1 min-w-0">
             {hasHuman ? (
               <span className="text-[14px] landscape:text-[13px] font-extrabold text-slate-600">
-                看完玩法，按「開始」才會進入倒數
+                {onlineReady
+                  ? `連線準備中 ${onlineReady.readyCount}/${onlineReady.total} 人已準備，全員準備就開始`
+                  : '看完玩法，按「開始」才會進入倒數'}
               </span>
             ) : (
               <>
@@ -535,8 +543,14 @@ export function MinigameIntro({
             className="game-btn game-btn-coral w-[42%] max-w-[220px] landscape:w-[210px] min-h-[52px] landscape:min-h-[40px] rounded-2xl font-display font-black text-[19px] landscape:text-[17px] flex items-center justify-center gap-2 cursor-pointer shrink-0"
           >
             <PlayBadgeIcon3D className="w-6 h-6" />
-            <span>開始</span>
+            <span>{onlineReady ? (onlineReady.myReady ? '已準備 ✓' : '我準備好了') : '開始'}</span>
           </button>
+          {onlineReady?.isHost && onForceStart && (
+            <button type="button" onClick={onForceStart}
+              className="min-h-[40px] px-3 rounded-2xl bg-white/85 text-[#172554] text-[13px] font-extrabold shrink-0 active:scale-[0.97]">
+              直接開始
+            </button>
+          )}
         </footer>
       </section>
     </div>

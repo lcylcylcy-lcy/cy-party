@@ -32,7 +32,7 @@ import {
 interface MenuSubModalProps {
   screen: Exclude<
     ScreenId,
-    'main-menu' | 'player-setup' | 'board-game' | 'wardrobe' | 'board-select'
+    'main-menu' | 'player-setup' | 'board-game' | 'wardrobe' | 'board-select' | 'online'
   >;
   settings: GameSettings;
   records: GameRecordEntry[];

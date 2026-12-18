@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { ScreenId } from '../core/types';
 import type { PlayerConfig } from '../players/types';
 import type { SavedMatchSummary } from '../storage/MatchSaveService';
@@ -76,6 +76,7 @@ export function MainMenu({
   onDeleteSavedMatch,
 }: MainMenuProps) {
   const leadPlayer = players[0];
+  const [choosingMode, setChoosingMode] = useState(false);
 
   return (
     <div className="pointer-events-auto w-full max-w-full md:w-[376px] lg:w-[404px] [@media(orientation:landscape)_and_(max-height:500px)]:w-[min(348px,41vw)] max-h-full overflow-y-auto animate-pop-in">
@@ -149,7 +150,7 @@ export function MainMenu({
           type="button"
           onClick={() => {
             onPlaySfx('confirm');
-            onNavigate('player-setup');
+            setChoosingMode((v) => !v);
           }}
           className="game-btn game-btn-coral w-full min-h-[64px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[56px] rounded-[22px] [@media(orientation:landscape)_and_(max-height:500px)]:rounded-[18px] p-3.5 sm:p-4 [@media(orientation:landscape)_and_(max-height:500px)]:p-2.5 text-left flex items-center justify-between gap-3 cursor-pointer"
         >
@@ -171,6 +172,24 @@ export function MainMenu({
             ))}
           </div>
         </button>
+
+        {choosingMode && (
+          <div className="grid grid-cols-2 gap-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:gap-1.5 animate-pop-in">
+            <button type="button"
+              onClick={() => { onPlaySfx('confirm'); onNavigate('player-setup'); }}
+              className="game-btn game-btn-coral min-h-[56px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[48px] rounded-[18px] px-3 py-2 text-left cursor-pointer min-w-0">
+              <span className="block font-display text-[16px] font-extrabold leading-tight">單機同屏</span>
+              <span className="block text-[11px] font-bold opacity-85 leading-tight">朋友共用一支手機</span>
+            </button>
+            <button type="button"
+              onClick={() => { onPlaySfx('confirm'); onNavigate('online'); }}
+              className="game-btn min-h-[56px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[48px] rounded-[18px] px-3 py-2 text-left cursor-pointer min-w-0 text-white"
+              style={{ background: 'linear-gradient(135deg,#0AC470,#1689FF)' }}>
+              <span className="block font-display text-[16px] font-extrabold leading-tight">連線對戰</span>
+              <span className="block text-[11px] font-bold opacity-90 leading-tight">各自手機，房間碼加入</span>
+            </button>
+          </div>
+        )}
 
         {/* Secondary Navigation Grid */}
         <div className="grid grid-cols-2 gap-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:gap-1.5">

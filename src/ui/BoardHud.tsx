@@ -29,6 +29,8 @@ interface BoardHudProps {
   onConfirmDiceResult: () => void;
   onOpenItemBag: () => void;
   onExitBoard: () => void;
+  /** Online: only this slot is controlled from this device. */
+  localSlot?: number | null;
 }
 
 export function BoardHud({
@@ -39,13 +41,16 @@ export function BoardHud({
   onConfirmDiceResult,
   onOpenItemBag,
   onExitBoard,
+  localSlot = null,
 }: BoardHudProps) {
   const currentPlayer = MatchEngine.getCurrentPlayer(match);
   const turnOrderPlayer = MatchEngine.getTurnOrderPlayer(match);
   const displayedPlayer =
     match.phase === 'turn-order-roll' ? turnOrderPlayer : currentPlayer;
 
-  const isHuman = currentPlayer.config.controlType === 'human';
+  const isHuman =
+    currentPlayer.config.controlType === 'human' &&
+    (localSlot === null || currentPlayer.config.slotIndex === localSlot);
   const isHumanWaitingRoll = match.phase === 'waiting-roll' && isHuman;
   const isHumanSpinning = match.phase === 'dice-spinning' && isHuman;
   const isHumanConfirmResult = match.phase === 'dice-result' && isHuman;

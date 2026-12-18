@@ -50,6 +50,10 @@ interface MinigameFlowOverlayProps {
   onContinueResult: () => void;
   onReplayPractice?: () => void;
   onExitPractice?: () => void;
+  /** Online: only render controls for this player on this device. */
+  localPlayerId?: string | null;
+  onlineReady?: { readyCount: number; total: number; myReady: boolean; isHost: boolean } | null;
+  onForceStart?: () => void;
 }
 
 function getActionLabel(minigameId: MinigameId): string {
@@ -127,11 +131,18 @@ export function MinigameFlowOverlay({
   onContinueResult,
   onReplayPractice,
   onExitPractice,
+  localPlayerId = null,
+  onlineReady = null,
+  onForceStart,
 }: MinigameFlowOverlayProps) {
   const allGames = MinigameRegistry.getDefinitions().filter(
     (g) => participants.length >= g.minPlayers && participants.length <= g.maxPlayers,
   );
-  const humanPlayers = participants.filter((p) => p.controlType === 'human');
+  const humanPlayers = participants.filter(
+    (p) =>
+      p.controlType === 'human' &&
+      (localPlayerId === null || p.playerId === localPlayerId),
+  );
 
   // 1. Selecting Roulette Wheel
   if (phase === 'selecting') {
@@ -182,6 +193,8 @@ export function MinigameFlowOverlay({
         practiceMode={practiceMode}
         currentRound={currentRound}
         onStart={onStartFromIntro}
+        onlineReady={onlineReady}
+        onForceStart={onForceStart}
       />
     );
   }
