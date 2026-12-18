@@ -129,7 +129,9 @@ export function MinigameFlowOverlay({
   onReplayPractice,
   onExitPractice,
 }: MinigameFlowOverlayProps) {
-  const allGames = MinigameRegistry.getDefinitions();
+  const allGames = MinigameRegistry.getDefinitions().filter(
+    (g) => participants.length >= g.minPlayers && participants.length <= g.maxPlayers,
+  );
   const humanPlayers = participants.filter((p) => p.controlType === 'human');
 
   // 1. Selecting Roulette Wheel
