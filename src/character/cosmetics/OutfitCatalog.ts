@@ -56,6 +56,7 @@ export const HAT_OPTIONS: CosmeticOption[] = [
   { id: 'frog-cap', label: '呱呱青蛙帽', category: 'hat', rarity: 'common', unlocked: true },
   { id: 'cat-ear-headband', label: '貓耳髮箍', category: 'hat', rarity: 'rare', unlocked: true },
   { id: 'mushroom-cap', label: '蘑菇帽', category: 'hat', rarity: 'rare', unlocked: true },
+  { id: 'oyster-baby-hood', label: '牡蠣寶寶頭套', category: 'hat', rarity: 'epic', unlocked: true },
   {
     id: 'wizard-hat',
     label: '星辰巫師帽',
@@ -75,6 +76,8 @@ export const OUTFIT_OPTIONS: CosmeticOption[] = [
   { id: 'sailor-collar', label: '水手領上衣', category: 'outfit', rarity: 'common', unlocked: true },
   { id: 'candy-hoodie', label: '糖果連帽衫', category: 'outfit', rarity: 'rare', unlocked: true },
   { id: 'rainbow-sweater', label: '彩虹毛衣', category: 'outfit', rarity: 'epic', unlocked: true },
+  { id: 'shark-suit', label: '鯊魚裝（整套）', category: 'outfit', rarity: 'epic', unlocked: true },
+  { id: 'caterpillar-suit', label: '毛毛蟲裝（整套）', category: 'outfit', rarity: 'epic', unlocked: true },
   {
     id: 'royal-tunic',
     label: '慶典禮服',
