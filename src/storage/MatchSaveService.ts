@@ -253,6 +253,19 @@ export class MatchSaveService {
         battleDuel: null,
         activeEvent: null,
         pendingInteractiveEvent: null,
+        ceremonyAwards: Array.isArray(saved.ceremonyAwards)
+          ? saved.ceremonyAwards.filter(
+              (a) =>
+                isRecord(a) &&
+                typeof a.id === 'string' &&
+                Array.isArray(a.winnerIds) &&
+                Array.isArray(a.winnerNames),
+            )
+          : [],
+        revealedAwardIndex: Math.max(
+          -1,
+          Math.round(finiteOr(saved.revealedAwardIndex, -1)),
+        ),
         matchData: { ...base.matchData, ...(isRecord(saved.matchData) ? saved.matchData : {}) },
         logs: Array.isArray(saved.logs) ? saved.logs.filter((l) => typeof l === 'string') : base.logs,
       };
