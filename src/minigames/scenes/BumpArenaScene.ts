@@ -8,9 +8,10 @@ import type {
   MinigameSceneHandle,
   MinigameScoreEntry,
 } from '../core/types';
+import { SOLO_COLOR, detectTeamMode, isOpponent, isTeammate } from '../core/teamMode';
 import { ActionFeedback } from './ActionFeedback';
 import { MinigameArenaBase, type MinigameActor } from './MinigameArenaBase';
-import { balloon, box, cloudRing, cyl, flag, ringTrim, sphere } from './DecorKit';
+import { balloon, box, cloudRing, cone, cyl, flag, ringTrim, sphere } from './DecorKit';
 
 export function createBumpArenaScene(options: {
   container: HTMLElement;
@@ -30,6 +31,28 @@ export function createBumpArenaScene(options: {
 
   const PLATFORM_RADIUS = 6.2;
   const MATCH_DURATION = 22;
+  const DASH_COOLDOWN = 1.05;
+  // 1v3 王者 (solo) compensation — one player vs three needs real teeth:
+  // bigger body, much harder dash hits, half knockback taken, shorter
+  // dash cooldown, slightly faster feet.
+  const SOLO_SCALE = 1.35;
+  const SOLO_DASH_PUSH_MULT = 1.6;
+  const SOLO_BODY_PUSH_MULT = 1.25;
+  const SOLO_KNOCKBACK_TAKEN = 0.5;
+  const SOLO_COOLDOWN_MULT = 0.6;
+  const SOLO_SPEED_MULT = 1.12;
+  const SOLO_DASH_SPEED_MULT = 1.15;
+  const teamMode = detectTeamMode(participants);
+  const isTeam = teamMode !== null;
+  const isSoloActor = (actor: MinigameActor) => teamMode === '1v3' && !!actor.participant.isSolo;
+  const dashCooldownMax = (actor: MinigameActor) =>
+    DASH_COOLDOWN * (isSoloActor(actor) ? SOLO_COOLDOWN_MULT : 1);
+  // Surround slots for the three challengers (fixed order, slowly rotating
+  // around the solo so they fan out instead of queueing in one direction).
+  const challengerSlot = new Map<string, number>();
+  participants
+    .filter((p) => !p.isSolo)
+    .forEach((p, i) => challengerSlot.set(p.playerId, i));
   const multiHumanMode = participants.filter((p) => p.controlType === 'human').length > 1;
 
   // Water & Wafer Arena Platform
@@ -205,6 +228,19 @@ const spawnCoords: [number, number, number][] = [
     actor.headingYaw = Math.atan2(-sp[0], -sp[2]);
     actor.ringMesh.visible = true;
     arena.setActorAnimation(actor, 'idle');
+    if (isSoloActor(actor)) {
+      // 王者: 1.35x body (ring scales with the group) + a gold crown.
+      actor.group.scale.setScalar(0.94 * SOLO_SCALE);
+      const crown = new THREE.Group();
+      crown.add(cyl(arena, 0.34, 0.38, 0.22, SOLO_COLOR, 0, 0, 0, 10, 0.3));
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        crown.add(cone(arena, 0.09, 0.3, '#FFD21F', Math.cos(a) * 0.3, 0.24, Math.sin(a) * 0.3, 6));
+      }
+      crown.position.set(0, 1.84, 0);
+      crown.rotation.z = 0.12;
+      actor.group.add(crown);
+    }
   });
 
   let running = false;
@@ -215,6 +251,21 @@ const spawnCoords: [number, number, number][] = [
   let lastHudEmit = 0;
   let statusTag: string | null = null;
   let statusTagTimer = 0;
+  let lastTeammateWarnAt = -99;
+  const humanCount = participants.filter((p) => p.controlType === 'human').length;
+  const soloHuman = participants.some((p) => p.isSolo && p.controlType === 'human');
+  const defaultTag =
+    teamMode === '2v2'
+      ? '2v2 對撞！撞飛敵隊得分，別撞隊友！'
+      : teamMode === '1v3'
+        ? humanCount === 1 && soloHuman
+          ? '👑 你是王者！體型/力量/冷卻強化，撞飛 3 位挑戰者！'
+          : humanCount === 1
+            ? '👑 王者強化中！和隊友包抄圍攻王者！'
+            : '1v3 王者戰！王者強化，挑戰者圍攻！'
+        : multiHumanMode
+          ? '全員即時亂鬥對撞！'
+          : '衝刺撞飛對手！';
 
   arena.camera.position.set(0, 11.2, 12.2);
   arena.camera.lookAt(0, 0.3, 0);
@@ -233,11 +284,27 @@ const spawnCoords: [number, number, number][] = [
         (koCounts[pid] ?? 0) * 5 +
         (actor.eliminated ? 0 : 5);
     });
+    // Early team wipe gets a winner callout; a time-up finish leaves the
+    // verdict to the team totals outside the scene.
+    let finalTag = '比賽結束！';
+    if (isTeam) {
+      const teamAlive = [0, 0];
+      for (const a of actors) {
+        if (!a.eliminated && a.participant.teamIndex !== undefined) {
+          teamAlive[a.participant.teamIndex] += 1;
+        }
+      }
+      if (teamMode === '1v3') {
+        if (teamAlive[0] === 0) finalTag = '挑戰者撞飛王者，挑戰者獲勝！';
+        else if (teamAlive[1] === 0) finalTag = '👑 王者守擂成功！';
+      } else if (teamAlive[0] === 0 && teamAlive[1] > 0) finalTag = '藍隊獲勝！';
+      else if (teamAlive[1] === 0 && teamAlive[0] > 0) finalTag = '紅隊獲勝！';
+    }
     callbacks.onHudUpdate({
       timeRemainingSec: Math.max(0, Math.ceil(timeLeft)),
       scores: { ...scores },
       eliminatedIds: actors.filter((a) => a.eliminated).map((a) => a.participant.playerId),
-      statusTag: '比賽結束！',
+      statusTag: finalTag,
     });
     const results: MinigameScoreEntry[] = participants.map((p) => ({
       playerId: p.playerId,
@@ -348,18 +415,27 @@ const spawnCoords: [number, number, number][] = [
           const mem = aiMemory.get(pid)!;
           mem.timer -= dt;
           let target = actors.find(
-            (o) => o.participant.playerId === mem.targetId && !o.eliminated && o !== actor,
+            (o) =>
+              o.participant.playerId === mem.targetId &&
+              !o.eliminated &&
+              o !== actor &&
+              (!isTeam || isOpponent(actor.participant, o.participant)),
           );
           if (!target || mem.timer <= 0) {
             mem.timer = diff === 'hard' ? 0.5 : diff === 'normal' ? 0.8 : 1.2;
             let bestVal = -Infinity;
             for (const other of actors) {
               if (other === actor || other.eliminated) continue;
+              // Team mode: only ever hunt the enemy team.
+              if (isTeam && !isOpponent(actor.participant, other.participant)) continue;
               const d = actor.group.position.distanceTo(other.group.position);
               const otherR = Math.hypot(other.group.position.x, other.group.position.z);
               // Prefer opponents near the edge (finishable) but not so much
-              // that every AI gangs up on the same victim.
-              const val = -d + (diff === 'easy' ? 0 : otherR * 0.55) + Math.random() * 0.9;
+              // that every AI gangs up on the same victim. The solo 王者
+              // weighs edge position much more: nearest / near-edge first.
+              const val = isSoloActor(actor)
+                ? -d * 0.8 + otherR * 1.15 + Math.random() * 0.5
+                : -d + (diff === 'easy' ? 0 : otherR * 0.55) + Math.random() * 0.9;
               if (val > bestVal) {
                 bestVal = val;
                 target = other;
@@ -371,8 +447,43 @@ const spawnCoords: [number, number, number][] = [
             const dx = target.group.position.x - px;
             const dz = target.group.position.z - pz;
             const d = Math.hypot(dx, dz) || 1;
-            mx = (dx / d) * aggro;
-            mz = (dz / d) * aggro;
+            // 1v3 challengers: fan out to surround slots around the 王者
+            // (120° apart, slowly rotating) and only charge straight in
+            // once roughly in position or when the 王者 is near the edge.
+            let steerX = dx / d;
+            let steerZ = dz / d;
+            let charging = true;
+            if (teamMode === '1v3' && !isSoloActor(actor) && isSoloActor(target)) {
+              const slot = challengerSlot.get(pid) ?? 0;
+              const slotAngle = (slot / 3) * Math.PI * 2 + matchElapsed * 0.18;
+              const wantX = target.group.position.x + Math.cos(slotAngle) * 2.15;
+              const wantZ = target.group.position.z + Math.sin(slotAngle) * 2.15;
+              const toSlot = Math.hypot(wantX - px, wantZ - pz);
+              const soloR = Math.hypot(target.group.position.x, target.group.position.z);
+              if (toSlot > 0.85 && d > 1.7 && soloR < PLATFORM_RADIUS - 1.9) {
+                steerX = (wantX - px) / (toSlot || 1);
+                steerZ = (wantZ - pz) / (toSlot || 1);
+                charging = false;
+              }
+            }
+            mx = steerX * aggro;
+            mz = steerZ * aggro;
+            // Keep clear of teammates so a charge doesn't bowl them over
+            // (also spreads the three challengers apart).
+            if (isTeam) {
+              for (const mate of actors) {
+                if (mate === actor || mate.eliminated) continue;
+                if (!isTeammate(actor.participant, mate.participant)) continue;
+                const mdx = px - mate.group.position.x;
+                const mdz = pz - mate.group.position.z;
+                const md = Math.hypot(mdx, mdz);
+                if (md > 0.001 && md < 1.7) {
+                  const push = ((1.7 - md) / 1.7) * 0.85;
+                  mx += (mdx / md) * push;
+                  mz += (mdz / md) * push;
+                }
+              }
+            }
             // Dash only when the target is roughly between the AI and the
             // edge (a dash that can actually ring them out), with a
             // difficulty-scaled decision rate instead of per-frame RNG.
@@ -380,9 +491,27 @@ const spawnCoords: [number, number, number][] = [
             const align =
               (dx / d) * (target.group.position.x / targetR) +
               (dz / d) * (target.group.position.z / targetR);
-            const dashChancePerSec = diff === 'hard' ? 1.5 : diff === 'normal' ? 0.85 : 0.4;
+            const soloAi = isSoloActor(actor);
+            const dashChancePerSec =
+              (diff === 'hard' ? 1.5 : diff === 'normal' ? 0.85 : 0.4) * (soloAi ? 1.7 : 1);
+            // Don't dash through a teammate standing in the charge lane.
+            let teammateInLane = false;
+            if (isTeam) {
+              for (const mate of actors) {
+                if (mate === actor || mate.eliminated) continue;
+                if (!isTeammate(actor.participant, mate.participant)) continue;
+                const mdx = mate.group.position.x - px;
+                const mdz = mate.group.position.z - pz;
+                const md = Math.hypot(mdx, mdz);
+                if (md > 0.001 && md < 1.5 && (mdx / md) * steerX + (mdz / md) * steerZ > 0.45) {
+                  teammateInLane = true;
+                }
+              }
+            }
             if (
-              d > 1.1 && d < 2.6 && align > 0.35 && dashCooldowns[pid] <= 0 &&
+              charging && !teammateInLane &&
+              d > 1.1 && d < (soloAi ? 3.0 : 2.6) &&
+              align > (soloAi ? 0.2 : 0.35) && dashCooldowns[pid] <= 0 &&
               Math.random() < dashChancePerSec * dt
             ) {
               wantDash = true;
@@ -413,8 +542,9 @@ const spawnCoords: [number, number, number][] = [
           // Counter-steering (input against momentum) bites harder, so
           // recovering from a knockback feels responsive, not icy.
           const against = actor.vx * nx + actor.vz * nz < 0 ? 1.65 : 1;
-          actor.vx += nx * 24 * against * dt;
-          actor.vz += nz * 24 * against * dt;
+          const accel = 24 * (isSoloActor(actor) ? SOLO_SPEED_MULT : 1);
+          actor.vx += nx * accel * against * dt;
+          actor.vz += nz * accel * against * dt;
           actor.headingYaw = Math.atan2(nx, nz);
         }
         const friction = dashActive[pid] > 0 ? 1.6 : 4.6;
@@ -423,14 +553,15 @@ const spawnCoords: [number, number, number][] = [
 
         if (dashBuffers[pid] > 0 && dashCooldowns[pid] <= 0) {
           dashBuffers[pid] = 0;
-          dashCooldowns[pid] = 1.05;
+          dashCooldowns[pid] = dashCooldownMax(actor);
           dashActive[pid] = 0.28;
           dashTrailTimers[pid] = 0;
           // Dash toward the stick if it's held, not the lagging model yaw.
           const dashYaw = len > 0.25 ? Math.atan2(mx, mz) : actor.headingYaw;
           actor.headingYaw = dashYaw;
-          actor.vx = Math.sin(dashYaw) * 10.2;
-          actor.vz = Math.cos(dashYaw) * 10.2;
+          const dashSpeed = 10.2 * (isSoloActor(actor) ? SOLO_DASH_SPEED_MULT : 1);
+          actor.vx = Math.sin(dashYaw) * dashSpeed;
+          actor.vz = Math.cos(dashYaw) * dashSpeed;
           feedback.success(actor);
           arena.spawnBurst(
             actor.group.position.clone().add(new THREE.Vector3(0, 0.45, 0)),
@@ -446,7 +577,10 @@ const spawnCoords: [number, number, number][] = [
         }
       }
 
-      const maxSpd = dashActive[pid] > 0 ? 10.8 : 6.0;
+      const soloNow = isSoloActor(actor);
+      const maxSpd = dashActive[pid] > 0
+        ? 10.8 * (soloNow ? SOLO_DASH_SPEED_MULT : 1)
+        : 6.0 * (soloNow ? SOLO_SPEED_MULT : 1);
       const spd = Math.hypot(actor.vx, actor.vz);
       if (spd > maxSpd && actor.stunTimer <= 0) {
         actor.vx = (actor.vx / spd) * maxSpd;
@@ -477,7 +611,7 @@ const spawnCoords: [number, number, number][] = [
       feedback.update(
         actor,
         dt,
-        1 - Math.max(0, dashCooldowns[pid]) / 1.05,
+        1 - Math.max(0, dashCooldowns[pid]) / dashCooldownMax(actor),
         nearEdge ? 1.3 : 1,
       );
     }
@@ -498,15 +632,20 @@ const spawnCoords: [number, number, number][] = [
         const dx = b.group.position.x - a.group.position.x;
         const dz = b.group.position.z - a.group.position.z;
         const d = Math.hypot(dx, dz);
-        const minDist = 0.92;
+        // Body radius follows the visual scale (王者 is 1.35x); mass makes
+        // the heavier body give up less ground in positional separation.
+        const radiusOf = (o: MinigameActor) => 0.46 * (isSoloActor(o) ? SOLO_SCALE : 1);
+        const massOf = (o: MinigameActor) => (isSoloActor(o) ? 1.8 : 1);
+        const minDist = radiusOf(a) + radiusOf(b);
         if (d <= 0.001 || d >= minDist) continue;
         const nx = dx / d;
         const nz = dz / d;
-        const overlap = (minDist - d) * 0.5;
-        a.group.position.x -= nx * overlap;
-        a.group.position.z -= nz * overlap;
-        b.group.position.x += nx * overlap;
-        b.group.position.z += nz * overlap;
+        const overlap = minDist - d;
+        const aShare = massOf(b) / (massOf(a) + massOf(b));
+        a.group.position.x -= nx * overlap * aShare;
+        a.group.position.z -= nz * overlap * aShare;
+        b.group.position.x += nx * overlap * (1 - aShare);
+        b.group.position.z += nz * overlap * (1 - aShare);
 
         const pairKey = `${a.participant.playerId}|${b.participant.playerId}`;
         if (pairCooldowns.has(pairKey)) continue;
@@ -517,30 +656,52 @@ const spawnCoords: [number, number, number][] = [
         const aDash = dashActive[a.participant.playerId] > 0;
         const bDash = dashActive[b.participant.playerId] > 0;
         // Each side's push scales with its own speed toward the other;
-        // a dashing player shrugs off most of the return push.
-        const aPush = Math.max(0, a.vx * nx + a.vz * nz) * (aDash ? 1.55 : 1) + (aDash ? 3.2 : 0.9);
-        const bPush = Math.max(0, -(b.vx * nx + b.vz * nz)) * (bDash ? 1.55 : 1) + (bDash ? 3.2 : 0.9);
-        b.vx += nx * aPush * (bDash ? 0.35 : 1);
-        b.vz += nz * aPush * (bDash ? 0.35 : 1);
-        a.vx -= nx * bPush * (aDash ? 0.35 : 1);
-        a.vz -= nz * bPush * (aDash ? 0.35 : 1);
+        // a dashing player shrugs off most of the return push. Physics is
+        // identical for teammates and enemies — only KO credit differs.
+        // 王者 hits ~1.6x harder on a dash (1.25x body-check otherwise)
+        // and takes half knockback.
+        const pushMult = (o: MinigameActor, dashing: boolean) =>
+          isSoloActor(o) ? (dashing ? SOLO_DASH_PUSH_MULT : SOLO_BODY_PUSH_MULT) : 1;
+        const takenMult = (o: MinigameActor, dashing: boolean) =>
+          (dashing ? 0.35 : 1) * (isSoloActor(o) ? SOLO_KNOCKBACK_TAKEN : 1);
+        const aPush =
+          (Math.max(0, a.vx * nx + a.vz * nz) * (aDash ? 1.55 : 1) + (aDash ? 3.2 : 0.9)) *
+          pushMult(a, aDash);
+        const bPush =
+          (Math.max(0, -(b.vx * nx + b.vz * nz)) * (bDash ? 1.55 : 1) + (bDash ? 3.2 : 0.9)) *
+          pushMult(b, bDash);
+        b.vx += nx * aPush * takenMult(b, bDash);
+        b.vz += nz * aPush * takenMult(b, bDash);
+        a.vx -= nx * bPush * takenMult(a, aDash);
+        a.vz -= nz * bPush * takenMult(a, aDash);
 
+        const teammates = isTeam && isTeammate(a.participant, b.participant);
         const strong = closing > 4.2 || aDash || bDash;
         if (strong) {
-          if (!aDash) a.stunTimer = Math.max(a.stunTimer, 0.2);
-          if (!bDash) b.stunTimer = Math.max(b.stunTimer, 0.2);
+          if (!aDash) a.stunTimer = Math.max(a.stunTimer, isSoloActor(a) ? 0.1 : 0.2);
+          if (!bDash) b.stunTimer = Math.max(b.stunTimer, isSoloActor(b) ? 0.1 : 0.2);
+          if (
+            teammates &&
+            matchElapsed - lastTeammateWarnAt > 1.6 &&
+            (a.participant.controlType === 'human' || b.participant.controlType === 'human')
+          ) {
+            lastTeammateWarnAt = matchElapsed;
+            statusTag = '⚠️ 撞到隊友！撞飛隊友不給 KO 分';
+            statusTagTimer = 1.1;
+          }
           shakeTime = 0.12;
           audioManager.play('confirm');
           const mid = a.group.position.clone().lerp(b.group.position, 0.5).add(new THREE.Vector3(0, 0.65, 0));
           arena.emitEffect('mg-score', mid, '#FFFFFF');
           arena.spawnBurst(mid, '#FFFFFF', 9);
         }
-        // KO credit only for a meaningful hit, and it expires (below).
-        if (aPush > 2.2) {
+        // KO credit only for a meaningful hit on an opponent, and it
+        // expires (below). Bowling over a teammate never earns credit.
+        if (!teammates && aPush > 2.2) {
           lastAttacker[b.participant.playerId] = a.participant.playerId;
           lastHitAt[b.participant.playerId] = matchElapsed;
         }
-        if (bPush > 2.2) {
+        if (!teammates && bPush > 2.2) {
           lastAttacker[a.participant.playerId] = b.participant.playerId;
           lastHitAt[a.participant.playerId] = matchElapsed;
         }
@@ -549,6 +710,7 @@ const spawnCoords: [number, number, number][] = [
 
     // 3. Ring-Out Detection & Score Updates
     let aliveCount = 0;
+    const teamAlive = [0, 0];
 
     for (const actor of actors) {
       const pid = actor.participant.playerId;
@@ -570,17 +732,28 @@ const spawnCoords: [number, number, number][] = [
         const koBy =
           matchElapsed - (lastHitAt[pid] ?? -99) <= 2.6 ? lastAttacker[pid] : null;
         arena.emitEffect('mg-eliminate', actor.group.position.clone(), actor.participant.colorHex);
-        if (koBy && koBy !== pid) {
+        const attacker = koBy ? participants.find((p) => p.playerId === koBy) : undefined;
+        if (koBy && koBy !== pid && attacker && !(isTeam && isTeammate(attacker, actor.participant))) {
           koCounts[koBy] = (koCounts[koBy] ?? 0) + 1;
-          const attacker = participants.find((p) => p.playerId === koBy);
-          if (attacker) {
-            statusTag = `${attacker.name} 撞飛對手 +5！`;
-            statusTagTimer = 1.4;
-            audioManager.play('star');
-          }
+          statusTag =
+            teamMode === '1v3' && attacker.isSolo
+              ? `👑 王者 ${attacker.name} 撞飛挑戰者 +5！`
+              : teamMode === '1v3' && actor.participant.isSolo
+                ? `${attacker.name} 撞飛王者 +5！`
+                : isTeam
+                  ? `${attacker.name} 撞飛敵隊 +5！`
+                  : `${attacker.name} 撞飛對手 +5！`;
+          statusTagTimer = 1.4;
+          audioManager.play('star');
+        } else if (isTeam && attacker && isTeammate(attacker, actor.participant)) {
+          statusTag = `😱 ${actor.participant.name} 被隊友撞飛了！不給 KO 分`;
+          statusTagTimer = 1.4;
         }
       } else {
         aliveCount += 1;
+        if (actor.participant.teamIndex !== undefined) {
+          teamAlive[actor.participant.teamIndex] += 1;
+        }
         scores[pid] = (koCounts[pid] ?? 0) * 5 + Math.floor(survivalSeconds[pid] ?? 0);
       }
     }
@@ -591,12 +764,15 @@ const spawnCoords: [number, number, number][] = [
         timeRemainingSec: Math.ceil(timeLeft),
         scores: { ...scores },
         eliminatedIds: actors.filter((a) => a.eliminated).map((a) => a.participant.playerId),
-        statusTag: statusTag ?? (multiHumanMode ? '全員即時亂鬥對撞！' : '衝刺撞飛對手！'),
+        statusTag: statusTag ?? defaultTag,
       });
     }
 
     // Solo play runs the full clock (aliveCount<=1 would end it instantly).
-    if (timeLeft <= 0 || (actors.length > 1 && aliveCount <= 1)) {
+    // Team mode ends early once a whole team is ringed out (covers 1v3:
+    // 王者 out, or all three challengers out).
+    const teamWiped = isTeam && actors.length > 1 && (teamAlive[0] === 0 || teamAlive[1] === 0);
+    if (timeLeft <= 0 || teamWiped || (!isTeam && actors.length > 1 && aliveCount <= 1)) {
       finishMatch();
     }
   });
@@ -614,7 +790,7 @@ const spawnCoords: [number, number, number][] = [
         timeRemainingSec: MATCH_DURATION,
         scores: { ...scores },
         eliminatedIds: [],
-        statusTag: multiHumanMode ? '全員即時亂鬥對撞！' : '衝刺撞飛對手！',
+        statusTag: defaultTag,
       });
     },
     resumeAfterHandoff: () => {},
