@@ -8,6 +8,7 @@ import type {
   MinigameSceneHandle,
   MinigameScoreEntry,
 } from '../core/types';
+import { ActionFeedback, jumpReadiness, timeToLand } from '../scenes/ActionFeedback';
 import { MinigameArenaBase } from '../scenes/MinigameArenaBase';
 import {
   balloon,
@@ -182,6 +183,7 @@ const spawnCoords: [number, number, number][] = [
     [2.8, 0.05, -2.8],
   ];
   const actors = arena.spawnActors(participants, spawnCoords, 0.9);
+  const feedback = new ActionFeedback(actors);
 
   // Spawn colourful balloons
   const balloons: SkyBalloon[] = [];
@@ -363,6 +365,19 @@ const spawnCoords: [number, number, number][] = [
           if (inp.actionTriggerCount > prev) {
             lastActionCounts.set(pid, inp.actionTriggerCount);
             wantJump = true;
+            // Pressed too early to buffer into a jump: say so instead of
+            // silently eating the press.
+            const tooEarly =
+              (!actor.grounded && timeToLand(actor.yOffset, actor.vy, 19) > 0.16) ||
+              actor.stunTimer > 0.16;
+            if (tooEarly) {
+              if (feedback.denied(actor)) audioManager.play('back');
+              statusTag =
+                actor.stunTimer > 0.16
+                  ? `${actor.participant.name} 被炸暈了，稍等一下！`
+                  : '還在空中，落地才能再跳戳！';
+              statusTagTimer = 0.75;
+            }
           }
         }
       } else {
@@ -429,8 +444,14 @@ const spawnCoords: [number, number, number][] = [
         jumpBuffers[pid] = 0;
         actor.vy = 7.8;
         actor.grounded = false;
-        audioManager.play('jump');
-        arena.spawnBurst(actor.group.position.clone().add(new THREE.Vector3(0, 0.12, 0)), '#FFFFFF', 4);
+        feedback.success(actor);
+        if (actor.participant.controlType === 'human') audioManager.play('jump');
+        arena.spawnBurst(
+          actor.group.position.clone().add(new THREE.Vector3(0, 0.12, 0)),
+          actor.participant.colorHex,
+          11,
+        );
+        arena.spawnBurst(actor.group.position.clone().add(new THREE.Vector3(0, 0.3, 0)), '#FFFFFF', 6);
       }
 
       if (!actor.grounded || actor.yOffset > 0) {
@@ -440,6 +461,12 @@ const spawnCoords: [number, number, number][] = [
           actor.yOffset = 0;
           actor.vy = 0;
           actor.grounded = true;
+          feedback.land(actor);
+          arena.spawnBurst(
+            actor.group.position.clone().add(new THREE.Vector3(0, 0.1, 0)),
+            '#FFFFFF',
+            5,
+          );
         }
       }
 
@@ -465,7 +492,12 @@ const spawnCoords: [number, number, number][] = [
         if (comboTimers[pid] <= 0) comboCount[pid] = 0;
       }
       if (ringPulses[pid] > 0) ringPulses[pid] -= dt;
-      actor.ringMesh.scale.setScalar(1 + Math.max(0, ringPulses[pid]) * 1.6);
+      feedback.update(
+        actor,
+        dt,
+        jumpReadiness(actor.grounded, actor.yOffset, actor.vy, 19),
+        1 + Math.max(0, ringPulses[pid]) * 1.6,
+      );
 
       actor.group.position.x += actor.vx * dt;
       actor.group.position.z += actor.vz * dt;
