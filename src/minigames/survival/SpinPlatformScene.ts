@@ -8,6 +8,7 @@ import type {
   MinigameSceneHandle,
   MinigameScoreEntry,
 } from '../core/types';
+import { ActionFeedback, jumpReadiness, timeToLand } from '../scenes/ActionFeedback';
 import { MinigameArenaBase } from '../scenes/MinigameArenaBase';
 import { box, cloudRing, cyl, mat, ringTrim, sphere, star, torus } from '../scenes/DecorKit';
 
@@ -171,6 +172,7 @@ const spawnCoords: [number, number, number][] = [
     [2.4, 0.05, -2.4],
   ];
   const actors = arena.spawnActors(participants, spawnCoords, 0.9);
+  const feedback = new ActionFeedback(actors);
 
   const scores: Record<string, number> = {};
   const survivalSeconds: Record<string, number> = {};
@@ -256,6 +258,7 @@ const spawnCoords: [number, number, number][] = [
     for (const actor of actors) {
       const pid = actor.participant.playerId;
       if (actor.eliminated) {
+        feedback.update(actor, dt, 1);
         actor.vy -= 19 * dt;
         actor.yOffset += actor.vy * dt;
         actor.group.position.x += actor.vx * dt;
@@ -290,6 +293,18 @@ const spawnCoords: [number, number, number][] = [
           if (inp.actionTriggerCount > prev) {
             lastActionCounts.set(pid, inp.actionTriggerCount);
             wantJump = true;
+            // Too early for the jump buffer to save it: respond, don't eat it.
+            const tooEarly =
+              (!actor.grounded && timeToLand(actor.yOffset, actor.vy, 19) > 0.16) ||
+              actor.stunTimer > 0.16;
+            if (tooEarly) {
+              if (feedback.denied(actor)) audioManager.play('back');
+              statusTag =
+                actor.stunTimer > 0.16
+                  ? `${actor.participant.name} 被橫桿掃暈了，稍等一下！`
+                  : '還在空中，落地才能再跳！';
+              statusTagTimer = 0.75;
+            }
           }
         }
       } else {
@@ -326,8 +341,14 @@ const spawnCoords: [number, number, number][] = [
         jumpBuffers[pid] = 0;
         actor.vy = 7.4;
         actor.grounded = false;
-        audioManager.play('jump');
-        arena.spawnBurst(actor.group.position.clone().add(new THREE.Vector3(0, 0.12, 0)), '#FFFFFF', 4);
+        feedback.success(actor);
+        if (actor.participant.controlType === 'human') audioManager.play('jump');
+        arena.spawnBurst(
+          actor.group.position.clone().add(new THREE.Vector3(0, 0.12, 0)),
+          actor.participant.colorHex,
+          11,
+        );
+        arena.spawnBurst(actor.group.position.clone().add(new THREE.Vector3(0, 0.3, 0)), '#FFFFFF', 6);
       }
 
       if (!actor.grounded || actor.yOffset > 0) {
@@ -337,6 +358,12 @@ const spawnCoords: [number, number, number][] = [
           actor.yOffset = 0;
           actor.vy = 0;
           actor.grounded = true;
+          feedback.land(actor);
+          arena.spawnBurst(
+            actor.group.position.clone().add(new THREE.Vector3(0, 0.1, 0)),
+            '#FFFFFF',
+            5,
+          );
         }
       }
 
@@ -405,7 +432,12 @@ const spawnCoords: [number, number, number][] = [
       // Edge warning + fall-off elimination
       const edgeDist = Math.hypot(actor.group.position.x, actor.group.position.z);
       const nearEdge = edgeDist > DISC_R - 1.15;
-      actor.ringMesh.scale.setScalar(nearEdge ? 1.3 + Math.sin(elapsed * 16) * 0.15 : 1);
+      feedback.update(
+        actor,
+        dt,
+        jumpReadiness(actor.grounded, actor.yOffset, actor.vy, 19),
+        nearEdge ? 1.3 + Math.sin(elapsed * 16) * 0.15 : 1,
+      );
       if (nearEdge && !edgeWarned[pid]) {
         edgeWarned[pid] = true;
         if (actor.participant.controlType === 'human') {
