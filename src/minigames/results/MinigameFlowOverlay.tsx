@@ -15,6 +15,13 @@ import {
 } from '../controls/MultiPlayerJoysticks';
 import { MultiPlayerRhythmPads } from '../controls/MultiPlayerRhythmPads';
 import { MinigameRegistry } from '../registry/MinigameRegistry';
+import {
+  TEAM_COLORS,
+  detectTeamMode,
+  teamColorHex,
+  teamLabel,
+  toTeamHudScores,
+} from '../core/teamMode';
 import { MinigameCoverArt } from './MinigameCoverArt';
 import {
   CoinIcon3D,
@@ -73,7 +80,7 @@ function CornerScoreBadge({
         info.eliminated ? 'opacity-50' : ''
       } ${info.active ? 'ring-2 ring-[#FFB800]' : ''}`}
       style={{
-        boxShadow: `inset ${slot % 2 === 1 ? -4 : 4}px 0 0 ${participant.colorHex}, 0 6px 16px rgba(15,23,42,0.18)`,
+        boxShadow: `inset ${slot % 2 === 1 ? -4 : 4}px 0 0 ${teamColorHex(participant) ?? participant.colorHex}, 0 6px 16px rgba(15,23,42,0.18)`,
       }}
       aria-label={`${participant.name} ${Math.round(info.score)} 分`}
     >
@@ -84,6 +91,14 @@ function CornerScoreBadge({
         className="w-6 h-6 shrink-0"
       />
       <span className="truncate max-w-[68px]">P{participant.slotIndex + 1}</span>
+      {participant.teamIndex !== undefined && (
+        <span
+          className="px-1 rounded-md text-[11px] font-extrabold text-white"
+          style={{ backgroundColor: teamColorHex(participant) ?? undefined }}
+        >
+          {participant.isSolo ? '👑' : participant.teamIndex === 0 ? '紅' : '藍'}
+        </span>
+      )}
       <span className="font-display text-base leading-none tabular-nums">
         {Math.round(info.score)}
       </span>
@@ -196,6 +211,38 @@ export function MinigameFlowOverlay({
             ))}
           </div>
 
+          {(() => {
+            const teamMode = detectTeamMode(participants);
+            if (!teamMode) return null;
+            const side = (idx: 0 | 1) =>
+              participants.filter((p) => p.teamIndex === idx);
+            const names = (idx: 0 | 1) =>
+              side(idx)
+                .map((p) => `P${p.slotIndex + 1} ${p.name}`)
+                .join('＋');
+            return (
+              <div className="mt-3 landscape:mt-2 rounded-2xl border-2 border-dashed border-amber-400 bg-amber-50 px-3 py-2">
+                <div className="font-display text-base font-extrabold text-[#172554]">
+                  {teamMode === '2v2' ? '🤝 2v2 團隊戰' : '👑 1v3 王者挑戰'}
+                </div>
+                <div className="mt-1 flex items-center justify-center gap-2 text-[13px] font-extrabold flex-wrap">
+                  <span style={{ color: teamMode === '1v3' ? '#B45309' : TEAM_COLORS[0] }}>
+                    {teamMode === '1v3' ? `👑 王者 ${names(0)}（更強！）` : `紅隊 ${names(0)}`}
+                  </span>
+                  <span className="text-slate-400">VS</span>
+                  <span style={{ color: TEAM_COLORS[1] }}>
+                    {teamMode === '1v3' ? `挑戰者 ${names(1)}` : `藍隊 ${names(1)}`}
+                  </span>
+                </div>
+                <div className="mt-0.5 text-[12px] font-bold text-slate-500">
+                  {teamMode === '2v2'
+                    ? '隊友同分同獎勵 · 腳下光圈同色就是隊友'
+                    : '王者體型/力量/速度強化 · 三人合作圍攻他'}
+                </div>
+              </div>
+            );
+          })()}
+
           </div>
           <button
             type="button"
@@ -240,11 +287,14 @@ export function MinigameFlowOverlay({
   // only small shared info (timer / objective) sits at the top center.
   if (phase === 'countdown' || phase === 'playing') {
     const eliminatedSet = new Set(hudState.eliminatedIds ?? []);
+    const displayScores = detectTeamMode(participants)
+      ? toTeamHudScores(participants, hudState.scores)
+      : hudState.scores;
     const scoreByPlayerId: Record<string, CornerScoreInfo> = Object.fromEntries(
       participants.map((p) => [
         p.playerId,
         {
-          score: hudState.scores[p.playerId] ?? 0,
+          score: displayScores[p.playerId] ?? 0,
           combo: hudState.comboByPlayer?.[p.playerId] ?? 0,
           eliminated: eliminatedSet.has(p.playerId),
           active: hudState.activeTurnPlayerId === p.playerId,
@@ -358,6 +408,12 @@ export function MinigameFlowOverlay({
               <div>
                 <div className="text-[13px] font-extrabold text-[#1471e6] flex items-center gap-1.5">
                   <span>{minigame.name}</span>
+                  {result.teamMode && (
+                    <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[11px]">
+                      {result.teamMode} · {Math.round(result.teamScores?.[0] ?? 0)} :{' '}
+                      {Math.round(result.teamScores?.[1] ?? 0)}
+                    </span>
+                  )}
                   {result.isCooperative && (
                     <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[11px]">
                       總分 {Math.round(result.teamScore ?? 0)}
@@ -396,7 +452,15 @@ export function MinigameFlowOverlay({
                         <span className="font-display text-sm font-extrabold text-[#0f172a] truncate">
                           {p.name}
                         </span>
-                        {entry.isTied && (
+                        {result.teamMode && p.teamIndex !== undefined && (
+                          <span
+                            className="px-1.5 py-0.5 rounded-md text-white text-[11px] font-extrabold"
+                            style={{ backgroundColor: teamColorHex(p) ?? undefined }}
+                          >
+                            {teamLabel(p, result.teamMode)}
+                          </span>
+                        )}
+                        {entry.isTied && !result.teamMode && (
                           <span className="px-1.5 py-0.5 rounded-md bg-sky-100 text-[#1471e6] text-[11px] font-extrabold">
                             並列
                           </span>
