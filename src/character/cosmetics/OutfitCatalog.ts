@@ -57,6 +57,7 @@ export const HAT_OPTIONS: CosmeticOption[] = [
   { id: 'cat-ear-headband', label: '貓耳髮箍', category: 'hat', rarity: 'rare', unlocked: true },
   { id: 'mushroom-cap', label: '蘑菇帽', category: 'hat', rarity: 'rare', unlocked: true },
   { id: 'oyster-baby-hood', label: '牡蠣寶寶頭套', category: 'hat', rarity: 'epic', unlocked: true },
+  { id: 'naidan-hood', label: '奶蛋頭套', category: 'hat', rarity: 'epic', unlocked: true },
   { id: 'beyblade-hood', label: '藍色陀螺頭套', category: 'hat', rarity: 'epic', unlocked: true },
   { id: 'dumpling-hood', label: '金餃子頭套', category: 'hat', rarity: 'epic', unlocked: true },
   {
@@ -80,13 +81,17 @@ export const OUTFIT_OPTIONS: CosmeticOption[] = [
   { id: 'rainbow-sweater', label: '彩虹毛衣', category: 'outfit', rarity: 'epic', unlocked: true },
   { id: 'shark-suit', label: '鯊魚裝（整套）', category: 'outfit', rarity: 'epic', unlocked: true },
   { id: 'caterpillar-suit', label: '毛毛蟲裝（整套）', category: 'outfit', rarity: 'epic', unlocked: true },
-  { id: 'naidan-suit', label: '奶蛋裝（整套）', category: 'outfit', rarity: 'epic', unlocked: true },
   { id: 'rainbow-horn-suit', label: '彩虹角少女裝（整套）', category: 'outfit', rarity: 'epic', unlocked: true },
   { id: 'moon-warrior-suit', label: '月亮戰士裝（整套）', category: 'outfit', rarity: 'epic', unlocked: true },
   { id: 'black-cat-suit', label: '黑貓少女裝（整套）', category: 'outfit', rarity: 'epic', unlocked: true },
   { id: 'guava-suit', label: '芭樂裝（整套）', category: 'outfit', rarity: 'epic', unlocked: true },
   { id: 'wizard-robe-suit', label: '藍袍巫師裝（整套）', category: 'outfit', rarity: 'epic', unlocked: true },
   { id: 'zombie-suit', label: '殭屍裝（整套）', category: 'outfit', rarity: 'epic', unlocked: true },
+  { id: 'lichung-boy-shirt', label: '壢中男生制服', category: 'outfit', rarity: 'epic', unlocked: true },
+  { id: 'lichung-girl-shirt', label: '壢中女生制服', category: 'outfit', rarity: 'epic', unlocked: true },
+  { id: 'lichung-polo', label: '壢中運動 Polo', category: 'outfit', rarity: 'epic', unlocked: true },
+  { id: 'lichung-track-jacket', label: '壢中運動外套', category: 'outfit', rarity: 'epic', unlocked: true },
+  { id: 'lichung-long-sleeve', label: '壢中長袖運動上衣', category: 'outfit', rarity: 'epic', unlocked: true },
   {
     id: 'royal-tunic',
     label: '慶典禮服',
@@ -105,6 +110,10 @@ export const PANTS_OPTIONS: CosmeticOption[] = [
   { id: 'bubble-shorts', label: '泡泡糖短褲', category: 'pants', rarity: 'common', unlocked: true },
   { id: 'mint-cargo', label: '薄荷工裝褲', category: 'pants', rarity: 'common', unlocked: true },
   { id: 'star-pajama', label: '星星睡褲', category: 'pants', rarity: 'rare', unlocked: true },
+  { id: 'lichung-trousers', label: '壢中制服長褲', category: 'pants', rarity: 'epic', unlocked: true },
+  { id: 'lichung-skirt', label: '壢中百褶裙', category: 'pants', rarity: 'epic', unlocked: true },
+  { id: 'lichung-shorts', label: '壢中運動短褲', category: 'pants', rarity: 'epic', unlocked: true },
+  { id: 'lichung-track-pants', label: '壢中運動長褲', category: 'pants', rarity: 'epic', unlocked: true },
 ];
 
 export const SHOES_OPTIONS: CosmeticOption[] = [

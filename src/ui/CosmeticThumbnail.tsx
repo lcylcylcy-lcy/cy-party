@@ -354,13 +354,14 @@ export function CosmeticThumbnail({
           <circle cx="8" cy="42" r="4.4" fill="#FFD21F" />
           <circle cx="40" cy="42" r="4.4" fill="#FFD21F" />
         </>);
-      case 'naidan-suit':
+      case 'naidan-hood':
         return wrap(<>
-          <path d="M24 3c7.5 0 14.5 9.5 15.5 21.5C40.3 37 33 45 24 45S7.7 37 8.5 24.5C9.5 12.5 16.5 3 24 3z" fill="#FFB81C" />
-          <circle cx="16.5" cy="19" r="4.6" fill="#5FA83C" /><circle cx="31.5" cy="19" r="4.6" fill="#5FA83C" />
-          <circle cx="16.5" cy="19" r="2.4" fill="#0F172A" /><circle cx="31.5" cy="19" r="2.4" fill="#0F172A" />
-          <circle cx="15.5" cy="17.8" r="1" fill="#FFFFFF" /><circle cx="30.5" cy="17.8" r="1" fill="#FFFFFF" />
-          <path d="M20.5 27a3.8 2.6 0 0 0 7 0" fill="none" stroke="#B97A1E" strokeWidth="2" strokeLinecap="round" />
+          <path d="M13 40l11-4 11 4 3 8H10z" fill="#7DD3FC" />
+          <path d="M24 2c7 0 13.5 8.5 14.5 19.5C39.2 32.5 32.5 40 24 40S8.8 32.5 9.5 21.5C10.5 10.5 17 2 24 2z" fill="#FFB81C" />
+          <circle cx="16.5" cy="17" r="4.6" fill="#5FA83C" /><circle cx="31.5" cy="17" r="4.6" fill="#5FA83C" />
+          <circle cx="16.5" cy="17" r="2.4" fill="#0F172A" /><circle cx="31.5" cy="17" r="2.4" fill="#0F172A" />
+          <circle cx="15.5" cy="15.8" r="1" fill="#FFFFFF" /><circle cx="30.5" cy="15.8" r="1" fill="#FFFFFF" />
+          <path d="M20.5 25a3.8 2.6 0 0 0 7 0" fill="none" stroke="#B97A1E" strokeWidth="2" strokeLinecap="round" />
         </>);
       case 'rainbow-horn-suit':
         return wrap(<>
@@ -473,6 +474,58 @@ export function CosmeticThumbnail({
           <Stitch d="M14 44.5h8.5M25.5 44.5H34" />
           <Star x={30} y={44.5} r={2.4} fill="#E8D8C8" />
         </>);
+      case 'lichung-boy-shirt':
+        return wrap(<>
+          <path d="M16 9h16l7 7-4.5 4.5V40h-21V20.5L9 16z" fill="#EDE4D3" stroke="#C4B294" strokeWidth="1.6" strokeLinejoin="round" />
+          <path d="M17 8l7 7 7-7-2.5-2.5h-9z" fill="#DCCDB2" stroke="#B8A888" strokeWidth="1.2" strokeLinejoin="round" />
+          <path d="M24 15v25" stroke="#C4B294" strokeWidth="2" />
+          <circle cx="24" cy="20" r="1.4" fill="#FFFFFF" stroke="#B8A888" />
+          <circle cx="24" cy="26" r="1.4" fill="#FFFFFF" stroke="#B8A888" />
+          <circle cx="24" cy="32" r="1.4" fill="#FFFFFF" stroke="#B8A888" />
+          <rect x="27.5" y="19" width="6.5" height="7.5" rx="0.8" fill="#E3D7BF" stroke="#C4B294" strokeWidth="1.1" />
+          <path d="M29.2 20.6h3.1v2.6c0 1.4-1.5 2.2-1.55 2.2s-1.55-.8-1.55-2.2z" fill="#FFF7E6" stroke="#B91C1C" strokeWidth="1.1" />
+          <path d="M13.5 37h21" stroke="#C4B294" strokeWidth="1.6" strokeDasharray="2.6 2" />
+        </>);
+      case 'lichung-girl-shirt':
+        return wrap(<>
+          <path d="M16 9h16l7 7-4.5 4.5V40h-21V20.5L9 16z" fill="#B7D3A8" stroke="#8FB57E" strokeWidth="1.6" strokeLinejoin="round" />
+          <path d="M17.5 7.5a7 4.6 0 0 0 13 0l-2 4.5a8.5 5 0 0 1-9 0z" fill="#D3E6C6" stroke="#8FB57E" strokeWidth="1.2" strokeLinejoin="round" />
+          <path d="M24 15v25" stroke="#8FB57E" strokeWidth="2" />
+          <circle cx="24" cy="20" r="1.4" fill="#FFFFFF" stroke="#8FB57E" />
+          <circle cx="24" cy="26" r="1.4" fill="#FFFFFF" stroke="#8FB57E" />
+          <circle cx="24" cy="32" r="1.4" fill="#FFFFFF" stroke="#8FB57E" />
+          <rect x="27.5" y="19" width="6.5" height="7.5" rx="0.8" fill="#A5C795" stroke="#8FB57E" strokeWidth="1.1" />
+          <path d="M29.2 20.6h3.1v2.6c0 1.4-1.5 2.2-1.55 2.2s-1.55-.8-1.55-2.2z" fill="#FFF7E6" stroke="#B91C1C" strokeWidth="1.1" />
+          <path d="M13.5 37h21" stroke="#8FB57E" strokeWidth="1.6" strokeDasharray="2.6 2" />
+        </>);
+      case 'lichung-polo':
+        return wrap(<>
+          <path d="M16 9h16l7 7-4.5 4.5V40h-21V20.5L9 16z" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1.6" strokeLinejoin="round" />
+          <path d="M17 8l7 7 7-7-2.5-2.5h-9z" fill="#1D4ED8" stroke="#1E40AF" strokeWidth="1.2" strokeLinejoin="round" />
+          <path d="M24 15v7" stroke="#94A3B8" strokeWidth="2" />
+          <circle cx="24" cy="18" r="1.3" fill="#1D4ED8" />
+          <path d="M10.5 14.5l4 3.8M37.5 14.5l-4 3.8" stroke="#1D4ED8" strokeWidth="2.2" strokeLinecap="round" />
+          <path d="M28.5 21h4M28.5 23.4h4" stroke="#1E2A4A" strokeWidth="1.7" strokeLinecap="round" />
+          <path d="M13.5 37h21" stroke="#CBD5E1" strokeWidth="1.6" strokeDasharray="2.6 2" />
+        </>);
+      case 'lichung-track-jacket':
+        return wrap(<>
+          <path d="M16 10h16l6.5 9-4 4v17h-21V23l-4-4z" fill="#1D4ED8" stroke="#1E40AF" strokeWidth="1.6" strokeLinejoin="round" />
+          <path d="M16 10h16l6.5 9-4 4-6.5-4.5h-8L13.5 23l-4-4z" fill="#F8FAFC" />
+          <rect x="19" y="5.5" width="10" height="5.5" rx="1.6" fill="#1D4ED8" stroke="#1E40AF" strokeWidth="1.2" />
+          <path d="M24 11v29" stroke="#1E2A4A" strokeWidth="2.2" strokeDasharray="2.2 1.8" />
+          <rect x="22.6" y="13" width="2.8" height="4" rx="0.8" fill="#FFC812" />
+          <path d="M28.5 15.5h4M28.5 17.9h4" stroke="#1E2A4A" strokeWidth="1.7" strokeLinecap="round" />
+          <path d="M13.5 37h21" stroke="#93C5FD" strokeWidth="1.8" strokeDasharray="2.6 2" />
+        </>);
+      case 'lichung-long-sleeve':
+        return wrap(<>
+          <path d="M16 10h16l6 12-5 2v16H15V24l-5-2z" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1.6" strokeLinejoin="round" />
+          <path d="M18 8.5a6.5 4 0 0 0 12 0" fill="none" stroke="#94A3B8" strokeWidth="2.6" strokeLinecap="round" />
+          <path d="M12 14l4.5 2M36 14l-4.5 2M11 17.5l4.5 2M37 17.5l-4.5 2" stroke="#1E2A4A" strokeWidth="2.1" strokeLinecap="round" />
+          <path d="M28.5 20h4M28.5 22.4h4" stroke="#1E2A4A" strokeWidth="1.7" strokeLinecap="round" />
+          <path d="M15 37h18" stroke="#CBD5E1" strokeWidth="1.6" strokeDasharray="2.6 2" />
+        </>);
       default: // royal-tunic
         return wrap(<>
           <path d="M15 10h18l6 8-4.5 4v18H13.5V22L9 18z" fill="#8B5CF6" stroke="#DDD6FE" strokeWidth="1.8" strokeLinejoin="round" />
@@ -499,9 +552,18 @@ export function CosmeticThumbnail({
       : itemId === 'bubble-shorts' ? '#FF8FAB'
       : itemId === 'mint-cargo' ? '#2FD3A6'
       : itemId === 'star-pajama' ? '#8B5CF6'
+      : itemId === 'lichung-trousers' ? '#1E2A4A'
+      : itemId === 'lichung-skirt' ? '#232323'
+      : itemId === 'lichung-shorts' || itemId === 'lichung-track-pants' ? '#1D4ED8'
       : accentHex;
+    const basePath =
+      itemId === 'lichung-skirt'
+        ? 'M14 11h20l5 27H9z'
+        : itemId === 'lichung-shorts'
+          ? 'M13.5 11h21l2.5 17H26L24 21l-2 7H11z'
+          : 'M13.5 11h21l3.5 26h-10L24 24l-4 13H10z';
     return wrap(<>
-      <path d="M13.5 11h21l3.5 26h-10L24 24l-4 13H10z" fill={fill} stroke="#FFFFFF" strokeWidth="1.9" strokeLinejoin="round" />
+      <path d={basePath} fill={fill} stroke="#FFFFFF" strokeWidth="1.9" strokeLinejoin="round" />
       {itemId === 'party-shorts' && (<>
         <rect x="13.5" y="11" width="21" height="4.6" fill="#FFF8EA" />
         <rect x="21" y="11.4" width="6" height="4" rx="1.2" fill="none" stroke="#FFC812" strokeWidth="1.9" />
@@ -574,6 +636,30 @@ export function CosmeticThumbnail({
         <ellipse cx="15" cy="34.5" rx="4.4" ry="2.2" fill="#FFFFFF" />
         <ellipse cx="33" cy="34.5" rx="4.4" ry="2.2" fill="#FFFFFF" />
         <Stitch d="M11.5 36.8h7.5M29 36.8h7.5" />
+      </>)}
+      {itemId === 'lichung-trousers' && (<>
+        <rect x="13.5" y="11" width="21" height="4.6" fill="#16203A" />
+        <rect x="21.8" y="11.6" width="4.4" height="3.4" rx="0.8" fill="none" stroke="#CBD5E1" strokeWidth="1.5" />
+        <path d="M16 11v4.6M20 11v4.6M28 11v4.6M32 11v4.6" stroke="#0F172A" strokeWidth="2.2" />
+        <path d="M17.5 18l-1.8 18M30.5 18l1.8 18" stroke="#3D4E78" strokeWidth="1.8" />
+        <path d="M11 34.5h8M29 34.5h8" stroke="#3D4E78" strokeWidth="2" />
+      </>)}
+      {itemId === 'lichung-skirt' && (<>
+        <rect x="14" y="11" width="20" height="4.4" fill="#171717" />
+        <path d="M18 15.5L15.5 38M21.5 15.5L20.5 38M24 15.5V38M26.5 15.5l1 22.5M30 15.5L32.5 38" stroke="#4B5563" strokeWidth="1.9" />
+        <path d="M9.8 35.5h28.4" stroke="#4B5563" strokeWidth="1.8" strokeDasharray="2.6 2" />
+      </>)}
+      {itemId === 'lichung-shorts' && (<>
+        <rect x="13.5" y="11" width="21" height="4.6" fill="#1E40AF" />
+        <rect x="29" y="17" width="3.6" height="2.8" fill="#FFFFFF" />
+        <path d="M26.5 21.5l3.8 3.4 3.8-3.4M26.5 25l3.8 3.4 3.8-3.4" fill="none" stroke="#FFFFFF" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M11.5 26h9M27.5 26h9" stroke="#93C5FD" strokeWidth="1.7" strokeDasharray="2.6 2" />
+      </>)}
+      {itemId === 'lichung-track-pants' && (<>
+        <rect x="13.5" y="11" width="21" height="4.6" fill="#1E40AF" />
+        <rect x="29" y="17" width="3.6" height="2.8" fill="#FFFFFF" />
+        <path d="M12.5 18l-1.6 18M35.5 18l1.6 18" stroke="#93C5FD" strokeWidth="1.8" />
+        <path d="M11 34.5h8M29 34.5h8" stroke="#93C5FD" strokeWidth="2" />
       </>)}
     </>);
   }

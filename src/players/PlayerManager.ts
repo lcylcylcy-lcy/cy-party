@@ -226,14 +226,20 @@ export function normalizePlayerConfig(p: Partial<PlayerConfig>, idx: number): Pl
     aiDifficulty:
       p.aiDifficulty === 'easy' || p.aiDifficulty === 'hard' ? p.aiDifficulty : 'normal',
     cosmeticIds: {
+      // Legacy: 奶蛋 moved from a full-body outfit ('naidan-suit') to a
+      // head hood ('naidan-hood'); migrate old saves, keep their clothes.
       hatId:
-        rawCosmetics.hatId !== undefined
-          ? rawCosmetics.hatId
-          : preset.defaultCosmetics.hatId ?? null,
+        rawCosmetics.outfitId === 'naidan-suit'
+          ? 'naidan-hood'
+          : rawCosmetics.hatId !== undefined
+            ? rawCosmetics.hatId
+            : preset.defaultCosmetics.hatId ?? null,
       outfitId:
-        rawCosmetics.outfitId !== undefined
-          ? rawCosmetics.outfitId
-          : preset.defaultCosmetics.outfitId ?? null,
+        rawCosmetics.outfitId === 'naidan-suit'
+          ? null
+          : rawCosmetics.outfitId !== undefined
+            ? rawCosmetics.outfitId
+            : preset.defaultCosmetics.outfitId ?? null,
       pantsId:
         rawCosmetics.pantsId !== undefined
           ? rawCosmetics.pantsId

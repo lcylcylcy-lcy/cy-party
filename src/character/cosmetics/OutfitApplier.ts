@@ -835,17 +835,107 @@ export function applyCharacterOutfit(
     return patch;
   };
 
+  // ---- 壢中制服 / 運動服 helpers -------------------------------------------
+  // Faithful to li's photos, built as one garment each: a continuous torso
+  // shell with the collar, placket, pocket and badge fused onto it, short
+  // sleeves flowing from the shoulders (forearms bare, as in the photos).
+  const lichungBlue = makeFabric('#1D4ED8');
+  const lichungNavy = makeFabric('#1E2A4A');
+  const lichungWhite = makeFabric('#F8FAFC');
+  // Short sleeves: upper-arm wrap + cuff ring at the elbow, optional stripe.
+  const addShortSleeves = (
+    mat: THREE.Material, cuffMat: THREE.Material = mat,
+    stripeMat?: THREE.Material,
+  ) => {
+    const upperGeo = track(new THREE.CapsuleGeometry(0.112, 0.14, 8, 18));
+    const cuffGeo = track(new THREE.TorusGeometry(0.1, 0.028, 10, 20));
+    cuffGeo.rotateX(Math.PI / 2);
+    [leftShoulderMount, rightShoulderMount].forEach((mount) => {
+      addMesh(mount, upperGeo, mat, [0, -0.07, 0]);
+    });
+    [leftElbowMount, rightElbowMount].forEach((mount) => {
+      addMesh(mount, cuffGeo, cuffMat, [0, 0.015, 0]);
+      if (stripeMat) {
+        const stripeGeo = track(new THREE.TorusGeometry(0.104, 0.013, 8, 20));
+        stripeGeo.rotateX(Math.PI / 2);
+        addMesh(mount, stripeGeo, stripeMat, [0, 0.065, 0]);
+        addMesh(mount, stripeGeo, stripeMat, [0, 0.1, 0]);
+      }
+    });
+  };
+  // Simplified red shield school badge, fused flat onto the chest pocket.
+  const addSchoolBadge = (parent: THREE.Group, pos: Vec3, rotY = 0) => {
+    const badge = new THREE.Group();
+    badge.position.set(pos[0], pos[1], pos[2]);
+    badge.rotation.y = rotY;
+    parent.add(badge);
+    const shield = (w: number, h: number) => {
+      const sh = new THREE.Shape();
+      sh.moveTo(-w / 2, h / 2);
+      sh.lineTo(w / 2, h / 2);
+      sh.lineTo(w / 2, -h * 0.12);
+      sh.quadraticCurveTo(w / 2, -h / 2, 0, -h / 2);
+      sh.quadraticCurveTo(-w / 2, -h / 2, -w / 2, -h * 0.12);
+      sh.closePath();
+      return extrudeShape(sh, 0.012);
+    };
+    addMesh(badge, shield(0.072, 0.088), makeFabric('#B91C1C'));
+    addMesh(badge, shield(0.056, 0.072), makeFabric('#FFF7E6'), [0, 0.002, 0.008]);
+    addMesh(badge, dBox(0.04, 0.012, 0.008), makeFabric('#B91C1C'), [0, 0.024, 0.016]);
+    addMesh(badge, dSph(0.011), makeFabric('#B91C1C'), [0, -0.008, 0.016], [0, 0, 0], [1, 1.25, 0.6]);
+    return badge;
+  };
+  // Left-chest pocket with the badge on it, tangent to the torso shell.
+  const addChestPocket = (mat: THREE.Material) => {
+    const pocket = new THREE.Group();
+    pocket.position.set(0.155, 0.255, 0.252);
+    pocket.rotation.set(-0.1, 0.52, 0);
+    torsoMount.add(pocket);
+    addMesh(pocket, dBox(0.115, 0.125, 0.03), mat, [0, 0, 0]);
+    addMesh(pocket, dBox(0.12, 0.03, 0.034), mat, [0, 0.055, 0.002]);
+    addSchoolBadge(pocket, [0, -0.005, 0.016]);
+  };
+  // Button placket following the torso front slope, buttons fused on it.
+  const addShirtPlacket = (mat: THREE.Material, buttonMat: THREE.Material) => {
+    const placket = new THREE.Group();
+    placket.position.set(0, 0.19, 0.295);
+    placket.rotation.x = -0.19;
+    torsoMount.add(placket);
+    addMesh(placket, dBox(0.05, 0.46, 0.014), mat, [0, 0, 0]);
+    [-0.17, -0.06, 0.05, 0.16].forEach((by) => {
+      addButton(placket, [0, by, 0.012], buttonMat, 0.017);
+    });
+  };
+  // Tiny dark chest lettering （壢中） suggested with three fused strokes.
+  const addChestMark = (mat: THREE.Material, pos: Vec3 = [0.155, 0.3, 0.262]) => {
+    const mark = new THREE.Group();
+    mark.position.set(pos[0], pos[1], pos[2]);
+    mark.rotation.set(-0.14, 0.52, 0);
+    torsoMount.add(mark);
+    [-0.026, 0, 0.026].forEach((mx) => {
+      addMesh(mark, dBox(0.016, 0.026, 0.008), mat, [mx, 0, 0]);
+    });
+  };
+
   // Full mascot suits live in the outfit slot and render their own hood,
   // so the separate hat slot is suppressed while one is worn.
-  const outfitId = cosmetics.outfitId ?? 'none';
+  // Legacy save compat: 奶蛋 used to be a full-body suit in the outfit
+  // slot; it is now a head hood, so old saves render the hood and keep
+  // their normal top/pants/shoes instead of the egg body.
+  const legacyNaidanSuit = cosmetics.outfitId === 'naidan-suit';
+  const outfitId = legacyNaidanSuit ? 'none' : (cosmetics.outfitId ?? 'none');
   const isFullSuit = [
-    'shark-suit', 'caterpillar-suit', 'naidan-suit', 'rainbow-horn-suit',
+    'shark-suit', 'caterpillar-suit', 'rainbow-horn-suit',
     'moon-warrior-suit', 'black-cat-suit', 'guava-suit', 'wizard-robe-suit',
     'zombie-suit',
   ].includes(outfitId);
 
   // 1. HAT (suppressed while a full mascot suit provides its own hood)
-  const hatId = isFullSuit ? 'none' : (cosmetics.hatId ?? 'none');
+  const hatId = isFullSuit
+    ? 'none'
+    : legacyNaidanSuit
+      ? 'naidan-hood'
+      : (cosmetics.hatId ?? 'none');
   if (hatId === 'party-cone') {
     const coneGeo = new THREE.ConeGeometry(0.18, 0.35, 22);
     const stripeGeo = new THREE.TorusGeometry(0.11, 0.02, 8, 22);
@@ -1064,6 +1154,33 @@ export function applyCharacterOutfit(
     addMesh(hatMount, track(new THREE.SphereGeometry(0.03, 14, 12)),
       makeGlossy('#FFD968'), [0, -0.58, 0.52], [0, 0, 0], [1, 1, 0.7]);
     hatMount.rotation.set(0, 0, 0);
+  } else if (hatId === 'naidan-hood') {
+    // 奶蛋頭套: ONLY the head becomes the yellow egg (big green eyes,
+    // tiny mouth, covers the whole head); the body keeps the player's
+    // normal top / pants / shoes — no egg body, no slot suppression.
+    const eggMat = makeMat('#FFB81C', 0.34);
+    const profile: Array<[number, number]> = [
+      [0.02, -0.94], [0.28, -0.92], [0.44, -0.8], [0.5, -0.58],
+      [0.495, -0.34], [0.45, -0.12], [0.37, 0.06], [0.24, 0.18],
+      [0.1, 0.25], [0.02, 0.27],
+    ];
+    const eggGeo = track(new THREE.LatheGeometry(
+      profile.map(([r, y]) => new THREE.Vector2(r, y)), 40));
+    eggGeo.scale(1.0, 1, 0.96);
+    addMesh(hatMount, eggGeo, eggMat);
+    // Two big green eyes (green iris, black pupil) protruding from the egg.
+    [-1, 1].forEach((side) => {
+      addMesh(hatMount, track(new THREE.SphereGeometry(0.088, 22, 18)),
+        makeGlossy('#5FA83C'), [side * 0.175, -0.34, 0.42], [0, side * 0.22, 0], [0.92, 1.05, 0.62]);
+      addMesh(hatMount, track(new THREE.SphereGeometry(0.046, 18, 14)),
+        faceDarkMat, [side * 0.175, -0.34, 0.472], [0, side * 0.22, 0], [0.92, 1.05, 0.55]);
+      addMesh(hatMount, track(new THREE.SphereGeometry(0.015, 10, 8)), trimMat,
+        [side * 0.158, -0.305, 0.498], [0, 0, 0], [1, 1, 0.5]);
+    });
+    // Tiny flat mouth below and between the eyes.
+    addMesh(hatMount, track(new THREE.TorusGeometry(0.05, 0.012, 8, 20, Math.PI)),
+      makeMat('#B97A1E', 0.5), [0, -0.505, 0.478], [0.12, 0, Math.PI], [1.15, 0.62, 1]);
+    hatMount.rotation.set(0, 0, 0);
   } else {
     hatMount.rotation.set(0, 0, 0);
   }
@@ -1259,45 +1376,6 @@ export function applyCharacterOutfit(
     const segmentGeo = track(new THREE.SphereGeometry(0.19, 22, 16));
     addMesh(backMount, segmentGeo, caterMat, [0, -0.24, -0.2], [0, 0, 0], [1, 0.9, 1]);
     addMesh(backMount, segmentGeo, caterDark, [0, -0.34, -0.42], [0, 0, 0], [0.78, 0.68, 0.78]);
-  } else if (outfitId === 'naidan-suit') {
-    // Restore the reference: ONE yellow egg — head and body are a single
-    // egg form with two big protruding green eyes and a tiny mouth.
-    // No humanoid torso, no belly panel; limbs are wrapped in the same
-    // yellow so nothing white ever pokes out.
-    const eggMat = makeMat('#FFB81C', 0.34);
-    const profile: Array<[number, number]> = [
-      [0.02, -0.44], [0.24, -0.42], [0.4, -0.34], [0.5, -0.16],
-      [0.545, 0.06], [0.545, 0.3], [0.515, 0.55], [0.455, 0.8],
-      [0.37, 1.02], [0.255, 1.18], [0.12, 1.29], [0.02, 1.33],
-    ];
-    const eggGeo = track(new THREE.LatheGeometry(
-      profile.map(([r, y]) => new THREE.Vector2(r, y)), 40));
-    eggGeo.scale(1.0, 1, 0.96);
-    addMesh(torsoMount, eggGeo, eggMat);
-    // Two big green eyes (green iris, black pupil) protruding from the egg.
-    [-1, 1].forEach((side) => {
-      addMesh(torsoMount, track(new THREE.SphereGeometry(0.088, 22, 18)),
-        makeGlossy('#5FA83C'), [side * 0.175, 0.78, 0.4], [0, side * 0.22, 0], [0.92, 1.05, 0.62]);
-      addMesh(torsoMount, track(new THREE.SphereGeometry(0.046, 18, 14)),
-        faceDarkMat, [side * 0.175, 0.78, 0.452], [0, side * 0.22, 0], [0.92, 1.05, 0.55]);
-      addMesh(torsoMount, track(new THREE.SphereGeometry(0.015, 10, 8)), trimMat,
-        [side * 0.158, 0.815, 0.478], [0, 0, 0], [1, 1, 0.5]);
-    });
-    // Tiny flat mouth below and between the eyes.
-    addMesh(torsoMount, track(new THREE.TorusGeometry(0.05, 0.012, 8, 20, Math.PI)),
-      makeMat('#B97A1E', 0.5), [0, 0.615, 0.485], [0.12, 0, Math.PI], [1.15, 0.62, 1]);
-    hatMount.rotation.set(0, 0, 0);
-    // Same-yellow limb wraps: arms/legs stay inside the egg at rest and
-    // read as part of the egg if a swing brings them out.
-    addSleeves(eggMat, eggMat);
-    addMittens(eggMat);
-    addSuitLegs(eggMat);
-    const footGeo = track(new THREE.CapsuleGeometry(0.102, 0.13, 8, 18));
-    footGeo.rotateX(Math.PI / 2);
-    footGeo.scale(1.1, 0.82, 1.12);
-    [leftFootMount, rightFootMount].forEach((mount) => {
-      addMesh(mount, footGeo, eggMat, [0, 0.005, 0.012]);
-    });
   } else if (outfitId === 'rainbow-horn-suit') {
     // One-piece girl suit: hair shell + fused face panel, horns growing
     // out of the hair, dress flowing from the torso onesie.
@@ -1482,6 +1560,85 @@ export function applyCharacterOutfit(
       mittenMat: skinMat,
       footMat: makeMat('#3B4A8F', 0.6),
     });
+  } else if (outfitId === 'lichung-boy-shirt') {
+    // 男生制服：米色短袖襯衫，尖領、鈕扣門襟、左胸口袋紅校徽。
+    const shirtMat = makeFabric('#EDE4D3');
+    const shirtDark = makeFabric('#DCCDB2');
+    addMesh(torsoMount, torsoShellGeo(), shirtMat);
+    addShortSleeves(shirtMat, shirtDark);
+    addMesh(torsoMount, flatTorusGeo(0.168, 0.032), shirtDark, [0, 0.458, 0], [0, 0, 0], [1, 1, 0.92]);
+    addCollarPoints(torsoMount, [0, 0.452, 0.155], shirtMat, 1.2);
+    addShirtPlacket(shirtDark, trimMat);
+    addChestPocket(shirtMat);
+  } else if (outfitId === 'lichung-girl-shirt') {
+    // 女生制服：淺綠短袖襯衫，圓領（彼得潘領）、鈕扣、左胸口袋校徽。
+    const shirtMat = makeFabric('#B7D3A8');
+    const shirtDark = makeFabric('#9CC48C');
+    addMesh(torsoMount, torsoShellGeo(), shirtMat);
+    addShortSleeves(shirtMat, shirtDark);
+    addMesh(torsoMount, flatTorusGeo(0.168, 0.03), shirtDark, [0, 0.458, 0], [0, 0, 0], [1, 1, 0.92]);
+    // Two rounded collar leaves fused at the front neckline.
+    [-1, 1].forEach((side) => {
+      addMesh(torsoMount, track(new THREE.SphereGeometry(0.075, 18, 14)), shirtMat,
+        [side * 0.085, 0.445, 0.145], [-0.35, side * 0.45, side * 0.25], [1.15, 0.5, 0.75]);
+    });
+    addShirtPlacket(shirtDark, trimMat);
+    addChestPocket(shirtMat);
+  } else if (outfitId === 'lichung-polo') {
+    // 運動服夏：白色 Polo，藍領、袖口藍條紋、左胸小字。
+    addMesh(torsoMount, torsoShellGeo(), lichungWhite);
+    addShortSleeves(lichungWhite, lichungBlue, lichungBlue);
+    addMesh(torsoMount, flatTorusGeo(0.168, 0.034), lichungBlue, [0, 0.458, 0], [0, 0, 0], [1, 1, 0.92]);
+    addCollarPoints(torsoMount, [0, 0.452, 0.155], lichungBlue, 1.15);
+    // Short polo placket with two buttons at the neckline.
+    const placket = new THREE.Group();
+    placket.position.set(0, 0.37, 0.262);
+    placket.rotation.x = -0.24;
+    torsoMount.add(placket);
+    addMesh(placket, dBox(0.055, 0.16, 0.014), lichungWhite, [0, 0, 0]);
+    addButton(placket, [0, 0.04, 0.012], lichungBlue, 0.016);
+    addButton(placket, [0, -0.03, 0.012], lichungBlue, 0.016);
+    addChestMark(lichungNavy);
+  } else if (outfitId === 'lichung-track-jacket') {
+    // 運動服冬：藍白拼接拉鍊外套，白肩胸、藍身、立領、左胸小字。
+    addMesh(torsoMount, torsoShellGeo(), lichungBlue);
+    // White shoulder/chest panel: one continuous lathe band fused over the
+    // top of the torso shell, flowing into white shoulder caps.
+    const panelProfile: Array<[number, number]> = [
+      [0.312, 0.26], [0.306, 0.32], [0.262, 0.4], [0.218, 0.452], [0.172, 0.48],
+    ];
+    const panelGeo = track(new THREE.LatheGeometry(
+      panelProfile.map(([r, y]) => new THREE.Vector2(r, y)), 36));
+    panelGeo.scale(1.02, 1, 0.95);
+    addMesh(torsoMount, panelGeo, lichungWhite);
+    // Diagonal colour-block wedges sweeping down the front, as in the photo.
+    [-1, 1].forEach((side) => {
+      addMesh(torsoMount, dBox(0.17, 0.3, 0.016), lichungWhite,
+        [side * 0.17, 0.24, 0.245], [-0.12, side * 0.55, side * 0.5]);
+    });
+    addSleeves(lichungBlue, lichungBlue);
+    const capGeo = track(new THREE.SphereGeometry(0.12, 18, 14));
+    [leftShoulderMount, rightShoulderMount].forEach((mount) => {
+      addMesh(mount, capGeo, lichungWhite, [0, 0.015, 0], [0, 0, 0], [1, 0.78, 1]);
+    });
+    // Stand collar + full front zipper.
+    addMesh(torsoMount, flatTorusGeo(0.165, 0.045), lichungBlue, [0, 0.465, 0], [0, 0, 0], [1, 1.25, 0.92]);
+    const zip = addZipper(torsoMount, [0, 0.19, 0.3], 0.46, lichungNavy);
+    zip.rotation.x = -0.19;
+    addChestMark(lichungNavy, [0.155, 0.34, 0.24]);
+  } else if (outfitId === 'lichung-long-sleeve') {
+    // 白長袖運動上衣：圓領、肩部深藍條紋、左胸小字。
+    addMesh(torsoMount, torsoShellGeo(), lichungWhite);
+    addSleeves(lichungWhite, lichungWhite);
+    // Shoulder stripes fused around each upper arm.
+    const stripeGeo = track(new THREE.TorusGeometry(0.112, 0.015, 8, 20));
+    stripeGeo.rotateX(Math.PI / 2);
+    [leftShoulderMount, rightShoulderMount].forEach((mount) => {
+      addMesh(mount, stripeGeo, lichungNavy, [0, 0.02, 0]);
+      addMesh(mount, stripeGeo, lichungNavy, [0, -0.025, 0]);
+    });
+    addMesh(torsoMount, flatTorusGeo(0.165, 0.028), lichungWhite, [0, 0.458, 0], [0, 0, 0], [1, 1, 0.92]);
+    addChestMark(lichungNavy);
   } else if (outfitId === 'royal-tunic') {
     // Registered (locked) in the catalog before; model it so it shows if unlocked.
     addMesh(torsoMount, torsoShellGeo(), purpleMat);
@@ -1508,7 +1665,13 @@ export function applyCharacterOutfit(
             ? mintMat
             : pantsId === 'star-pajama'
               ? purpleMat
-              : mainMat;
+              : pantsId === 'lichung-trousers'
+                ? lichungNavy
+                : pantsId === 'lichung-skirt'
+                  ? makeFabric('#232323')
+                  : pantsId === 'lichung-shorts' || pantsId === 'lichung-track-pants'
+                    ? lichungBlue
+                    : mainMat;
     const pelvisCoverGeo = new THREE.SphereGeometry(0.262, 24, 18);
     pelvisCoverGeo.scale(1.1, 0.86, 1.0);
     const thighShortGeo = new THREE.CapsuleGeometry(0.112, 0.12, 8, 18);
@@ -1549,16 +1712,47 @@ export function applyCharacterOutfit(
       [-0.12, 0, 0.12].forEach((sx) => {
         addMesh(waistMount, waistStarGeo, goldMat, [sx, -0.02, 0.235], [0, 0, 0], [1, 1, 0.45]);
       });
+    } else if (pantsId === 'lichung-trousers') {
+      // 制服長褲腰頭 + 小銀扣，褲管中央摺線在小腿段補上（見下方長褲段）。
+      addMesh(waistMount, flatTorusGeo(0.255, 0.026), makeFabric('#16203A'), [0, 0.075, 0]);
+      addMesh(waistMount, dBox(0.045, 0.04, 0.02), makeMetal('#CBD5E1', 0.3), [0, 0.075, 0.255]);
+    } else if (pantsId === 'lichung-shorts' || pantsId === 'lichung-track-pants') {
+      // 運動褲鬆緊腰頭 + 前方小白標。
+      addMesh(waistMount, flatTorusGeo(0.255, 0.028), makeFabric('#1E40AF'), [0, 0.075, 0]);
+      addMesh(waistMount, dBox(0.04, 0.03, 0.014), lichungWhite, [0.09, 0.02, 0.245], [0, 0.35, 0]);
+    } else if (pantsId === 'lichung-skirt') {
+      // 百褶裙：一體喇叭裙身，褶子直接做進裙身幾何的波浪輪廓，
+      // 不是貼上去的零件；裙下黑短褲包覆骨盆大腿不露白。
+      addMesh(waistMount, flatTorusGeo(0.258, 0.03), pantsMat, [0, 0.08, 0]);
+      const skirtGeo = track(new THREE.CylinderGeometry(0.275, 0.44, 0.36, 96, 1, true));
+      const posAttr = skirtGeo.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < posAttr.count; i++) {
+        const x = posAttr.getX(i);
+        const z = posAttr.getZ(i);
+        const a = Math.atan2(z, x);
+        const pleat = 1 + Math.sin(a * 14) * 0.045;
+        posAttr.setX(i, x * pleat);
+        posAttr.setZ(i, z * pleat);
+      }
+      skirtGeo.computeVertexNormals();
+      const skirtMat = doubleSide(pantsMat);
+      addMesh(waistMount, skirtGeo, skirtMat, [0, -0.13, 0], [0, 0, 0], [1.02, 1, 0.96]);
+      addSkirtShorts(pantsMat);
     }
 
     [leftHipMount, rightHipMount].forEach((mount, sideIdx) => {
+      if (pantsId === 'lichung-skirt') return; // skirt + bloomers built above
       const side = sideIdx === 0 ? -1 : 1;
       const legWrap = new THREE.Mesh(thighShortGeo, pantsMat);
       legWrap.position.y = -0.09;
       mount.add(legWrap);
       const cuff = new THREE.Mesh(
         cuffGeo,
-        pantsId === 'royal-trousers' || pantsId === 'star-pajama' ? goldMat : trimMat,
+        pantsId === 'royal-trousers' || pantsId === 'star-pajama'
+          ? goldMat
+          : pantsId.startsWith('lichung-')
+            ? pantsMat
+            : trimMat,
       );
       cuff.position.y = -0.185;
       mount.add(cuff);
@@ -1578,19 +1772,37 @@ export function applyCharacterOutfit(
       } else if (pantsId === 'star-pajama') {
         const legStarGeo = track(new THREE.OctahedronGeometry(0.03, 0));
         addMesh(mount, legStarGeo, goldMat, [0, -0.07, 0.1], [0, 0, 0], [1, 1, 0.45]);
+      } else if (pantsId === 'lichung-shorts' && sideIdx === 1) {
+        // 運動短褲左腿白色雙 V 箭頭，融合在褲管正面（照照片）。
+        [-0.045, -0.115].forEach((vy) => {
+          [-1, 1].forEach((dir) => {
+            addMesh(mount, dBox(0.095, 0.03, 0.016), lichungWhite,
+              [dir * 0.04, vy, 0.104], [0.08, dir * 0.32, dir * 0.62]);
+          });
+        });
       }
     });
 
     // Long trousers continue over the shins (shorts styles stay bare below).
-    if (['striped-pants', 'royal-trousers', 'mint-cargo', 'star-pajama'].includes(pantsId)) {
+    if (['striped-pants', 'royal-trousers', 'mint-cargo', 'star-pajama',
+      'lichung-trousers', 'lichung-track-pants'].includes(pantsId)) {
       const shinWrapGeo = track(new THREE.CapsuleGeometry(0.092, 0.14, 8, 18));
       const shinCuffGeo = track(new THREE.TorusGeometry(0.09, 0.018, 8, 18));
       shinCuffGeo.rotateX(Math.PI / 2);
       [leftKneeMount, rightKneeMount].forEach((mount) => {
         addMesh(mount, shinWrapGeo, pantsMat, [0, -0.1, 0]);
         addMesh(mount, shinCuffGeo,
-          pantsId === 'royal-trousers' || pantsId === 'star-pajama' ? goldMat : trimMat,
+          pantsId === 'royal-trousers' || pantsId === 'star-pajama'
+            ? goldMat
+            : pantsId.startsWith('lichung-')
+              ? pantsMat
+              : trimMat,
           [0, -0.19, 0]);
+        if (pantsId === 'lichung-trousers') {
+          // Centre crease line down the front of each trouser leg.
+          addMesh(mount, dBox(0.012, 0.2, 0.01), makeFabric('#2E3D63'),
+            [0, -0.09, 0.09], [0.05, 0, 0]);
+        }
       });
     }
   }
@@ -1670,7 +1882,7 @@ export function applyCharacterOutfit(
   }
 
   // 5. FACE ACCESSORY
-  const fullHeadHood = ['oyster-baby-hood', 'dumpling-hood', 'beyblade-hood'].includes(hatId);
+  const fullHeadHood = ['oyster-baby-hood', 'dumpling-hood', 'beyblade-hood', 'naidan-hood'].includes(hatId);
   const accessoryId = (isFullSuit || fullHeadHood) ? 'none' : (cosmetics.accessoryId ?? 'none');
   if (accessoryId === 'star-shades') {
     const lensGeo = new THREE.BoxGeometry(0.145, 0.088, 0.035);
