@@ -24,8 +24,7 @@ import {
   type MinigameIntroIcon,
 } from './MinigameIntroGuide';
 
-/** 有真人時留 8 秒看介紹；全 AI 對局 3 秒自動開始，不拖時間。 */
-const HUMAN_INTRO_SECONDS = 8;
+/** 有真人時絕不自動開始，一定要真人按「開始」；全 AI 對局沒人可按，3 秒自動開始。 */
 const AI_ONLY_INTRO_SECONDS = 3;
 
 const CORNER_LABELS = ['左下角', '右下角', '左上角', '右上角'];
@@ -350,7 +349,7 @@ export function MinigameIntro({
 }: MinigameIntroProps) {
   const guide = getMinigameIntroGuide(minigame.id);
   const hasHuman = participants.some((p) => p.controlType === 'human');
-  const totalSeconds = hasHuman ? HUMAN_INTRO_SECONDS : AI_ONLY_INTRO_SECONDS;
+  const totalSeconds = AI_ONLY_INTRO_SECONDS;
   const [remainingMs, setRemainingMs] = useState(totalSeconds * 1000);
   const onStartRef = useRef(onStart);
   const startedRef = useRef(false);
@@ -364,6 +363,8 @@ export function MinigameIntro({
 
   useEffect(() => {
     startedRef.current = false;
+    // 有真人：不設任何自動開始計時，等真人按「開始」。
+    if (hasHuman) return;
     const totalMs = totalSeconds * 1000;
     const deadline = performance.now() + totalMs;
     setRemainingMs(totalMs);
@@ -379,8 +380,8 @@ export function MinigameIntro({
       }
     }, 100);
     return () => window.clearInterval(timer);
-    // 只依小遊戲與總秒數重置；onStart 用 ref，避免父層重渲染把倒數歸零。
-  }, [minigame.id, totalSeconds]);
+    // 只依小遊戲與是否有人重置；onStart 用 ref，避免父層重渲染把倒數歸零。
+  }, [minigame.id, hasHuman, totalSeconds]);
 
   const remainingSeconds = Math.max(0, Math.ceil(remainingMs / 1000));
   const progress = Math.max(0, Math.min(1, remainingMs / (totalSeconds * 1000)));
@@ -491,33 +492,41 @@ export function MinigameIntro({
           </div>
         </div>
 
-        {/* 自動開始倒數＋提前開始 */}
+        {/* 真人局等按開始（不自動）；全 AI 才顯示自動開始倒數 */}
         <footer className="shrink-0 flex items-center gap-3 landscape:gap-2.5">
           <div className="flex-1 min-w-0">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="text-[13px] font-extrabold text-slate-600 truncate">
-                {hasHuman ? '看完玩法就可以開始' : '全 AI 對局，自動開始'}
+            {hasHuman ? (
+              <span className="text-[14px] font-extrabold text-slate-600">
+                看完玩法，按「開始」才會進入倒數
               </span>
-              <span className="font-display text-[15px] font-black text-[#172554] tabular-nums whitespace-nowrap">
-                {remainingSeconds} 秒後自動開始
-              </span>
-            </div>
-            <div
-              className="mt-1 h-2 rounded-full bg-slate-200 overflow-hidden"
-              role="progressbar"
-              aria-label="自動開始倒數"
-              aria-valuemin={0}
-              aria-valuemax={totalSeconds}
-              aria-valuenow={remainingSeconds}
-            >
-              <div
-                className="h-full rounded-full transition-[width] duration-100 ease-linear"
-                style={{
-                  width: `${progress * 100}%`,
-                  background: `linear-gradient(90deg, ${minigame.accentHex}, ${minigame.secondaryHex})`,
-                }}
-              />
-            </div>
+            ) : (
+              <>
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-[13px] font-extrabold text-slate-600 truncate">
+                    全 AI 對局，自動開始
+                  </span>
+                  <span className="font-display text-[15px] font-black text-[#172554] tabular-nums whitespace-nowrap">
+                    {remainingSeconds} 秒後自動開始
+                  </span>
+                </div>
+                <div
+                  className="mt-1 h-2 rounded-full bg-slate-200 overflow-hidden"
+                  role="progressbar"
+                  aria-label="自動開始倒數"
+                  aria-valuemin={0}
+                  aria-valuemax={totalSeconds}
+                  aria-valuenow={remainingSeconds}
+                >
+                  <div
+                    className="h-full rounded-full transition-[width] duration-100 ease-linear"
+                    style={{
+                      width: `${progress * 100}%`,
+                      background: `linear-gradient(90deg, ${minigame.accentHex}, ${minigame.secondaryHex})`,
+                    }}
+                  />
+                </div>
+              </>
+            )}
           </div>
           <button
             type="button"

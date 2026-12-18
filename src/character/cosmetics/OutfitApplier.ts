@@ -45,6 +45,12 @@ export function applyCharacterOutfit(
   const leftHandMount = ensureMount(sockets.leftHand, 'CosmeticLeftHandMount');
   const rightHandMount = ensureMount(sockets.rightHand, 'CosmeticRightHandMount');
   const specialMount = ensureMount(joints.head, 'CosmeticSpecialMount');
+  const leftShoulderMount = ensureMount(joints.leftShoulder, 'CosmeticLeftShoulderMount');
+  const rightShoulderMount = ensureMount(joints.rightShoulder, 'CosmeticRightShoulderMount');
+  const leftElbowMount = ensureMount(joints.leftElbow, 'CosmeticLeftElbowMount');
+  const rightElbowMount = ensureMount(joints.rightElbow, 'CosmeticRightElbowMount');
+  const leftKneeMount = ensureMount(joints.leftKnee, 'CosmeticLeftKneeMount');
+  const rightKneeMount = ensureMount(joints.rightKnee, 'CosmeticRightKneeMount');
 
   // Graded material language: matte sheen fabric for cloth, cream trim,
   // polished metal for gold, clearcoat glass for lenses (below).
@@ -163,12 +169,14 @@ export function applyCharacterOutfit(
   // Torso shell matching the vest profile, slightly proud of the body.
   const torsoShellGeo = (): THREE.BufferGeometry => {
     const points = [
-      new THREE.Vector2(0.268, 0.01),
-      new THREE.Vector2(0.32, 0.09),
-      new THREE.Vector2(0.314, 0.2),
-      new THREE.Vector2(0.283, 0.31),
-      new THREE.Vector2(0.233, 0.395),
-      new THREE.Vector2(0.173, 0.43),
+      new THREE.Vector2(0.278, -0.045),
+      new THREE.Vector2(0.328, 0.02),
+      new THREE.Vector2(0.334, 0.09),
+      new THREE.Vector2(0.328, 0.2),
+      new THREE.Vector2(0.298, 0.31),
+      new THREE.Vector2(0.253, 0.395),
+      new THREE.Vector2(0.21, 0.45),
+      new THREE.Vector2(0.165, 0.478),
     ];
     const geo = new THREE.LatheGeometry(points, 24);
     geo.scale(1.02, 1, 0.95);
@@ -178,6 +186,51 @@ export function applyCharacterOutfit(
     const geo = new THREE.TorusGeometry(radius, tube, 10, segments);
     geo.rotateX(Math.PI / 2);
     return track(geo);
+  };
+  // ---- Anti-clipping coverage helpers -------------------------------------
+  // Sleeves that fully wrap shoulder ball + upper arm + forearm (the white
+  // limb segments otherwise poke out of tops and mascot suits).
+  const addSleeves = (mat: THREE.Material, cuffMat: THREE.Material = mat) => {
+    const upperGeo = track(new THREE.CapsuleGeometry(0.09, 0.15, 8, 18));
+    const foreGeo = track(new THREE.CapsuleGeometry(0.08, 0.13, 8, 18));
+    const cuffGeo = track(new THREE.TorusGeometry(0.082, 0.022, 10, 20));
+    cuffGeo.rotateX(Math.PI / 2);
+    [leftShoulderMount, rightShoulderMount].forEach((mount) => {
+      addMesh(mount, upperGeo, mat, [0, -0.08, 0]);
+    });
+    [leftElbowMount, rightElbowMount].forEach((mount) => {
+      addMesh(mount, foreGeo, mat, [0, -0.07, 0]);
+      addMesh(mount, cuffGeo, cuffMat, [0, -0.155, 0]);
+    });
+  };
+  // Pelvis + thigh + shin wraps so suit legs are not bare white below the hem.
+  const addSuitLegs = (mat: THREE.Material, shinMat: THREE.Material = mat) => {
+    const pelvisGeo = track(new THREE.SphereGeometry(0.262, 24, 18));
+    addMesh(waistMount, pelvisGeo, mat, [0, -0.02, 0], [0, 0, 0], [1.1, 0.86, 1.0]);
+    const thighGeo = track(new THREE.CapsuleGeometry(0.112, 0.14, 8, 18));
+    const shinGeo = track(new THREE.CapsuleGeometry(0.092, 0.14, 8, 18));
+    [leftHipMount, rightHipMount].forEach((mount) => {
+      addMesh(mount, thighGeo, mat, [0, -0.1, 0]);
+    });
+    [leftKneeMount, rightKneeMount].forEach((mount) => {
+      addMesh(mount, shinGeo, shinMat, [0, -0.1, 0]);
+    });
+  };
+  // Shorts/bloomers under skirts: pelvis + thigh only, shins stay bare.
+  const addSkirtShorts = (mat: THREE.Material) => {
+    const pelvisGeo = track(new THREE.SphereGeometry(0.262, 24, 18));
+    addMesh(waistMount, pelvisGeo, mat, [0, -0.02, 0], [0, 0, 0], [1.1, 0.86, 1.0]);
+    const thighGeo = track(new THREE.CapsuleGeometry(0.112, 0.1, 8, 18));
+    [leftHipMount, rightHipMount].forEach((mount) => {
+      addMesh(mount, thighGeo, mat, [0, -0.08, 0]);
+    });
+  };
+  // Mittens sized to fully enclose hand + thumb (back of hand included).
+  const addMittens = (mat: THREE.Material) => {
+    const mittenGeo = track(new THREE.SphereGeometry(0.1, 18, 14));
+    [leftHandMount, rightHandMount].forEach((mount) => {
+      addMesh(mount, mittenGeo, mat, [0, -0.02, -0.015], [0, 0, 0], [1.06, 1.22, 1.06]);
+    });
   };
   // Glossy vinyl material for mascot suits (clearcoat sheen like the reference).
   const makeGlossy = (color: string) => {
@@ -805,20 +858,20 @@ export function applyCharacterOutfit(
     const bladeBlue = makeGlossy('#2563EB');
     const bladeDark = makeGlossy('#1E3A8A');
     const bladeSilver = makeMat('#CBD5E1', 0.25, 0.7);
-    const ringGeo = track(new THREE.TorusGeometry(0.43, 0.085, 14, 40));
+    const ringGeo = track(new THREE.TorusGeometry(0.475, 0.09, 14, 40));
     addMesh(hatMount, ringGeo, bladeBlue, [0, -0.42, 0.02], [0, 0, 0], [1, 1.05, 0.75]);
-    addMesh(hatMount, track(new THREE.TorusGeometry(0.43, 0.035, 10, 40)), bladeSilver,
+    addMesh(hatMount, track(new THREE.TorusGeometry(0.475, 0.035, 10, 40)), bladeSilver,
       [0, -0.42, 0.09], [0, 0, 0], [1, 1.05, 1]);
     const toothGeo = track(new THREE.ConeGeometry(0.075, 0.2, 4));
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
       const mat = i % 3 === 0 ? goldMat : i % 3 === 1 ? bladeDark : bladeSilver;
       addMesh(hatMount, toothGeo, mat,
-        [Math.cos(a) * 0.53, -0.42 + Math.sin(a) * 0.55, 0.0],
+        [Math.cos(a) * 0.575, -0.42 + Math.sin(a) * 0.6, 0.0],
         [0, 0, a - Math.PI / 2 + 0.35], [1, 1, 0.55]);
     }
-    const capGeo = track(new THREE.SphereGeometry(0.34, 22, 16));
-    addMesh(hatMount, capGeo, bladeDark, [0, -0.3, -0.16], [0, 0, 0], [1.02, 0.85, 0.9]);
+    const capGeo = track(new THREE.SphereGeometry(0.46, 26, 20));
+    addMesh(hatMount, capGeo, bladeDark, [0, -0.38, -0.12], [0.06, 0, 0], [1.05, 1.02, 0.98]);
     addMesh(hatMount, starGeo(0.07, 0.025), goldMat, [0, -0.02, 0.3], [0.3, 0, 0]);
     hatMount.rotation.set(0, 0, 0);
   } else if (hatId === 'dumpling-hood') {
@@ -827,13 +880,13 @@ export function applyCharacterOutfit(
     const crustLight = makeGlossy('#F6C453');
     const crustDark = makeMat('#B97A1E', 0.45);
     const shellGeo = track(new THREE.SphereGeometry(0.48, 28, 20));
-    addMesh(hatMount, shellGeo, crustMat, [0, -0.4, -0.14], [0.08, 0, 0], [1.05, 1.0, 0.95]);
-    addMesh(hatMount, shellGeo, crustLight, [0, -0.36, -0.08], [0.08, 0, 0], [0.97, 0.92, 0.88]);
+    addMesh(hatMount, shellGeo, crustMat, [0, -0.4, -0.1], [0.08, 0, 0], [1.1, 1.05, 1.0]);
+    addMesh(hatMount, shellGeo, crustLight, [0, -0.36, -0.04], [0.08, 0, 0], [1.02, 0.97, 0.93]);
     const scallopGeo = track(new THREE.SphereGeometry(0.085, 14, 12));
     for (let i = 0; i < 14; i++) {
       const a = (i / 14) * Math.PI * 2;
       addMesh(hatMount, scallopGeo, i % 2 ? crustLight : crustMat,
-        [Math.cos(a) * 0.4, -0.42 + Math.sin(a) * 0.41, 0.18],
+        [Math.cos(a) * 0.42, -0.42 + Math.sin(a) * 0.43, 0.22],
         [0, 0, a], [1.15, 0.8, 0.55]);
     }
     // Pinched pleats along the top seam.
@@ -860,8 +913,8 @@ export function applyCharacterOutfit(
     materials.push(pearlMat);
     const shellGeo = track(new THREE.SphereGeometry(0.47, 28, 20));
     // Lower/back shell cupping the head, face poking out the front.
-    addMesh(hatMount, shellGeo, shellOuter, [0, -0.44, -0.15], [0.15, 0, 0], [1.06, 0.98, 0.92]);
-    addMesh(hatMount, shellGeo, shellInner, [0, -0.44, -0.1], [0.15, 0, 0], [0.98, 0.9, 0.86]);
+    addMesh(hatMount, shellGeo, shellOuter, [0, -0.44, -0.11], [0.15, 0, 0], [1.11, 1.03, 0.97]);
+    addMesh(hatMount, shellGeo, shellInner, [0, -0.44, -0.06], [0.15, 0, 0], [1.03, 0.95, 0.91]);
     // Upper shell lid propped open above the forehead.
     addMesh(hatMount, shellGeo, shellOuter, [0, 0.04, -0.16], [-0.62, 0, 0], [1.06, 0.42, 0.98]);
     addMesh(hatMount, shellGeo, shellInner, [0, 0.0, -0.12], [-0.62, 0, 0], [0.98, 0.36, 0.9]);
@@ -915,12 +968,14 @@ export function applyCharacterOutfit(
     neckMount.add(ring, tail);
   } else if (outfitId === 'vest-jacket') {
     const vestPoints: THREE.Vector2[] = [
-      new THREE.Vector2(0.26, 0.01),
-      new THREE.Vector2(0.312, 0.09),
-      new THREE.Vector2(0.306, 0.2),
-      new THREE.Vector2(0.275, 0.31),
-      new THREE.Vector2(0.225, 0.395),
-      new THREE.Vector2(0.165, 0.43),
+      new THREE.Vector2(0.272, -0.03),
+      new THREE.Vector2(0.322, 0.02),
+      new THREE.Vector2(0.328, 0.09),
+      new THREE.Vector2(0.322, 0.2),
+      new THREE.Vector2(0.292, 0.31),
+      new THREE.Vector2(0.247, 0.395),
+      new THREE.Vector2(0.205, 0.45),
+      new THREE.Vector2(0.162, 0.475),
     ];
     const vestGeo = new THREE.LatheGeometry(vestPoints, 28);
     vestGeo.scale(1.02, 1.0, 0.95);
@@ -933,12 +988,12 @@ export function applyCharacterOutfit(
     vest.castShadow = true;
     torsoMount.add(vest);
     const collar = new THREE.Mesh(collarGeo, trimMat);
-    collar.position.set(0, 0.42, 0);
+    collar.position.set(0, 0.455, 0);
     torsoMount.add(collar);
 
     [0.14, 0.24, 0.33].forEach((by) => {
       const btn = new THREE.Mesh(buttonGeo, goldMat);
-      btn.position.set(0, by, 0.288);
+      btn.position.set(0, by, 0.315);
       torsoMount.add(btn);
     });
   } else if (outfitId === 'bow-tie') {
@@ -991,6 +1046,7 @@ export function applyCharacterOutfit(
     backMount.add(cape);
   } else if (outfitId === 'sailor-collar') {
     addMesh(torsoMount, torsoShellGeo(), trimMat);
+    addSleeves(trimMat, skyMat);
     addMesh(neckMount, flatTorusGeo(0.19, 0.045), skyMat, [0, 0, 0], [0, 0, 0], [1, 1, 0.9]);
     const flapGeo = track(new THREE.BoxGeometry(0.2, 0.16, 0.03));
     addMesh(torsoMount, flapGeo, skyMat, [0, 0.33, 0.255], [-0.15, 0, 0]);
@@ -1002,6 +1058,7 @@ export function applyCharacterOutfit(
     addMesh(neckMount, knotGeo, redMat, [0, -0.04, 0.18]);
   } else if (outfitId === 'candy-hoodie') {
     addMesh(torsoMount, torsoShellGeo(), mainMat);
+    addSleeves(mainMat, trimMat);
     const hoodGeo = track(new THREE.SphereGeometry(0.19, 18, 14));
     addMesh(neckMount, hoodGeo, secondaryMat, [0, 0.02, -0.17], [0, 0, 0], [1.15, 0.85, 0.7]);
     const pocketGeo = track(new THREE.BoxGeometry(0.24, 0.13, 0.045));
@@ -1014,11 +1071,12 @@ export function applyCharacterOutfit(
     });
   } else if (outfitId === 'rainbow-sweater') {
     addMesh(torsoMount, torsoShellGeo(), trimMat);
+    addSleeves(pinkMat, trimMat);
     const bands: Array<[number, number, THREE.Material]> = [
-      [0.1, 0.322, pinkMat],
-      [0.19, 0.315, orangeMat],
-      [0.28, 0.29, mintMat],
-      [0.36, 0.25, skyMat],
+      [0.1, 0.336, pinkMat],
+      [0.19, 0.33, orangeMat],
+      [0.28, 0.306, mintMat],
+      [0.36, 0.268, skyMat],
     ];
     bands.forEach(([by, radius, mat]) => {
       addMesh(torsoMount, flatTorusGeo(radius, 0.026), mat, [0, by, 0], [0, 0, 0], [1.02, 1, 0.95]);
@@ -1030,16 +1088,16 @@ export function applyCharacterOutfit(
     const plushBlue = makeMat('#6FA8D8', 0.85);
     const plushDark = makeMat('#4E84B8', 0.85);
     const shellGeo = track(new THREE.SphereGeometry(0.47, 28, 20));
-    addMesh(hatMount, shellGeo, plushBlue, [0, -0.38, -0.13], [0.08, 0, 0], [1.03, 1.0, 1.0]);
+    addMesh(hatMount, shellGeo, plushBlue, [0, -0.38, -0.1], [0.08, 0, 0], [1.08, 1.05, 1.04]);
     // Soft hood rim framing the face.
     addMesh(hatMount, track(new THREE.TorusGeometry(0.33, 0.07, 14, 32)),
-      plushBlue, [0, -0.42, 0.2], [0, 0, 0], [1, 1.08, 1]);
+      plushBlue, [0, -0.42, 0.24], [0, 0, 0], [1.04, 1.12, 1]);
     // Small white teeth all around the hood opening, pointing inward.
     const toothGeo = track(new THREE.ConeGeometry(0.03, 0.085, 8));
     for (let i = 0; i < 16; i++) {
       const a = (i / 16) * Math.PI * 2;
       addMesh(hatMount, toothGeo, trimMat,
-        [Math.cos(a) * 0.315, -0.42 + Math.sin(a) * 0.345, 0.26],
+        [Math.cos(a) * 0.33, -0.42 + Math.sin(a) * 0.36, 0.3],
         [0, 0, a + Math.PI / 2], [1, 1, 0.6]);
     }
     // Tiny sleepy eyes on the hood + small dorsal fin.
@@ -1052,16 +1110,15 @@ export function applyCharacterOutfit(
     // Onesie body: blue shell, big white belly panel, front buttons.
     addMesh(torsoMount, torsoShellGeo(), plushBlue);
     const bellyGeo = track(new THREE.SphereGeometry(1, 24, 18));
-    addMesh(torsoMount, bellyGeo, trimMat, [0, 0.17, 0.14], [0, 0, 0], [0.2, 0.28, 0.16]);
+    addMesh(torsoMount, bellyGeo, trimMat, [0, 0.17, 0.19], [0, 0, 0], [0.2, 0.28, 0.16]);
     const buttonGeo = track(new THREE.SphereGeometry(0.022, 10, 8));
     [0.1, 0.2, 0.3].forEach((by) => {
-      addMesh(torsoMount, buttonGeo, plushDark, [0, by, 0.3]);
+      addMesh(torsoMount, buttonGeo, plushDark, [0, by, 0.35]);
     });
-    // Blue flipper mittens on both hands + small tail.
-    const mittenGeo = track(new THREE.SphereGeometry(0.1, 18, 14));
-    [leftHandMount, rightHandMount].forEach((mount) => {
-      addMesh(mount, mittenGeo, plushBlue, [0, -0.01, 0.02], [0, 0, 0], [0.95, 1.25, 0.8]);
-    });
+    // Onesie sleeves/legs + blue flipper mittens + small tail.
+    addSleeves(plushBlue, plushDark);
+    addSuitLegs(plushBlue);
+    addMittens(plushBlue);
     const tailGeo = track(new THREE.CapsuleGeometry(0.07, 0.26, 6, 14));
     addMesh(backMount, tailGeo, plushBlue, [0, -0.16, -0.22], [1.1, 0, 0], [0.8, 1, 1]);
     addMesh(backMount, finGeo(0.18, 0.24, 0.045), plushDark, [0, -0.3, -0.4], [0.6, Math.PI / 2, 0]);
@@ -1073,11 +1130,11 @@ export function applyCharacterOutfit(
     const yellowMat = makeGlossy('#FFD21F');
     const cheekMat = makeGlossy('#F43F3F');
     const shellGeo = track(new THREE.SphereGeometry(0.48, 30, 22));
-    addMesh(hatMount, shellGeo, caterMat, [0, -0.4, -0.11], [0.06, 0, 0], [1.05, 1.02, 1.0]);
+    addMesh(hatMount, shellGeo, caterMat, [0, -0.4, -0.08], [0.06, 0, 0], [1.1, 1.07, 1.04]);
     // Face rim framing the opening.
     addMesh(
       hatMount, track(new THREE.TorusGeometry(0.335, 0.075, 14, 32)),
-      caterMat, [0, -0.43, 0.22], [0, 0, 0], [1, 1.06, 1],
+      caterMat, [0, -0.43, 0.26], [0, 0, 0], [1.04, 1.1, 1],
     );
     // Antennae: pale stems curving out to big yellow balls.
     const stemGeo = track(new THREE.CapsuleGeometry(0.028, 0.2, 6, 12));
@@ -1101,7 +1158,7 @@ export function applyCharacterOutfit(
     // Body: glossy pink shell, white belly, segment rings, tail segments.
     addMesh(torsoMount, torsoShellGeo(), caterMat);
     const bellyGeo = track(new THREE.SphereGeometry(1, 24, 18));
-    addMesh(torsoMount, bellyGeo, trimMat, [0, 0.17, 0.15], [0, 0, 0], [0.185, 0.26, 0.15]);
+    addMesh(torsoMount, bellyGeo, trimMat, [0, 0.17, 0.195], [0, 0, 0], [0.185, 0.26, 0.15]);
     [0.08, 0.3].forEach((ry, i) => {
       addMesh(
         torsoMount, flatTorusGeo(i === 0 ? 0.315 : 0.272, 0.02), caterDark,
@@ -1111,20 +1168,18 @@ export function applyCharacterOutfit(
     const segmentGeo = track(new THREE.SphereGeometry(0.17, 20, 16));
     addMesh(backMount, segmentGeo, caterMat, [0, -0.16, -0.14], [0, 0, 0], [1, 0.9, 1]);
     addMesh(backMount, segmentGeo, caterDark, [0, -0.24, -0.34], [0, 0, 0], [0.8, 0.72, 0.8]);
-    // Yellow mitten hands following both hand sockets.
-    const mittenGeo = track(new THREE.SphereGeometry(0.098, 18, 14));
-    [leftHandMount, rightHandMount].forEach((mount) => {
-      addMesh(mount, mittenGeo, yellowMat, [0, -0.01, 0.01], [0, 0, 0], [0.95, 1.18, 0.95]);
-    });
+    addSleeves(caterMat, caterDark);
+    addSuitLegs(caterMat);
+    addMittens(yellowMat);
   } else if (outfitId === 'naidan-suit') {
     // Naidan egg suit: yellow egg hood/body, green eyes + tiny mouth on hood.
     const eggMat = makeGlossy('#FFC93C');
     const eggLight = makeGlossy('#FFD968');
     const eyeGreen = makeGlossy('#5FA83C');
     const shellGeo = track(new THREE.SphereGeometry(0.47, 28, 22));
-    addMesh(hatMount, shellGeo, eggMat, [0, -0.36, -0.12], [0.05, 0, 0], [0.98, 1.12, 0.98]);
+    addMesh(hatMount, shellGeo, eggMat, [0, -0.36, -0.09], [0.05, 0, 0], [1.03, 1.16, 1.02]);
     addMesh(hatMount, track(new THREE.TorusGeometry(0.32, 0.06, 14, 32)),
-      eggLight, [0, -0.44, 0.2], [0, 0, 0], [1, 1.08, 1]);
+      eggLight, [0, -0.44, 0.24], [0, 0, 0], [1.04, 1.12, 1]);
     const eyeGeo = track(new THREE.SphereGeometry(0.075, 18, 14));
     const pupilGeo = track(new THREE.SphereGeometry(0.038, 14, 12));
     [-1, 1].forEach((side) => {
@@ -1137,11 +1192,10 @@ export function applyCharacterOutfit(
     hatMount.rotation.set(0, 0, 0);
     addMesh(torsoMount, torsoShellGeo(), eggMat);
     const bellyGeo = track(new THREE.SphereGeometry(1, 24, 18));
-    addMesh(torsoMount, bellyGeo, eggLight, [0, 0.16, 0.14], [0, 0, 0], [0.2, 0.28, 0.16]);
-    const mittenGeo = track(new THREE.SphereGeometry(0.09, 16, 12));
-    [leftHandMount, rightHandMount].forEach((mount) => {
-      addMesh(mount, mittenGeo, eggMat, [0, -0.01, 0.01], [0, 0, 0], [0.95, 1.15, 0.95]);
-    });
+    addMesh(torsoMount, bellyGeo, eggLight, [0, 0.16, 0.19], [0, 0, 0], [0.2, 0.28, 0.16]);
+    addSleeves(eggMat, eggLight);
+    addSuitLegs(eggMat);
+    addMittens(eggMat);
   } else if (outfitId === 'rainbow-horn-suit') {
     // Rainbow-horn girl: big sunset horns, pink bow, white top, gradient skirt.
     const hairMat = makeMat('#F9A8C9', 0.55);
@@ -1149,7 +1203,7 @@ export function applyCharacterOutfit(
     const hornMat = makeGlossy('#FB923C');
     const hornPink = makeGlossy('#EC4899');
     const shellGeo = track(new THREE.SphereGeometry(0.44, 26, 20));
-    addMesh(hatMount, shellGeo, hairMat, [0, -0.34, -0.16], [0.1, 0, 0], [1.02, 0.95, 0.95]);
+    addMesh(hatMount, shellGeo, hairMat, [0, -0.36, -0.09], [0.1, 0, 0], [1.14, 1.05, 1.06]);
     [-1, 1].forEach((side) => {
       addMesh(hatMount, finGeo(0.2, 0.52, 0.07), hornMat,
         [side * 0.3, -0.05, 0.02], [0, side * 0.15, -side * 0.38]);
@@ -1166,6 +1220,9 @@ export function applyCharacterOutfit(
     });
     hatMount.rotation.set(0, 0, 0);
     addMesh(torsoMount, torsoShellGeo(), trimMat);
+    addSleeves(trimMat, pinkMat);
+    addSkirtShorts(makeMat('#F9A8D4', 0.5));
+    addMittens(trimMat);
     // Big pink chest bow.
     const bowGeo = track(new THREE.ConeGeometry(0.09, 0.17, 12));
     [-1, 1].forEach((side) => {
@@ -1189,7 +1246,7 @@ export function applyCharacterOutfit(
     const hairMat = makeMat('#F7D154', 0.5);
     const navyMat = makeMat('#2B3A8F', 0.5);
     const shellGeo = track(new THREE.SphereGeometry(0.44, 26, 20));
-    addMesh(hatMount, shellGeo, hairMat, [0, -0.32, -0.15], [0.12, 0, 0], [1.02, 0.95, 0.95]);
+    addMesh(hatMount, shellGeo, hairMat, [0, -0.34, -0.08], [0.12, 0, 0], [1.14, 1.05, 1.06]);
     const bunGeo = track(new THREE.SphereGeometry(0.13, 18, 14));
     const gemGeo = track(new THREE.SphereGeometry(0.05, 14, 12));
     [-1, 1].forEach((side) => {
@@ -1204,6 +1261,9 @@ export function applyCharacterOutfit(
     addMesh(hatMount, gemGeo, makeGlossy('#E11D48'), [0, -0.3, 0.38], [0, 0, 0], [0.9, 1.2, 0.6]);
     hatMount.rotation.set(0, 0, 0);
     addMesh(torsoMount, torsoShellGeo(), trimMat);
+    addSleeves(trimMat, makeGlossy('#F43F5E'));
+    addSkirtShorts(navyMat);
+    addMittens(trimMat);
     addMesh(neckMount, flatTorusGeo(0.19, 0.045), navyMat, [0, 0, 0], [0, 0, 0], [1, 1, 0.9]);
     addMesh(torsoMount, track(new THREE.BoxGeometry(0.22, 0.18, 0.03)), navyMat,
       [0, 0.32, -0.24], [0.2, 0, 0]);
@@ -1224,7 +1284,7 @@ export function applyCharacterOutfit(
     // Black cat girl: cat ears, long black hair, big bow dress, cat tail.
     const blackMat = makeMat('#23232B', 0.55);
     const shellGeo = track(new THREE.SphereGeometry(0.44, 26, 20));
-    addMesh(hatMount, shellGeo, blackMat, [0, -0.32, -0.15], [0.12, 0, 0], [1.02, 0.98, 0.95]);
+    addMesh(hatMount, shellGeo, blackMat, [0, -0.34, -0.08], [0.12, 0, 0], [1.14, 1.07, 1.06]);
     const earGeo = track(new THREE.ConeGeometry(0.12, 0.26, 14));
     const innerGeo = track(new THREE.ConeGeometry(0.065, 0.15, 12));
     [-1, 1].forEach((side) => {
@@ -1253,18 +1313,17 @@ export function applyCharacterOutfit(
       addMesh(backMount, segGeo, blackMat,
         [Math.sin(t * 1.6) * 0.14, -0.28 + t * 0.42, -0.26 - Math.cos(t * 1.2) * 0.05]);
     }
-    const mittenGeo = track(new THREE.SphereGeometry(0.09, 16, 12));
-    [leftHandMount, rightHandMount].forEach((mount) => {
-      addMesh(mount, mittenGeo, blackMat, [0, -0.01, 0.01], [0, 0, 0], [0.95, 1.15, 0.95]);
-    });
+    addSleeves(blackMat, pinkMat);
+    addSkirtShorts(blackMat);
+    addMittens(blackMat);
   } else if (outfitId === 'guava-suit') {
     // Guava suit: green pear-shaped body, stem + leaf, bumpy skin.
     const guavaMat = makeGlossy('#A8D93A');
     const guavaLight = makeGlossy('#C4E86B');
     const shellGeo = track(new THREE.SphereGeometry(0.46, 28, 22));
-    addMesh(hatMount, shellGeo, guavaMat, [0, -0.34, -0.12], [0.05, 0, 0], [0.95, 1.08, 0.95]);
+    addMesh(hatMount, shellGeo, guavaMat, [0, -0.34, -0.09], [0.05, 0, 0], [1.0, 1.12, 1.0]);
     addMesh(hatMount, track(new THREE.TorusGeometry(0.31, 0.055, 14, 32)),
-      guavaLight, [0, -0.44, 0.2], [0, 0, 0], [1, 1.08, 1]);
+      guavaLight, [0, -0.44, 0.24], [0, 0, 0], [1.04, 1.12, 1]);
     const stemGeo = track(new THREE.CylinderGeometry(0.035, 0.05, 0.16, 10));
     addMesh(hatMount, stemGeo, makeMat('#4E7A1E', 0.6), [0.03, 0.16, -0.05], [0, 0, -0.25]);
     addMesh(hatMount, finGeo(0.14, 0.2, 0.03), greenMat, [0.14, 0.18, -0.05], [0, 0, -0.9]);
@@ -1274,18 +1333,20 @@ export function applyCharacterOutfit(
     hatMount.rotation.set(0, 0, 0);
     addMesh(torsoMount, torsoShellGeo(), guavaMat);
     const bellyGeo = track(new THREE.SphereGeometry(1, 24, 18));
-    addMesh(torsoMount, bellyGeo, guavaLight, [0, 0.15, 0.14], [0, 0, 0], [0.2, 0.27, 0.16]);
+    addMesh(torsoMount, bellyGeo, guavaLight, [0, 0.15, 0.19], [0, 0, 0], [0.2, 0.27, 0.16]);
     [[-0.26, 0.3, 0.14], [0.27, 0.12, 0.12], [-0.2, 0.05, 0.2]]
       .forEach(([bx, by, bz]) => addMesh(torsoMount, bumpGeo, guavaLight, [bx, by, bz]));
-    const mittenGeo = track(new THREE.SphereGeometry(0.09, 16, 12));
-    [leftHandMount, rightHandMount].forEach((mount) => {
-      addMesh(mount, mittenGeo, guavaMat, [0, -0.01, 0.01], [0, 0, 0], [0.95, 1.15, 0.95]);
-    });
+    addSleeves(guavaMat, guavaLight);
+    addSuitLegs(guavaMat);
+    addMittens(guavaMat);
   } else if (outfitId === 'wizard-robe-suit') {
     // Blue-robed wizard: bent pointed hat, long white beard, robe, staff.
     const robeMat = makeMat('#2563A8', 0.6);
     const robeDark = makeMat('#1B4A7A', 0.6);
     const beardMat = makeMat('#F1F5F9', 0.8);
+    // Grey hair shell covering back/sides of the head under the hat.
+    addMesh(hatMount, track(new THREE.SphereGeometry(0.46, 26, 20)), beardMat,
+      [0, -0.36, -0.1], [0.08, 0, 0], [1.08, 1.02, 1.0]);
     addMesh(hatMount, track(new THREE.CylinderGeometry(0.36, 0.38, 0.04, 26)),
       robeDark, [0, -0.16, -0.02], [0.06, 0, 0]);
     addMesh(hatMount, track(new THREE.ConeGeometry(0.24, 0.55, 22)),
@@ -1303,6 +1364,8 @@ export function applyCharacterOutfit(
     });
     hatMount.rotation.set(0, 0, 0);
     addMesh(torsoMount, torsoShellGeo(), robeMat);
+    addSleeves(robeMat, goldMat);
+    addSuitLegs(robeDark);
     addMesh(torsoMount, track(new THREE.CylinderGeometry(0.24, 0.4, 0.26, 24, 1, true)),
       robeDark, [0, -0.02, 0]);
     addMesh(torsoMount, flatTorusGeo(0.29, 0.028), cocoaMat, [0, 0.12, 0], [0, 0, 0], [1.02, 1, 0.95]);
@@ -1324,9 +1387,9 @@ export function applyCharacterOutfit(
     const skinMat = makeMat('#7FA85C', 0.65);
     const skinDark = makeMat('#5E8443', 0.65);
     const shellGeo = track(new THREE.SphereGeometry(0.45, 26, 20));
-    addMesh(hatMount, shellGeo, skinMat, [0, -0.36, -0.13], [0.08, 0, 0], [1.0, 1.0, 0.96]);
+    addMesh(hatMount, shellGeo, skinMat, [0, -0.36, -0.1], [0.08, 0, 0], [1.05, 1.05, 1.0]);
     addMesh(hatMount, track(new THREE.TorusGeometry(0.32, 0.055, 14, 32)),
-      skinDark, [0, -0.44, 0.2], [0, 0, 0], [1, 1.08, 1]);
+      skinDark, [0, -0.44, 0.24], [0, 0, 0], [1.04, 1.12, 1]);
     // Sparse dark hair tufts + forehead stitches.
     const tuftGeo = track(new THREE.ConeGeometry(0.05, 0.16, 8));
     [[-0.15, 0.1, 0.1, 0.4], [0.02, 0.14, 0.05, 0.1], [0.18, 0.08, 0.12, -0.4]]
@@ -1345,19 +1408,22 @@ export function applyCharacterOutfit(
       makeMat('#E8D8C8', 0.7), [-0.14, 0.18, 0.27], [-0.1, -0.25, 0.2]);
     // Blue pants over hips/waist.
     const pantsMat = makeMat('#3B4A8F', 0.6);
-    const pelvisGeo = track(new THREE.SphereGeometry(0.256, 22, 16));
-    addMesh(waistMount, pelvisGeo, pantsMat, [0, -0.02, 0], [0, 0, 0], [1.06, 0.78, 0.95]);
-    const legGeo = track(new THREE.CylinderGeometry(0.106, 0.095, 0.17, 18));
+    const pelvisGeo = track(new THREE.SphereGeometry(0.262, 24, 18));
+    addMesh(waistMount, pelvisGeo, pantsMat, [0, -0.02, 0], [0, 0, 0], [1.1, 0.86, 1.0]);
+    const legGeo = track(new THREE.CapsuleGeometry(0.112, 0.14, 8, 18));
     [leftHipMount, rightHipMount].forEach((mount) => {
-      addMesh(mount, legGeo, pantsMat, [0, -0.08, 0]);
+      addMesh(mount, legGeo, pantsMat, [0, -0.1, 0]);
     });
-    const mittenGeo = track(new THREE.SphereGeometry(0.09, 16, 12));
-    [leftHandMount, rightHandMount].forEach((mount) => {
-      addMesh(mount, mittenGeo, skinMat, [0, -0.01, 0.01], [0, 0, 0], [0.95, 1.15, 0.95]);
+    addSleeves(makeMat('#C93A3A', 0.6), makeMat('#A82E2E', 0.6));
+    const shinWrapGeo = track(new THREE.CapsuleGeometry(0.092, 0.14, 8, 18));
+    [leftKneeMount, rightKneeMount].forEach((mount) => {
+      addMesh(mount, shinWrapGeo, pantsMat, [0, -0.1, 0]);
     });
+    addMittens(skinMat);
   } else if (outfitId === 'royal-tunic') {
     // Registered (locked) in the catalog before; model it so it shows if unlocked.
     addMesh(torsoMount, torsoShellGeo(), purpleMat);
+    addSleeves(purpleMat, goldMat);
     addMesh(torsoMount, flatTorusGeo(0.165, 0.026), goldMat, [0, 0.42, 0]);
     addMesh(torsoMount, flatTorusGeo(0.285, 0.024), goldMat, [0, 0.08, 0], [0, 0, 0], [1.02, 1, 0.95]);
     const gemGeo = track(new THREE.OctahedronGeometry(0.045, 0));
@@ -1381,10 +1447,10 @@ export function applyCharacterOutfit(
             : pantsId === 'star-pajama'
               ? purpleMat
               : mainMat;
-    const pelvisCoverGeo = new THREE.SphereGeometry(0.256, 22, 16);
-    pelvisCoverGeo.scale(1.06, 0.78, 0.95);
-    const thighShortGeo = new THREE.CylinderGeometry(0.106, 0.095, 0.16, 18);
-    const cuffGeo = new THREE.TorusGeometry(0.096, 0.016, 8, 18);
+    const pelvisCoverGeo = new THREE.SphereGeometry(0.262, 24, 18);
+    pelvisCoverGeo.scale(1.1, 0.86, 1.0);
+    const thighShortGeo = new THREE.CapsuleGeometry(0.112, 0.12, 8, 18);
+    const cuffGeo = new THREE.TorusGeometry(0.104, 0.018, 8, 18);
     cuffGeo.rotateX(Math.PI / 2);
     geometries.push(pelvisCoverGeo, thighShortGeo, cuffGeo);
 
@@ -1426,13 +1492,13 @@ export function applyCharacterOutfit(
     [leftHipMount, rightHipMount].forEach((mount, sideIdx) => {
       const side = sideIdx === 0 ? -1 : 1;
       const legWrap = new THREE.Mesh(thighShortGeo, pantsMat);
-      legWrap.position.y = -0.08;
+      legWrap.position.y = -0.09;
       mount.add(legWrap);
       const cuff = new THREE.Mesh(
         cuffGeo,
         pantsId === 'royal-trousers' || pantsId === 'star-pajama' ? goldMat : trimMat,
       );
-      cuff.position.y = -0.155;
+      cuff.position.y = -0.185;
       mount.add(cuff);
 
       if (pantsId === 'striped-pants') {
@@ -1452,6 +1518,19 @@ export function applyCharacterOutfit(
         addMesh(mount, legStarGeo, goldMat, [0, -0.07, 0.1], [0, 0, 0], [1, 1, 0.45]);
       }
     });
+
+    // Long trousers continue over the shins (shorts styles stay bare below).
+    if (['striped-pants', 'royal-trousers', 'mint-cargo', 'star-pajama'].includes(pantsId)) {
+      const shinWrapGeo = track(new THREE.CapsuleGeometry(0.092, 0.14, 8, 18));
+      const shinCuffGeo = track(new THREE.TorusGeometry(0.09, 0.018, 8, 18));
+      shinCuffGeo.rotateX(Math.PI / 2);
+      [leftKneeMount, rightKneeMount].forEach((mount) => {
+        addMesh(mount, shinWrapGeo, pantsMat, [0, -0.1, 0]);
+        addMesh(mount, shinCuffGeo,
+          pantsId === 'royal-trousers' || pantsId === 'star-pajama' ? goldMat : trimMat,
+          [0, -0.19, 0]);
+      });
+    }
   }
 
   // 4. SHOES
@@ -1467,17 +1546,24 @@ export function applyCharacterOutfit(
             : shoesId === 'cloud-slippers'
               ? trimMat
               : mainMat;
-    const overlayGeo = new THREE.CapsuleGeometry(0.09, 0.11, 8, 16);
+    const overlayGeo = new THREE.CapsuleGeometry(0.098, 0.12, 8, 18);
     overlayGeo.rotateX(Math.PI / 2);
-    overlayGeo.scale(1.04, 0.65, 1.06);
-    const strapGeo = new THREE.TorusGeometry(0.08, 0.016, 8, 16);
+    overlayGeo.scale(1.08, 0.78, 1.1);
+    const soleCoverGeo = new THREE.CapsuleGeometry(0.095, 0.12, 8, 18);
+    soleCoverGeo.rotateX(Math.PI / 2);
+    soleCoverGeo.scale(1.08, 0.42, 1.12);
+    geometries.push(soleCoverGeo);
+    const strapGeo = new THREE.TorusGeometry(0.088, 0.018, 8, 18);
     strapGeo.rotateX(Math.PI / 2);
     geometries.push(overlayGeo, strapGeo);
 
     [leftFootMount, rightFootMount].forEach((mount, sideIdx) => {
       const cover = new THREE.Mesh(overlayGeo, shoeMat);
-      cover.position.set(0, 0.005, 0.012);
+      cover.position.set(0, 0.012, 0.01);
       mount.add(cover);
+      const soleCover = new THREE.Mesh(soleCoverGeo, shoeMat);
+      soleCover.position.set(0, -0.028, 0.01);
+      mount.add(soleCover);
 
       const strap = new THREE.Mesh(
         strapGeo,
@@ -1489,7 +1575,7 @@ export function applyCharacterOutfit(
               ? orangeMat
               : trimMat,
       );
-      strap.position.set(0, 0.052, -0.032);
+      strap.position.set(0, 0.07, -0.032);
       mount.add(strap);
 
       if (shoesId === 'wing-shoes') {
@@ -2018,7 +2104,7 @@ export function applyCharacterOutfit(
     addSeamLine(torsoMount, [-0.045, 0.08, 0.3], [-0.04, 0.36, 0.245], creamFabric, 6);
     addPocket(torsoMount, [-0.17, 0.15, 0.245], secondaryMat, trimMat, 0.95, -0.35);
     addPocket(torsoMount, [0.17, 0.15, 0.245], secondaryMat, trimMat, 0.95, 0.35);
-    addStitchRing(torsoMount, 0.275, 0.045, creamFabric, 16, 0.95);
+    addStitchRing(torsoMount, 0.34, 0.045, creamFabric, 16, 0.95);
     addPatch(torsoMount, [-0.15, 0.32, 0.245], redGloss, 'star', glowGoldMat, 0.85, -0.3);
     addChain(torsoMount, [-0.05, 0.3, 0.29], [0.14, 0.19, 0.27], 0.045, goldMat, 6);
   } else if (outfitId === 'neck-scarf') {
@@ -2060,7 +2146,7 @@ export function applyCharacterOutfit(
     addSeamLine(torsoMount, [-0.08, 0.4, 0.275], [-0.08, 0.27, 0.285], creamFabric, 4);
     addSeamLine(torsoMount, [0.08, 0.4, 0.275], [0.08, 0.27, 0.285], creamFabric, 4);
     addPatch(torsoMount, [0.16, 0.2, 0.27], skyGloss, 'star', trimMat, 0.9, 0.35);
-    addScallopHem(torsoMount, 0.28, 0.035, skyMat, 14, 0.95, 0.034);
+    addScallopHem(torsoMount, 0.335, 0.035, skyMat, 14, 0.95, 0.034);
     addBell(neckMount, [0, -0.1, 0.19], 0.85);
     addButton(torsoMount, [-0.1, 0.13, 0.295], goldMat, 0.02);
     addButton(torsoMount, [0.1, 0.13, 0.295], goldMat, 0.02);
@@ -2069,7 +2155,7 @@ export function applyCharacterOutfit(
     addZipper(torsoMount, [0, 0.27, 0.285], 0.24, secondaryMat);
     addSeamLine(torsoMount, [-0.11, 0.07, 0.3], [-0.06, 0.19, 0.295], creamFabric, 4);
     addSeamLine(torsoMount, [0.11, 0.07, 0.3], [0.06, 0.19, 0.295], creamFabric, 4);
-    addStitchRing(torsoMount, 0.275, 0.04, creamFabric, 16, 0.95);
+    addStitchRing(torsoMount, 0.34, 0.04, creamFabric, 16, 0.95);
     addMesh(torsoMount, dTorus(0.045, 0.014), pinkGloss, [-0.16, 0.3, 0.24], [0.2, -0.4, 0]);
     addMesh(torsoMount, dTorus(0.024, 0.011), trimMat, [-0.16, 0.3, 0.255], [0.2, -0.4, 0]);
     addMesh(neckMount, dTorus(0.145, 0.02), trimMat, [0, 0.03, 0.02], [Math.PI / 2.3, 0, 0]);
@@ -2077,16 +2163,16 @@ export function applyCharacterOutfit(
   } else if (outfitId === 'rainbow-sweater') {
     // Knit ribbing between bands, cloud patch, stitched cuffs, heart motif.
     [0.145, 0.235, 0.32].forEach((ry, i) => {
-      addStitchRing(torsoMount, [0.318, 0.3, 0.27][i], ry, creamFabric, 16, 0.95);
+      addStitchRing(torsoMount, [0.345, 0.328, 0.298][i], ry, creamFabric, 16, 0.95);
     });
     addMesh(torsoMount, heartGeo(0.16), redGloss, [0, 0.24, 0.3], [-0.08, 0, 0]);
     addMesh(torsoMount, dSph(0.045), whiteFabric, [-0.17, 0.13, 0.27], [0, -0.3, 0], [1.4, 0.75, 0.5]);
     addMesh(torsoMount, dSph(0.04), whiteFabric, [0.18, 0.35, 0.23], [0, 0.35, 0], [1.4, 0.75, 0.5]);
-    addScallopHem(torsoMount, 0.28, 0.035, pinkFabric, 14, 0.95, 0.034);
+    addScallopHem(torsoMount, 0.335, 0.035, pinkFabric, 14, 0.95, 0.034);
     addBow(neckMount, [0.13, 0.02, 0.12], pinkFabric, goldMat, 0.8, 0.5);
   } else if (outfitId === 'royal-tunic') {
     // Brocade trim, epaulette fringe, sash, jewel chain, stitched hem.
-    addStitchRing(torsoMount, 0.28, 0.045, goldMat, 16, 0.95);
+    addStitchRing(torsoMount, 0.34, 0.045, goldMat, 16, 0.95);
     addMesh(torsoMount, dBox(0.09, 0.34, 0.02), redGloss, [0.1, 0.22, 0.27],
       [-0.06, 0.18, 0.5]);
     addGem(torsoMount, [0, 0.38, 0.24], sapphireMat, 0.9);
@@ -2131,7 +2217,7 @@ export function applyCharacterOutfit(
         [0, 0, -side * 0.85]);
     });
     addBow(neckMount, [0, -0.02, 0.2], yellowGloss, rubyMat, 0.9);
-    addStitchRing(torsoMount, 0.29, 0.19, creamFabric, 16, 0.95);
+    addStitchRing(torsoMount, 0.345, 0.19, creamFabric, 16, 0.95);
     [leftHandMount, rightHandMount].forEach((mount) => {
       addStitchRing(mount, 0.082, 0.065, creamFabric, 10, 0.9);
     });
@@ -2150,7 +2236,7 @@ export function applyCharacterOutfit(
         [0.2, 0, -side * 0.65]);
     });
     addPatch(torsoMount, [0, 0.18, 0.3], creamFabric, 'heart', pinkGloss, 1.05);
-    addStitchRing(torsoMount, 0.28, 0.045, creamFabric, 16, 0.95);
+    addStitchRing(torsoMount, 0.34, 0.045, creamFabric, 16, 0.95);
     addBell(neckMount, [0.14, -0.04, 0.16], 0.9);
     [leftHandMount, rightHandMount].forEach((mount) => {
       addMesh(mount, dSph(0.035), pinkFabric, [0, -0.02, 0.085], [0, 0, 0], [1, 1.2, 0.45]);
@@ -2233,7 +2319,7 @@ export function applyCharacterOutfit(
         [0, 0, 0], [1, 1.4, 0.45]);
     });
     addBow(neckMount, [0.15, -0.03, 0.15], pinkFabric, goldMat, 0.8, 0.5);
-    addStitchRing(torsoMount, 0.28, 0.045, creamFabric, 16, 0.95);
+    addStitchRing(torsoMount, 0.34, 0.045, creamFabric, 16, 0.95);
   } else if (outfitId === 'wizard-robe-suit') {
     // Robe embroidery, belt buckle + pouch, beard waves, staff gem cage.
     addMesh(torsoMount, moonGeo(0.055), glowGoldMat, [0.15, 0.34, 0.24], [0, 0.35, -0.4]);
@@ -2271,7 +2357,7 @@ export function applyCharacterOutfit(
     }
     addPatch(torsoMount, [0.16, 0.28, 0.26], makeFabric('#E8D8C8'), 'sparkle',
       stitchDarkMat, 0.85, 0.35);
-    addStitchRing(waistMount, 0.26, 0.06, creamFabric, 14, 0.95);
+    addStitchRing(waistMount, 0.295, 0.06, creamFabric, 14, 0.95);
     [leftHipMount, rightHipMount].forEach((mount) => {
       addMesh(mount, dTorus(0.098, 0.018), makeFabric('#2E3A6E'), [0, -0.16, 0],
         [Math.PI / 2, 0, 0]);
@@ -2292,7 +2378,7 @@ export function applyCharacterOutfit(
     [leftHipMount, rightHipMount].forEach((mount, idx) => {
       const side = idx === 0 ? -1 : 1;
       addPocket(mount, [side * 0.045, -0.05, 0.085], secondaryMat, trimMat, 0.8, side * 0.4);
-      addStitchRing(mount, 0.1, -0.135, creamFabric, 12, 0.95);
+      addStitchRing(mount, 0.118, -0.135, creamFabric, 12, 0.95);
       addMesh(mount, starGeo(0.032, 0.016), glowGoldMat, [side * 0.08, -0.12, 0.07],
         [0, side * 0.7, 0.2]);
     });
@@ -2313,7 +2399,7 @@ export function applyCharacterOutfit(
     // Gold side braid, jewel buckle, crease seams, cuff gems.
     addBuckle(waistMount, [0, 0.07, 0.26], goldMat, 1.05);
     addGem(waistMount, [0, 0.07, 0.285], rubyMat, 0.75);
-    addStitchRing(waistMount, 0.255, 0.035, goldMat, 16, 0.95);
+    addStitchRing(waistMount, 0.295, 0.035, goldMat, 16, 0.95);
     [leftHipMount, rightHipMount].forEach((mount, idx) => {
       const side = idx === 0 ? -1 : 1;
       addMesh(mount, dCap(0.011, 0.13), goldMat, [side * 0.104, -0.08, 0.01]);
@@ -2323,7 +2409,7 @@ export function applyCharacterOutfit(
     });
   } else if (pantsId === 'bubble-shorts') {
     // Lace hems, polka dots, heart charm chain.
-    addScallopHem(waistMount, 0.26, 0.085, whiteFabric, 14, 0.95, 0.032);
+    addScallopHem(waistMount, 0.29, 0.085, whiteFabric, 14, 0.95, 0.032);
     [leftHipMount, rightHipMount].forEach((mount, idx) => {
       const side = idx === 0 ? -1 : 1;
       addScallopHem(mount, 0.115, -0.145, whiteFabric, 10, 1, 0.03);
@@ -2360,7 +2446,7 @@ export function applyCharacterOutfit(
       addMesh(mount, starGeo(0.034, 0.016), glowGoldMat, [side * 0.07, -0.04, 0.085],
         [0, side * 0.6, 0.2]);
       addMesh(mount, sparkleGeo(0.028), trimMat, [-side * 0.05, -0.12, 0.09], [0, -side * 0.4, 0]);
-      addStitchRing(mount, 0.1, -0.13, creamFabric, 12, 0.95);
+      addStitchRing(mount, 0.118, -0.13, creamFabric, 12, 0.95);
       addMesh(mount, dSph(0.032), whiteFabric, [0, -0.09, 0.1], [0, 0, 0], [1.5, 0.7, 0.45]);
     });
   }
@@ -2808,6 +2894,12 @@ export function applyCharacterOutfit(
       clearGroup(leftHandMount);
       clearGroup(rightHandMount);
       clearGroup(specialMount);
+      clearGroup(leftShoulderMount);
+      clearGroup(rightShoulderMount);
+      clearGroup(leftElbowMount);
+      clearGroup(rightElbowMount);
+      clearGroup(leftKneeMount);
+      clearGroup(rightKneeMount);
       geometries.forEach((g) => g.dispose());
       materials.forEach((m) => m.dispose());
     },
