@@ -20,6 +20,7 @@ interface DigMound {
   respawnTimer: number;
   mesh: THREE.Mesh;
   beaconRing: THREE.Mesh;
+  ringMat: THREE.MeshBasicMaterial;
 }
 
 export function createTreasureHuntScene(options: {
@@ -75,15 +76,59 @@ export function createTreasureHuntScene(options: {
   const ringGeo = arena.trackGeometry(new THREE.RingGeometry(0.58, 0.78, 24));
   ringGeo.rotateX(-Math.PI / 2);
 
-  function placeMound(m: DigMound): void {
-    const r = 1.2 + Math.random() * (ISLAND_R - 2.3);
-    const a = Math.random() * Math.PI * 2;
-    m.x = Math.cos(a) * r;
-    m.z = Math.sin(a) * r;
+  const pillarSpots: [number, number][] = Array.from({ length: 6 }, (_, i) => {
+    const a = (i / 6) * Math.PI * 2 + 0.3;
+    return [Math.cos(a) * (ISLAND_R - 0.8), Math.sin(a) * (ISLAND_R - 0.8)];
+  });
+  const spawnSpots: [number, number][] = [
+    [-2.4, 2.4],
+    [2.4, 2.4],
+    [-2.4, -2.4],
+    [2.4, -2.4],
+  ];
+
+  function rollKind(): DigMound['kind'] {
+    const roll = Math.random();
+    return roll < 0.14 ? 'chest' : roll < 0.42 ? 'gem' : roll < 0.64 ? 'crab' : 'coin';
+  }
+  function pointsFor(kind: DigMound['kind']): number {
+    return kind === 'chest' ? 6 : kind === 'gem' ? 4 : kind === 'coin' ? 2 : -1;
+  }
+
+  function placeMound(m: DigMound, avoid: { x: number; z: number }[] = []): void {
+    // Fair placement: not stacked on another mound/pillar, not on a spawn
+    // corner, and (on respawn) not right under a player for a free dig.
+    let bestX = 0;
+    let bestZ = 0;
+    let bestScore = -1;
+    for (let attempt = 0; attempt < 28; attempt++) {
+      const r = 1.1 + Math.sqrt(Math.random()) * (ISLAND_R - 2.2);
+      const a = Math.random() * Math.PI * 2;
+      const x = Math.cos(a) * r;
+      const z = Math.sin(a) * r;
+      let minD = 99;
+      for (const other of mounds) {
+        if (other === m || !other.active) continue;
+        minD = Math.min(minD, Math.hypot(x - other.x, z - other.z));
+      }
+      for (const [px, pz] of pillarSpots) minD = Math.min(minD, Math.hypot(x - px, z - pz));
+      for (const [sx, sz] of spawnSpots) minD = Math.min(minD, Math.hypot(x - sx, z - sz) + 0.4);
+      for (const av of avoid) minD = Math.min(minD, Math.hypot(x - av.x, z - av.z));
+      if (minD > bestScore) {
+        bestScore = minD;
+        bestX = x;
+        bestZ = z;
+      }
+      if (minD >= 1.55) break;
+    }
+    m.x = bestX;
+    m.z = bestZ;
     m.active = true;
     m.mesh.visible = true;
+    m.mesh.scale.setScalar(0.4); // pop-in handled in the loop
     m.mesh.position.set(m.x, 0.04, m.z);
     m.beaconRing.visible = m.kind === 'chest' || m.kind === 'gem';
+    m.ringMat.color.set(m.kind === 'chest' ? '#FFD21F' : '#38BDF8');
     m.beaconRing.position.set(m.x, 0.07, m.z);
   }
 
@@ -104,7 +149,7 @@ export function createTreasureHuntScene(options: {
     );
     const beaconRing = new THREE.Mesh(ringGeo, ringMat);
     arena.scene.add(beaconRing);
-    const mound: DigMound = { x: 0, z: 0, kind, points, active: true, respawnTimer: 0, mesh, beaconRing };
+    const mound: DigMound = { x: 0, z: 0, kind, points, active: true, respawnTimer: 0, mesh, beaconRing, ringMat };
     placeMound(mound);
     mounds.push(mound);
   }
@@ -120,6 +165,15 @@ const spawnCoords: [number, number, number][] = [
   const actors = arena.spawnActors(participants, spawnCoords, 0.9);
 
   const scores: Record<string, number> = {};
+  let statusMsg: string | null = null;
+  let statusTimer = 0;
+  function setStatus(msg: string, secs = 1.25): void {
+    statusMsg = msg;
+    statusTimer = secs;
+  }
+  const digCooldown = new Map<string, number>();
+  const aiTargets = new Map<string, number>(); // mound index per AI
+  const aiDigWindup = new Map<string, number>();
   const humanInputs = new Map<string, MinigameControlInput>();
   const lastActionCounts = new Map<string, number>();
 
@@ -230,6 +284,11 @@ const spawnCoords: [number, number, number][] = [
     if (finished) return;
     finished = true;
     running = false;
+    callbacks.onHudUpdate({
+      timeRemainingSec: 0,
+      scores: { ...scores },
+      statusTag: '時間到！',
+    });
     callbacks.onFinish(
       participants.map((p) => ({
         playerId: p.playerId,
@@ -242,20 +301,37 @@ const spawnCoords: [number, number, number][] = [
     if (finished) return;
 
     for (const m of mounds) {
-      if (m.active && m.beaconRing.visible) {
-        m.beaconRing.scale.setScalar(1 + Math.sin(elapsed * 5 + m.x) * 0.14);
-      } else if (!m.active) {
+      if (m.active) {
+        if (m.mesh.scale.x < 1) {
+          m.mesh.scale.setScalar(Math.min(1, m.mesh.scale.x + dt * 2.6));
+        }
+        if (m.beaconRing.visible) {
+          m.beaconRing.scale.setScalar(1 + Math.sin(elapsed * 5 + m.x) * 0.14);
+        }
+      } else if (running) {
         m.respawnTimer -= dt;
-        if (m.respawnTimer <= 0) placeMound(m);
+        if (m.respawnTimer <= 0) {
+          // Re-roll what is buried: camping a known chest spot no longer
+          // guarantees another chest, and it never reappears under a player.
+          m.kind = rollKind();
+          m.points = pointsFor(m.kind);
+          placeMound(m, actors.map((a) => a.group.position));
+        }
       }
     }
 
     if (!running) return;
     timeLeft = Math.max(0, timeLeft - dt);
+    if (statusTimer > 0) {
+      statusTimer -= dt;
+      if (statusTimer <= 0) statusMsg = null;
+    }
 
     for (const actor of actors) {
       const pid = actor.participant.playerId;
       if (actor.stunTimer > 0) actor.stunTimer -= dt;
+      const cooldown = Math.max(0, (digCooldown.get(pid) ?? 0) - dt);
+      digCooldown.set(pid, cooldown);
 
       let mx = 0;
       let mz = 0;
@@ -274,40 +350,71 @@ const spawnCoords: [number, number, number][] = [
         }
       } else {
         const diff = actor.participant.aiDifficulty;
-        const spdMul = diff === 'hard' ? 1.0 : diff === 'normal' ? 0.85 : 0.68;
-        let bestM: DigMound | null = null;
+        const spdMul = diff === 'hard' ? 1.0 : diff === 'normal' ? 0.86 : 0.7;
+        // AI only knows what players can see: beacon rings mark chest/gem,
+        // plain mounds are unknown (could be coin or crab). No x-ray vision
+        // for hard AI; difficulty is speed, targeting and dig reaction.
+        const claimed = new Set(
+          [...aiTargets.entries()].filter(([id]) => id !== pid).map(([, idx]) => idx),
+        );
+        let bestIdx = -1;
         let bestVal = -999;
-        for (const m of mounds) {
-          if (!m.active) continue;
-          if (diff === 'hard' && m.kind === 'crab') continue;
+        mounds.forEach((m, idx) => {
+          if (!m.active) return;
           const d = Math.hypot(m.x - actor.group.position.x, m.z - actor.group.position.z);
-          const v = (m.kind === 'chest' ? 6 : m.kind === 'gem' ? 4 : 2) - d * 0.45;
+          const visibleValue = m.kind === 'chest' ? 6 : m.kind === 'gem' ? 4 : 1.1;
+          const caution = diff === 'hard' ? 0.5 : diff === 'normal' ? 0.25 : 0;
+          const v =
+            visibleValue - d * 0.42 - (claimed.has(idx) ? 2.4 : 0) -
+            (m.beaconRing.visible ? 0 : caution);
           if (v > bestVal) {
             bestVal = v;
-            bestM = m;
+            bestIdx = idx;
           }
-        }
-        if (bestM) {
+        });
+        if (bestIdx >= 0) {
+          aiTargets.set(pid, bestIdx);
+          const bestM = mounds[bestIdx];
           const dx = bestM.x - actor.group.position.x;
           const dz = bestM.z - actor.group.position.z;
           const d = Math.hypot(dx, dz) || 1;
           mx = (dx / d) * spdMul;
           mz = (dz / d) * spdMul;
-          if (d < 0.95) wantDig = true;
+          if (d < 0.95) {
+            // Dig windup mirrors a human having to press the button.
+            const windup = (aiDigWindup.get(pid) ?? 0) + dt;
+            aiDigWindup.set(pid, windup);
+            const needed = diff === 'hard' ? 0.12 : diff === 'normal' ? 0.24 : 0.38;
+            if (windup >= needed) {
+              wantDig = true;
+              aiDigWindup.set(pid, 0);
+            }
+          } else {
+            aiDigWindup.set(pid, 0);
+          }
         }
       }
 
-      const spd = actor.stunTimer > 0 ? 1.8 : 5.3;
-      const len = Math.hypot(mx, mz);
-      if (len > 0.05) {
-        actor.vx = (mx / len) * spd * Math.min(1, len);
-        actor.vz = (mz / len) * spd * Math.min(1, len);
-        actor.headingYaw = Math.atan2(actor.vx, actor.vz);
-      } else {
-        actor.vx *= 0.8;
-        actor.vz *= 0.8;
+      const stunned = actor.stunTimer > 0;
+      if (stunned) {
+        mx = 0;
+        mz = 0;
+        wantDig = false;
       }
-
+      const spd = 5.35;
+      const rawLen = Math.hypot(mx, mz);
+      const len = rawLen <= 0.12 ? 0 : Math.min(1, (rawLen - 0.12) / 0.88);
+      let targetVx = 0;
+      let targetVz = 0;
+      if (len > 0) {
+        targetVx = (mx / rawLen) * spd * len;
+        targetVz = (mz / rawLen) * spd * len;
+        actor.headingYaw = Math.atan2(targetVx, targetVz);
+      }
+      // Knockback from a crab decays naturally through the same smoothing.
+      const blend = 1 - Math.exp(-(stunned ? 3.2 : 11) * dt);
+      actor.vx += (targetVx - actor.vx) * blend;
+      actor.vz += (targetVz - actor.vz) * blend;
       actor.group.position.x += actor.vx * dt;
       actor.group.position.z += actor.vz * dt;
       const rad = Math.hypot(actor.group.position.x, actor.group.position.z);
@@ -316,32 +423,59 @@ const spawnCoords: [number, number, number][] = [
         actor.group.position.z *= (ISLAND_R - 0.55) / rad;
       }
 
-      if (wantDig && actor.stunTimer <= 0) {
-        let dug = false;
+      if (wantDig && !stunned && cooldown <= 0) {
+        digCooldown.set(pid, 0.38);
+        // Nearest mound in reach, not first in list order.
+        let target: DigMound | null = null;
+        let targetD = 1.2;
         for (const m of mounds) {
           if (!m.active) continue;
-          if (Math.hypot(m.x - actor.group.position.x, m.z - actor.group.position.z) < 1.15) {
-            dug = true;
-            m.active = false;
-            m.mesh.visible = false;
-            m.beaconRing.visible = false;
-            m.respawnTimer = 3.2;
-            if (m.kind === 'crab') {
-              scores[pid] = Math.max(0, (scores[pid] ?? 0) - 1);
-              actor.stunTimer = 0.75;
-              audioManager.play('fall');
-              arena.spawnBurst(m.mesh.position, '#EF4444', 8);
-            } else {
-              scores[pid] = (scores[pid] ?? 0) + m.points;
-              audioManager.play(m.kind === 'chest' ? 'celebrate' : 'coin');
-              arena.spawnBurst(m.mesh.position, m.kind === 'chest' ? '#FFD21F' : '#38BDF8', 12);
-            }
-            break;
+          const d = Math.hypot(m.x - actor.group.position.x, m.z - actor.group.position.z);
+          if (d < targetD) {
+            targetD = d;
+            target = m;
           }
         }
-        if (dug) {
+        if (target) {
+          target.active = false;
+          target.mesh.visible = false;
+          target.beaconRing.visible = false;
+          target.respawnTimer =
+            target.kind === 'chest' ? 5.0 : target.kind === 'gem' ? 4.2 : 3.4;
           actor.vy = 4.4;
           actor.grounded = false;
+          if (target.kind === 'crab') {
+            const lost = Math.min(1, scores[pid] ?? 0);
+            scores[pid] = Math.max(0, (scores[pid] ?? 0) - 1);
+            actor.stunTimer = 0.75;
+            // Knocked away from the crab.
+            const dx = actor.group.position.x - target.x;
+            const dz = actor.group.position.z - target.z;
+            const d = Math.hypot(dx, dz) || 1;
+            actor.vx = (dx / d) * 3.4;
+            actor.vz = (dz / d) * 3.4;
+            audioManager.play('fall');
+            arena.spawnBurst(target.mesh.position.clone().add(new THREE.Vector3(0, 0.4, 0)), '#EF4444', 10);
+            setStatus(`${actor.participant.name} 挖到螃蟹${lost ? ' -1' : ''}！`);
+          } else {
+            scores[pid] = (scores[pid] ?? 0) + target.points;
+            audioManager.play(target.kind === 'chest' ? 'celebrate' : 'coin');
+            arena.spawnBurst(
+              target.mesh.position.clone().add(new THREE.Vector3(0, 0.45, 0)),
+              target.kind === 'chest' ? '#FFD21F' : target.kind === 'gem' ? '#38BDF8' : '#FDE68A',
+              target.kind === 'chest' ? 16 : target.kind === 'gem' ? 12 : 8,
+            );
+            const label = target.kind === 'chest' ? '寶箱' : target.kind === 'gem' ? '寶石' : '金幣';
+            setStatus(`${actor.participant.name} 挖到${label} +${target.points}！`);
+          }
+        } else if (actor.participant.controlType === 'human') {
+          // Whiff feedback: dirt puff where they dug, so a miss reads clearly.
+          arena.spawnBurst(
+            actor.group.position.clone().add(new THREE.Vector3(0, 0.25, 0)),
+            '#D97706',
+            5,
+          );
+          setStatus('這裡沒有土堆，靠近土堆再挖', 0.85);
         }
       }
 
@@ -355,7 +489,11 @@ const spawnCoords: [number, number, number][] = [
         }
       }
       actor.group.position.y = 0.05 + actor.yOffset;
-      arena.setActorAnimation(actor, actor.stunTimer > 0 ? 'fall' : !actor.grounded ? 'jump' : len > 0.1 ? 'run' : 'idle');
+      const speedNow = Math.hypot(actor.vx, actor.vz);
+      arena.setActorAnimation(
+        actor,
+        stunned ? 'fall' : !actor.grounded ? 'jump' : speedNow > 0.55 ? 'run' : 'idle',
+      );
     }
 
     lastHudEmit += dt;
@@ -364,6 +502,8 @@ const spawnCoords: [number, number, number][] = [
       callbacks.onHudUpdate({
         timeRemainingSec: Math.ceil(timeLeft),
         scores: { ...scores },
+        objectiveLabel: '挖土堆找寶藏',
+        statusTag: statusMsg ?? '金圈=寶箱 · 藍圈=寶石 · 小心螃蟹',
       });
     }
 
@@ -373,6 +513,13 @@ const spawnCoords: [number, number, number][] = [
   return {
     startPlay: () => {
       running = true;
+      for (const [pid, inp] of humanInputs) lastActionCounts.set(pid, inp.actionTriggerCount);
+      callbacks.onHudUpdate({
+        timeRemainingSec: MATCH_DURATION,
+        scores: { ...scores },
+        objectiveLabel: '挖土堆找寶藏',
+        statusTag: '金圈=寶箱 · 藍圈=寶石 · 小心螃蟹',
+      });
     },
     resumeAfterHandoff: () => {},
     setHumanInput: (playerId, input) => {
