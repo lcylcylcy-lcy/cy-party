@@ -7,7 +7,8 @@ export type ScreenId =
   | 'minigames'
   | 'collection'
   | 'records'
-  | 'settings';
+  | 'settings'
+  | 'online';
 
 export type CharacterAnimationId =
   | 'idle'
