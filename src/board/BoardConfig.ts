@@ -185,6 +185,54 @@ export const BOARD_CONFIGS: Record<string, BoardEnvironmentConfig> = {
       { id: 'aerial', label: '珊瑚海溝', target: [0, 0.6, 0], position: [0, 27.0, 8.8] },
     ],
   },
+  'moonlight-carnival': {
+    id: 'moonlight-carnival',
+    name: '月光嘉年華',
+    subtitle: '大圖 · 長局 · 摩天輪與旋轉木馬夜市',
+    difficulty: 'hard',
+    difficultyLabel: '進階 · 大圖長局',
+    themeColor: '#7C3AED',
+    accentColor: '#F472B6',
+    tileCount: 49,
+    recommendedRounds: 15,
+    description:
+      '49 格的大型夜間嘉年華（其他地圖 30–34 格）！寬闊環場大道加三條高空支線，適合 15 輪以上的長局慢慢逛完整座樂園。',
+    mechanicSummary: '大圖 · 長局（建議 15 輪）· 旋轉木馬推進 · 煙火獎池隨輪次成長',
+    mechanicHints: [
+      '大圖長局：49 格環場，選圖時會自動把總輪數提高到建議的 15 輪（可再手動調整）',
+      '三處岔路：安全大道有商店與幸運格，高空支線獎勵大但有對戰與陷阱（兩條還能少走一步）',
+      '旋轉木馬格：依輪次轉圈推進 1–3 步，轉幾步領幾倍金幣',
+      '煙火獎池格：獎金隨輪次成長，越晚踩中領越多',
+      '月光小丑每輪巡邏：踩中紅圈格會被撒走最多 9 金幣分給其他玩家',
+    ],
+    features: [
+      { icon: 'moon', label: '大圖 · 長局' },
+      { icon: 'bridge', label: '三條高空支線' },
+      { icon: 'star', label: '煙火獎池' },
+      { icon: 'duel', label: '月光小丑巡邏' },
+    ],
+    unlockCondition: {
+      id: 'starter-carnival',
+      unlockedByDefault: true,
+      requirementLabel: '初始即解鎖 · 大圖長局',
+    },
+    audioProfile: {
+      bgmTempoBpm: 118,
+      scaleNotesHz: [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5],
+      bassNotesHz: [130.81, 164.81, 196.0, 146.83],
+      leadWave: 'triangle',
+      ambientKind: 'chime',
+    },
+    overviewCamera: {
+      target: [0, 0.8, 0],
+      position: [0, 27.5, 32.5],
+    },
+    previewPresets: [
+      { id: 'overview', label: '嘉年華全景', target: [0, 0.8, 0], position: [0, 27.5, 32.5] },
+      { id: 'landmark', label: '月光摩天輪', target: [2.5, 3.2, -4.5], position: [12.5, 9.5, 7.5] },
+      { id: 'aerial', label: '夜空俯瞰', target: [0, 0.6, 0], position: [0, 35.0, 10.5] },
+    ],
+  },
 };
 
 export const BOARD_ORDER: string[] = [
@@ -192,4 +240,5 @@ export const BOARD_ORDER: string[] = [
   'dreamy-cloud-kingdom',
   'mystery-candy-factory',
   'undersea-pearl-kingdom',
+  'moonlight-carnival',
 ];

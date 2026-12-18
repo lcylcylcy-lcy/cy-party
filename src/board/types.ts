@@ -27,7 +27,9 @@ export type BoardMechanicTag =
   | 'factory-risk'
   | 'current-boost'
   | 'pearl-shell'
-  | 'sea-portal';
+  | 'sea-portal'
+  | 'carousel-spin'
+  | 'fireworks-jackpot';
 
 export interface BoardTileMechanicMeta {
   /** Cloud Kingdom: opens when (round % gateCycle) is in openOnRemainder */
@@ -77,7 +79,16 @@ export interface BranchPreviewOption {
 export type BoardDifficulty = 'easy' | 'normal' | 'hard';
 
 export interface BoardFeatureTag {
-  icon: 'star' | 'shop' | 'bridge' | 'gear' | 'pearl' | 'cloud' | 'portal' | 'duel';
+  icon:
+    | 'star'
+    | 'shop'
+    | 'bridge'
+    | 'gear'
+    | 'pearl'
+    | 'cloud'
+    | 'portal'
+    | 'duel'
+    | 'moon';
   label: string;
 }
 
@@ -109,6 +120,12 @@ export interface BoardEnvironmentConfig {
   themeColor: string;
   accentColor: string;
   tileCount: number;
+  /**
+   * Suggested match length for this board. When the player picks the board
+   * in setup, totalRounds is raised to at least this value (they can still
+   * lower it afterwards); boards without it keep the global default.
+   */
+  recommendedRounds?: number;
   description: string;
   mechanicSummary: string;
   mechanicHints: string[];
