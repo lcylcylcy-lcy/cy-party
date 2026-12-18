@@ -32,7 +32,7 @@ export interface TileBuildThemeOptions {
   starRimHex?: string;
   shopRoofHex?: string;
   shopWallHex?: string;
-  connectorMode: 'island' | 'cloud' | 'factory' | 'undersea';
+  connectorMode: 'island' | 'cloud' | 'factory' | 'undersea' | 'carnival';
 }
 
 export interface TileVisualSuite {
@@ -430,6 +430,37 @@ export function createTileGraphicTexture(
       ctx.beginPath();
       ctx.arc(0, 0, 68, Math.PI, Math.PI * 2);
       ctx.stroke();
+    } else if (mechanicTag === 'carousel-spin') {
+      // Carousel ring: violet dashed circle with horse-dot studs.
+      ctx.strokeStyle = '#7C3AED';
+      ctx.lineWidth = 6;
+      ctx.setLineDash([14, 8]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 68, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#F472B6';
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * 68, Math.sin(a) * 68, 7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (mechanicTag === 'fireworks-jackpot') {
+      // Fireworks burst in the corner.
+      ctx.strokeStyle = '#F59E0B';
+      ctx.lineWidth = 5;
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(44 + Math.cos(a) * 6, -44 + Math.sin(a) * 6);
+        ctx.lineTo(44 + Math.cos(a) * 20, -44 + Math.sin(a) * 20);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#FF2E54';
+      ctx.beginPath();
+      ctx.arc(44, -44, 6, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     ctx.restore();
@@ -463,7 +494,9 @@ export function createSharedTileVisualSuite(options: {
         ? '#475569'
         : theme.connectorMode === 'undersea'
           ? '#A5F3FC'
-          : '#FFF6E2';
+          : theme.connectorMode === 'carnival'
+            ? '#DDD6FE'
+            : '#FFF6E2';
   const bridgeColor =
     theme.connectorMode === 'cloud'
       ? '#F472B6'
@@ -471,7 +504,9 @@ export function createSharedTileVisualSuite(options: {
         ? '#F59E0B'
         : theme.connectorMode === 'undersea'
           ? '#22D3EE'
-          : '#CC7835';
+          : theme.connectorMode === 'carnival'
+            ? '#A855F7'
+            : '#CC7835';
 
   const plankMat = new THREE.MeshStandardMaterial({
     color: bridgeColor,
