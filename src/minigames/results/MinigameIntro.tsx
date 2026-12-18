@@ -389,7 +389,7 @@ export function MinigameIntro({
   return (
     <div className="fixed inset-0 z-30 bg-slate-950/55 flex items-center justify-center px-safe pt-safe pb-safe pointer-events-auto">
       <section
-        className="game-panel animate-pop-in w-full max-w-[880px] h-[min(100%,800px)] landscape:max-h-[378px] rounded-[28px] p-3 landscape:p-2 flex flex-col gap-2 landscape:gap-1 overflow-hidden"
+        className="game-panel w-full max-w-[880px] h-[min(100%,800px)] landscape:max-h-[378px] rounded-[28px] p-3 landscape:p-2 flex flex-col gap-2 landscape:gap-1 overflow-hidden"
         aria-label={`${minigame.name}玩法介紹`}
       >
         {/* 標題＋封面＋一句話目的 */}
@@ -449,7 +449,8 @@ export function MinigameIntro({
               {guide.steps.map((step, index) => (
                 <li
                   key={step.title}
-                  className="relative rounded-2xl bg-white border border-slate-200 shadow-xs px-3 py-2.5 landscape:px-2.5 landscape:py-1.5 overflow-hidden"
+                  className="relative rounded-2xl border border-slate-300 shadow-xs px-3 py-2.5 landscape:px-2.5 landscape:py-1.5 overflow-hidden"
+                  style={{ backgroundColor: '#ffffff', color: '#172554', opacity: 1 }}
                 >
                   <span
                     className="absolute right-2 top-1 font-display text-[34px] leading-none font-black opacity-10"
@@ -464,11 +465,11 @@ export function MinigameIntro({
                   >
                     <StepIcon icon={step.icon} className="w-6 h-6 landscape:w-5 landscape:h-5" />
                   </div>
-                  <h3 className="mt-1.5 landscape:mt-1 font-display text-[17px] landscape:text-[14px] leading-tight font-black text-[#172554]">
+                  <h3 className="mt-1.5 landscape:mt-1 font-display text-[17px] landscape:text-[14px] leading-tight font-black" style={{ color: '#172554' }}>
                     <span style={{ color: minigame.accentHex }}>{index + 1}. </span>
                     {step.title}
                   </h3>
-                  <p className="mt-1 landscape:mt-0.5 text-[14px] landscape:text-[12px] leading-snug landscape:leading-[1.25] font-bold text-slate-600">
+                  <p className="mt-1 landscape:mt-0.5 text-[14px] landscape:text-[12px] leading-snug landscape:leading-[1.25] font-bold" style={{ color: '#334155' }}>
                     {step.text}
                   </p>
                 </li>
