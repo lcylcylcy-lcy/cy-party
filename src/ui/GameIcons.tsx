@@ -556,6 +556,12 @@ export function PlayerBadgeAvatar({
       {hatId === 'wizard-hat' && (
         <path d="M10 14h20l-10-11z" fill="#7C3AED" stroke="#FDE047" strokeWidth="1.3" />
       )}
+      {hatId === 'oyster-baby-hood' && (
+        <>
+          <path d="M6 16a14 10 0 0 1 28 0l-3 2a11 8 0 0 0-22 0z" fill="#E8D8C8" stroke="#C9AE94" strokeWidth="1.2" />
+          <circle cx="20" cy="7" r="3" fill="#FFF6FB" stroke="#F9A8D4" strokeWidth="1" />
+        </>
+      )}
       <circle cx="31" cy="31" r="7" fill="#0F172A" stroke="#FFFFFF" strokeWidth="1.5" />
       <text x="31" y="34" textAnchor="middle" fontSize="8.5" fontWeight="900" fill="#FFFFFF">
         P{slotNumber}

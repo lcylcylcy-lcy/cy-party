@@ -43,6 +43,7 @@ export function applyCharacterOutfit(
   const leftFootMount = ensureMount(sockets.leftFoot, 'CosmeticLeftFootMount');
   const rightFootMount = ensureMount(sockets.rightFoot, 'CosmeticRightFootMount');
   const leftHandMount = ensureMount(sockets.leftHand, 'CosmeticLeftHandMount');
+  const rightHandMount = ensureMount(sockets.rightHand, 'CosmeticRightHandMount');
   const specialMount = ensureMount(joints.head, 'CosmeticSpecialMount');
 
   const mainMat = new THREE.MeshStandardMaterial({
@@ -172,9 +173,43 @@ export function applyCharacterOutfit(
     geo.rotateX(Math.PI / 2);
     return track(geo);
   };
+  // Glossy vinyl material for mascot suits (clearcoat sheen like the reference).
+  const makeGlossy = (color: string) => {
+    const mat = new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color(color),
+      roughness: 0.18,
+      metalness: 0,
+      clearcoat: 0.9,
+      clearcoatRoughness: 0.25,
+    });
+    materials.push(mat);
+    return mat;
+  };
+  // Curved triangular fin (extruded), base along x, tip up +y, thin in z.
+  const finGeo = (w = 0.22, h = 0.26, depth = 0.045): THREE.BufferGeometry => {
+    const shape = new THREE.Shape();
+    shape.moveTo(-w / 2, 0);
+    shape.quadraticCurveTo(-w * 0.1, h * 0.75, w * 0.32, h);
+    shape.quadraticCurveTo(w * 0.28, h * 0.4, w / 2, 0);
+    shape.closePath();
+    const geo = new THREE.ExtrudeGeometry(shape, {
+      depth,
+      bevelEnabled: true,
+      bevelThickness: 0.008,
+      bevelSize: 0.008,
+      bevelSegments: 1,
+    });
+    geo.translate(0, 0, -depth / 2);
+    return track(geo);
+  };
 
-  // 1. HAT
-  const hatId = cosmetics.hatId ?? 'none';
+  // Full mascot suits live in the outfit slot and render their own hood,
+  // so the separate hat slot is suppressed while one is worn.
+  const outfitId = cosmetics.outfitId ?? 'none';
+  const isFullSuit = outfitId === 'shark-suit' || outfitId === 'caterpillar-suit';
+
+  // 1. HAT (suppressed while a full mascot suit provides its own hood)
+  const hatId = isFullSuit ? 'none' : (cosmetics.hatId ?? 'none');
   if (hatId === 'party-cone') {
     const coneGeo = new THREE.ConeGeometry(0.18, 0.35, 22);
     const stripeGeo = new THREE.TorusGeometry(0.11, 0.02, 8, 22);
@@ -312,12 +347,62 @@ export function applyCharacterOutfit(
     addMesh(hatMount, starGeo(0.07, 0.025), goldMat, [0, 0.16, 0.19]);
     addMesh(hatMount, starGeo(0.04, 0.02), trimMat, [-0.13, 0.3, 0.12], [0, -0.5, 0.3]);
     hatMount.rotation.set(0.05, 0, 0);
+  } else if (hatId === 'oyster-baby-hood') {
+    // Oyster baby hood: open shell framing the face, pearl, blush cheeks.
+    // Head centre is ~y=-0.42 in hat-mount space; face front is +z.
+    const shellOuter = makeGlossy('#E8D8C8');
+    const shellInner = makeGlossy('#FFD9E8');
+    const shellRidge = makeMat('#C9AE94', 0.45);
+    const pearlMat = new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color('#FFF6FB'),
+      roughness: 0.08,
+      metalness: 0.1,
+      clearcoat: 1,
+      iridescence: 0.7,
+    });
+    materials.push(pearlMat);
+    const shellGeo = track(new THREE.SphereGeometry(0.47, 28, 20));
+    // Lower/back shell cupping the head, face poking out the front.
+    addMesh(hatMount, shellGeo, shellOuter, [0, -0.44, -0.15], [0.15, 0, 0], [1.06, 0.98, 0.92]);
+    addMesh(hatMount, shellGeo, shellInner, [0, -0.44, -0.1], [0.15, 0, 0], [0.98, 0.9, 0.86]);
+    // Upper shell lid propped open above the forehead.
+    addMesh(hatMount, shellGeo, shellOuter, [0, 0.04, -0.16], [-0.62, 0, 0], [1.06, 0.42, 0.98]);
+    addMesh(hatMount, shellGeo, shellInner, [0, 0.0, -0.12], [-0.62, 0, 0], [0.98, 0.36, 0.9]);
+    // Concentric ridges on the lid.
+    [0.3, 0.38, 0.45].forEach((r, i) => {
+      addMesh(
+        hatMount, track(new THREE.TorusGeometry(r, 0.016, 8, 28, Math.PI)),
+        shellRidge, [0, 0.1 - i * 0.015, -0.16], [-0.62, 0, 0], [1.06, 0.9, 1],
+      );
+    });
+    // Scalloped rim bumps around the face opening.
+    const scallopGeo = track(new THREE.SphereGeometry(0.062, 12, 10));
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 8) * Math.PI * 1.5 - Math.PI * 0.25;
+      addMesh(
+        hatMount, scallopGeo, shellInner,
+        [Math.cos(a) * 0.42, -0.42 + Math.sin(a) * 0.4, 0.16],
+        [0, 0, 0], [1, 1, 0.6],
+      );
+    }
+    // Pearl resting at the chin of the shell + tiny pearl hairpin.
+    const pearlGeo = track(new THREE.SphereGeometry(0.095, 20, 16));
+    addMesh(hatMount, pearlGeo, pearlMat, [0, -0.8, 0.26]);
+    addMesh(hatMount, pearlGeo, pearlMat, [0.3, -0.12, 0.3], [0, 0, 0], [0.45, 0.45, 0.45]);
+    // Baby blush cheeks on the face.
+    const blushGeo = track(new THREE.SphereGeometry(0.07, 14, 12));
+    [-1, 1].forEach((side) => {
+      addMesh(
+        hatMount, blushGeo, pinkMat,
+        [side * 0.25, -0.58, 0.35], [0, side * 0.45, 0], [1, 0.7, 0.35],
+      );
+    });
+    hatMount.rotation.set(0, 0, 0);
   } else {
     hatMount.rotation.set(0, 0, 0);
   }
 
   // 2. OUTFIT / TOP
-  const outfitId = cosmetics.outfitId ?? 'none';
   if (outfitId === 'neck-scarf') {
     const ringGeo = new THREE.TorusGeometry(0.155, 0.038, 12, 26);
     ringGeo.rotateX(Math.PI / 2);
@@ -442,6 +527,121 @@ export function applyCharacterOutfit(
       addMesh(torsoMount, flatTorusGeo(radius, 0.026), mat, [0, by, 0], [0, 0, 0], [1.02, 1, 0.95]);
     });
     addMesh(torsoMount, flatTorusGeo(0.165, 0.024), mainMat, [0, 0.42, 0]);
+  } else if (outfitId === 'shark-suit') {
+    // Full shark suit: open-mouth hood with serrated teeth, dorsal fin,
+    // grey-blue body, white belly, side fins and a forked tail.
+    const sharkMat = makeGlossy('#7FA8C9');
+    const sharkDark = makeGlossy('#5B84A8');
+    const mouthMat = makeMat('#8E2A3C', 0.5);
+    const shellGeo = track(new THREE.SphereGeometry(0.47, 28, 20));
+    // Hood shell behind/above the face; the white face sits in the mouth.
+    addMesh(hatMount, shellGeo, sharkMat, [0, -0.38, -0.13], [0.1, 0, 0], [1.04, 1.0, 1.02]);
+    // Snout bulge over the forehead.
+    addMesh(hatMount, shellGeo, sharkMat, [0, -0.16, 0.24], [0, 0, 0], [0.72, 0.42, 0.62]);
+    // Dark mouth interior + lower jaw under the chin.
+    addMesh(hatMount, shellGeo, mouthMat, [0, -0.56, 0.22], [0, 0, 0], [0.68, 0.5, 0.5]);
+    addMesh(hatMount, shellGeo, trimMat, [0, -0.78, 0.18], [0, 0, 0], [0.66, 0.34, 0.58]);
+    // Serrated teeth: upper row pointing down, lower row pointing up.
+    const toothGeo = track(new THREE.ConeGeometry(0.032, 0.1, 8));
+    for (let i = 0; i < 7; i++) {
+      const tx = -0.27 + i * 0.09;
+      const arc = Math.cos((tx / 0.3) * Math.PI * 0.5);
+      addMesh(
+        hatMount, toothGeo, trimMat,
+        [tx, -0.3 - (1 - arc) * 0.1, 0.36 - Math.abs(tx) * 0.22],
+        [0.15, 0, Math.PI], [1, 1, 0.7],
+      );
+      addMesh(
+        hatMount, toothGeo, trimMat,
+        [tx * 0.92, -0.72 + (1 - arc) * 0.08, 0.34 - Math.abs(tx) * 0.22],
+        [-0.1, 0, 0], [0.85, 0.8, 0.7],
+      );
+    }
+    // Eyes + nostrils + gill slits.
+    const eyeGeo = track(new THREE.SphereGeometry(0.045, 14, 12));
+    const glintGeo = track(new THREE.SphereGeometry(0.016, 8, 8));
+    const gillGeo = track(new THREE.BoxGeometry(0.015, 0.13, 0.03));
+    [-1, 1].forEach((side) => {
+      addMesh(hatMount, eyeGeo, darkLensMat, [side * 0.31, -0.2, 0.3]);
+      addMesh(hatMount, glintGeo, trimMat, [side * 0.325, -0.175, 0.34]);
+      addMesh(hatMount, glintGeo, sharkDark, [side * 0.09, -0.1, 0.5], [0, 0, 0], [1.4, 0.8, 0.6]);
+      for (let g = 0; g < 3; g++) {
+        addMesh(
+          hatMount, gillGeo, sharkDark,
+          [side * (0.44 - g * 0.015), -0.48, 0.08 - g * 0.07],
+          [0, side * 0.5, side * 0.25],
+        );
+      }
+    });
+    // Dorsal fin on top of the hood.
+    addMesh(hatMount, finGeo(0.24, 0.3, 0.05), sharkDark, [0, 0.02, -0.12], [-0.25, Math.PI / 2, 0]);
+    hatMount.rotation.set(0, 0, 0);
+    // Body: grey-blue shell, white belly, side fins.
+    addMesh(torsoMount, torsoShellGeo(), sharkMat);
+    const bellyGeo = track(new THREE.SphereGeometry(1, 24, 18));
+    addMesh(torsoMount, bellyGeo, trimMat, [0, 0.18, 0.15], [0, 0, 0], [0.19, 0.27, 0.15]);
+    [-1, 1].forEach((side) => {
+      addMesh(
+        torsoMount, finGeo(0.2, 0.3, 0.045), sharkDark,
+        [side * 0.3, 0.24, -0.02], [0, side * 0.35, side * 2.25],
+      );
+    });
+    // Forked tail out the back, angled down.
+    const tailGeo = track(new THREE.CapsuleGeometry(0.075, 0.3, 6, 14));
+    addMesh(backMount, tailGeo, sharkMat, [0, -0.14, -0.24], [1.05, 0, 0], [0.8, 1, 1]);
+    addMesh(backMount, finGeo(0.2, 0.3, 0.045), sharkDark, [0, -0.3, -0.44], [0.5, Math.PI / 2, 0]);
+    addMesh(backMount, finGeo(0.16, 0.22, 0.045), sharkDark, [0, -0.38, -0.42], [2.4, Math.PI / 2, 0]);
+  } else if (outfitId === 'caterpillar-suit') {
+    // Full caterpillar suit after li's reference: glossy pink hood, antennae
+    // with yellow balls, red cheek discs, yellow hands, white belly.
+    const caterMat = makeGlossy('#F725A7');
+    const caterDark = makeGlossy('#D8118F');
+    const yellowMat = makeGlossy('#FFD21F');
+    const cheekMat = makeGlossy('#F43F3F');
+    const shellGeo = track(new THREE.SphereGeometry(0.48, 30, 22));
+    addMesh(hatMount, shellGeo, caterMat, [0, -0.4, -0.11], [0.06, 0, 0], [1.05, 1.02, 1.0]);
+    // Face rim framing the opening.
+    addMesh(
+      hatMount, track(new THREE.TorusGeometry(0.335, 0.075, 14, 32)),
+      caterMat, [0, -0.43, 0.22], [0, 0, 0], [1, 1.06, 1],
+    );
+    // Antennae: pale stems curving out to big yellow balls.
+    const stemGeo = track(new THREE.CapsuleGeometry(0.028, 0.2, 6, 12));
+    const ballGeo = track(new THREE.SphereGeometry(0.115, 20, 16));
+    [-1, 1].forEach((side) => {
+      addMesh(
+        hatMount, stemGeo, trimMat,
+        [side * 0.36, 0.08, 0.02], [0, 0, -side * 0.85],
+      );
+      addMesh(hatMount, ballGeo, yellowMat, [side * 0.52, 0.18, 0.02]);
+    });
+    // Red cheek discs.
+    const cheekGeo = track(new THREE.SphereGeometry(0.105, 18, 14));
+    [-1, 1].forEach((side) => {
+      addMesh(
+        hatMount, cheekGeo, cheekMat,
+        [side * 0.37, -0.6, 0.24], [0, side * 0.5, 0], [1, 1, 0.45],
+      );
+    });
+    hatMount.rotation.set(0, 0, 0);
+    // Body: glossy pink shell, white belly, segment rings, tail segments.
+    addMesh(torsoMount, torsoShellGeo(), caterMat);
+    const bellyGeo = track(new THREE.SphereGeometry(1, 24, 18));
+    addMesh(torsoMount, bellyGeo, trimMat, [0, 0.17, 0.15], [0, 0, 0], [0.185, 0.26, 0.15]);
+    [0.08, 0.3].forEach((ry, i) => {
+      addMesh(
+        torsoMount, flatTorusGeo(i === 0 ? 0.315 : 0.272, 0.02), caterDark,
+        [0, ry, 0], [0, 0, 0], [1.02, 1, 0.95],
+      );
+    });
+    const segmentGeo = track(new THREE.SphereGeometry(0.17, 20, 16));
+    addMesh(backMount, segmentGeo, caterMat, [0, -0.16, -0.14], [0, 0, 0], [1, 0.9, 1]);
+    addMesh(backMount, segmentGeo, caterDark, [0, -0.24, -0.34], [0, 0, 0], [0.8, 0.72, 0.8]);
+    // Yellow mitten hands following both hand sockets.
+    const mittenGeo = track(new THREE.SphereGeometry(0.098, 18, 14));
+    [leftHandMount, rightHandMount].forEach((mount) => {
+      addMesh(mount, mittenGeo, yellowMat, [0, -0.01, 0.01], [0, 0, 0], [0.95, 1.18, 0.95]);
+    });
   } else if (outfitId === 'royal-tunic') {
     // Registered (locked) in the catalog before; model it so it shows if unlocked.
     addMesh(torsoMount, torsoShellGeo(), purpleMat);
@@ -709,8 +909,8 @@ export function applyCharacterOutfit(
     addMesh(faceMount, bridgeGeo, pinkMat, [0, 0.02, 0.02]);
   }
 
-  // 6. BACK ACCESSORY
-  const backId = cosmetics.backId ?? 'none';
+  // 6. BACK ACCESSORY (suppressed for full suits, which grow their own tail)
+  const backId = isFullSuit ? 'none' : (cosmetics.backId ?? 'none');
   if (backId === 'mini-backpack') {
     const packGeo = new THREE.BoxGeometry(0.28, 0.3, 0.16);
     const pocketGeo = new THREE.BoxGeometry(0.2, 0.13, 0.06);
@@ -972,6 +1172,7 @@ export function applyCharacterOutfit(
       clearGroup(leftFootMount);
       clearGroup(rightFootMount);
       clearGroup(leftHandMount);
+      clearGroup(rightHandMount);
       clearGroup(specialMount);
       geometries.forEach((g) => g.dispose());
       materials.forEach((m) => m.dispose());
