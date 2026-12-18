@@ -28,6 +28,16 @@ export interface TileMechanicResolution {
 }
 
 export class BoardMechanicsEngine {
+  /** Moonlight Carnival carousel: spins 1-3 steps depending on the round. */
+  static getCarouselSpinSteps(round: number): number {
+    return (Math.max(1, round) % 3) + 1;
+  }
+
+  /** Moonlight Carnival fireworks jackpot: grows as the long match goes on. */
+  static getFireworksJackpotCoins(round: number): number {
+    return 6 + Math.min(12, Math.max(1, round));
+  }
+
   /**
    * Computes dynamic board tile transformations and gate closures for a round.
    * Preserves any active chain overlays (`gold-zone`, `route-detour`).
@@ -107,6 +117,11 @@ export class BoardMechanicsEngine {
       summaryNotice = highTide
         ? '深海滿潮降臨：珍珠貝與水晶洞窟閃耀共鳴！'
         : '暖流湧動：乘著洋流可加速推進奪取星星！';
+    } else if (boardId === 'moonlight-carnival') {
+      const carouselSteps = BoardMechanicsEngine.getCarouselSpinSteps(round);
+      const jackpot = BoardMechanicsEngine.getFireworksJackpotCoins(round);
+      mapStatusBadge = `旋轉木馬推進 ${carouselSteps} 步 · 煙火獎池 ${jackpot} 金幣`;
+      summaryNotice = `嘉年華夜市開演：本輪旋轉木馬轉 ${carouselSteps} 步，煙火獎池累積到 ${jackpot} 金幣！`;
     }
 
     const mergedBlocked = Array.from(new Set([...chainBlockedIds, ...dynamicBlockedIds]));
@@ -286,6 +301,54 @@ export class BoardMechanicsEngine {
         receivedItemId,
         noticeTitle: `採集第 ${nextPearls} 顆海珍珠！`,
         noticeDescription: `${tile.name}綻放珍珠光輝！獲得 +${coinRes.actualDelta} 金幣${itemNote}`,
+        noticeTone: 'star',
+        animationHint: 'celebrate',
+        sfxHint: 'pearl',
+      };
+    }
+
+    if (tag === 'carousel-spin') {
+      const spinSteps = BoardMechanicsEngine.getCarouselSpinSteps(round);
+      const coinRes = EconomySystem.applyCoinDelta(
+        players,
+        player.config.id,
+        spinSteps * 2,
+        round,
+        `嘉年華機制：${tile.name}旋轉獎勵`,
+        ledger,
+      );
+      const updated = BoardMechanicsEngine.incrementMechanicTrigger(coinRes.players, player.config.id);
+      return {
+        handled: true,
+        players: updated,
+        ledger: coinRes.ledger,
+        extraStepsToMove: spinSteps,
+        noticeTitle: `${tile.name}・旋轉木馬轉圈！`,
+        noticeDescription: `${player.config.name} 乘上旋轉木馬轉了 ${spinSteps} 步，領取 +${coinRes.actualDelta} 金幣並繼續前進！`,
+        noticeTone: 'positive',
+        animationHint: 'celebrate',
+        sfxHint: 'boost',
+      };
+    }
+
+    if (tag === 'fireworks-jackpot') {
+      const jackpot = BoardMechanicsEngine.getFireworksJackpotCoins(round);
+      const coinRes = EconomySystem.applyCoinDelta(
+        players,
+        player.config.id,
+        jackpot,
+        round,
+        `嘉年華機制：${tile.name}第 ${round} 輪獎池`,
+        ledger,
+      );
+      const updated = BoardMechanicsEngine.incrementMechanicTrigger(coinRes.players, player.config.id);
+      return {
+        handled: true,
+        players: updated,
+        ledger: coinRes.ledger,
+        extraStepsToMove: 0,
+        noticeTitle: `${tile.name}・煙火綻放！`,
+        noticeDescription: `第 ${round} 輪的煙火獎池開獎，${player.config.name} 獲得 +${coinRes.actualDelta} 金幣！獎池每輪都會再長大。`,
         noticeTone: 'star',
         animationHint: 'celebrate',
         sfxHint: 'pearl',
