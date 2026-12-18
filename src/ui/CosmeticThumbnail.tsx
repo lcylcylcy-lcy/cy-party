@@ -67,6 +67,18 @@ export function CosmeticThumbnail({
         </svg>
       );
     }
+    if (itemId === 'oyster-baby-hood') {
+      return (
+        <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
+          <path d="M8 22a16 12 0 0 1 32 0l-4 3a13 9 0 0 0-24 0z" fill="#E8D8C8" stroke="#C9AE94" strokeWidth="1.8" />
+          <path d="M10 30a14 11 0 0 0 28 0l-3-4a11 8 0 0 1-22 0z" fill="#FFD9E8" stroke="#E8D8C8" strokeWidth="1.8" />
+          <circle cx="24" cy="27" r="7.5" fill="#FFFFFF" />
+          <circle cx="18.5" cy="29" r="2.2" fill="#FF8FAB" />
+          <circle cx="29.5" cy="29" r="2.2" fill="#FF8FAB" />
+          <circle cx="24" cy="38" r="4" fill="#FFF6FB" stroke="#F9A8D4" strokeWidth="1.4" />
+        </svg>
+      );
+    }
     return (
       <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
         <path d="M12 33L24 9l12 24z" fill="#7C3AED" stroke="#DDD6FE" strokeWidth="1.8" />
@@ -99,6 +111,34 @@ export function CosmeticThumbnail({
         <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
           <path d="M14 14h20l6 24H8z" fill={accentHex} stroke="#FFD23F" strokeWidth="2" strokeLinejoin="round" />
           <path d="M24 20l2 4 4.5.6-3.2 3.1.8 4.4-4.1-2.1-4.1 2.1.8-4.4-3.2-3.1 4.5-.6z" fill="#FFFBEB" />
+        </svg>
+      );
+    }
+    if (itemId === 'shark-suit') {
+      return (
+        <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
+          <path d="M24 4l5 9H19z" fill="#5B84A8" />
+          <ellipse cx="24" cy="24" rx="16" ry="17" fill="#7FA8C9" />
+          <ellipse cx="24" cy="27" rx="10.5" ry="11" fill="#FFFFFF" />
+          <path d="M14 22l3 5 3-5 4 5 4-5 3 5 3-5" fill="none" stroke="#FFFFFF" strokeWidth="2.6" strokeLinejoin="round" />
+          <circle cx="15" cy="17" r="2.2" fill="#0F172A" />
+          <circle cx="33" cy="17" r="2.2" fill="#0F172A" />
+          <path d="M8 34l-5 6 8-1zM40 34l5 6-8-1z" fill="#5B84A8" />
+        </svg>
+      );
+    }
+    if (itemId === 'caterpillar-suit') {
+      return (
+        <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
+          <path d="M16 14C12 9 9 8 7 8M32 14c4-5 7-6 9-6" stroke="#FFF8EA" strokeWidth="3" fill="none" strokeLinecap="round" />
+          <circle cx="7" cy="8" r="5" fill="#FFD21F" />
+          <circle cx="41" cy="8" r="5" fill="#FFD21F" />
+          <ellipse cx="24" cy="27" rx="16" ry="16" fill="#F725A7" />
+          <ellipse cx="24" cy="28" rx="10" ry="11" fill="#FFFFFF" />
+          <circle cx="11" cy="31" r="4.5" fill="#F43F3F" />
+          <circle cx="37" cy="31" r="4.5" fill="#F43F3F" />
+          <circle cx="10" cy="41" r="4" fill="#FFD21F" />
+          <circle cx="38" cy="41" r="4" fill="#FFD21F" />
         </svg>
       );
     }
