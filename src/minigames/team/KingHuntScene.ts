@@ -46,14 +46,17 @@ import {
  * before the timer runs out. Challengers earn by collecting coins (the
  * 王者 cannot), rescuing, and dash-stunning the 王者 from the side/back.
  *
- * Balance (45s, settlement = 王者 personal ×2 vs challenger sum):
- * 王者 captures roughly every 7–9s → ~5–6 captures. Capture +5, plus +3
- * if the cage timer expires unrescued (avg ≈ +6.5) → ~35 personal → ~70
- * team. Challengers: a coin spawns every 1.1s (+2, ~60% collected by
- * someone) ≈ 48, golden coins ≈ +10, rescues ≈ +9, flank stuns ≈ +6 →
- * ~70 team. Either side wins by playing its role well.
- * 王者 advantages: 1.35× body, faster feet (6.7 vs 5.8), longer/faster
- * dash on a shorter cooldown (1.7s vs 2.6s), big grab radius, crown/cape.
+ * Balance (45s, settlement = 王者 personal ×2 vs challenger sum),
+ * tuned by headless simulation (2026-12-18): the first tuning left
+ * the AI 王者 scoreless in ~40% of matches (grab too small, challenger
+ * roll i-frames too reliable, coins too frequent) at ~28:69. Grab
+ * radius/dash uptime went up, roll reaction/i-frames and coin income
+ * came down; all-AI normal now averages 王者 ~81 vs challengers ~71
+ * over 30 matches (14–13 wins), with high variance from capture
+ * snowballs. The slight 王者 edge offsets a human 王者 being less
+ * precise than the AI.
+ * 王者 advantages: 1.35× body, faster feet (6.8 vs 5.8), longer/faster
+ * dash on a shorter cooldown (1.65s vs 2.6s), big grab radius, crown/cape.
  */
 
 const MATCH_DURATION = 45;
@@ -61,21 +64,21 @@ const BOUND_X = 7.6;
 const BOUND_Z = 5.2;
 const BASE_SCALE = 0.92;
 
-const KING_SPEED = 6.7;
+const KING_SPEED = 6.8;
 const CHALLENGER_SPEED = 5.8;
 const KING_DASH_SPEED = 11.6;
-const KING_DASH_TIME = 0.32;
-const KING_DASH_COOLDOWN = 1.7;
-const GRAB_RADIUS = 1.28;
-const GRAB_GRACE = 0.18; // grab stays live briefly after the dash ends
+const KING_DASH_TIME = 0.34;
+const KING_DASH_COOLDOWN = 1.65;
+const GRAB_RADIUS = 1.34;
+const GRAB_GRACE = 0.22; // grab stays live briefly after the dash ends
 const CHALLENGER_DASH_SPEED = 10.2;
 const CHALLENGER_DASH_TIME = 0.26;
 const CHALLENGER_DASH_COOLDOWN = 2.6;
-const DASH_IMMUNE_TIME = 0.22; // challenger roll i-frames vs the grab
+const DASH_IMMUNE_TIME = 0.19; // challenger roll i-frames vs the grab
 
 const CAPTURE_POINTS = 5;
 const CAGE_EXPIRE_POINTS = 3;
-const ALL_CAGED_BONUS = 6;
+const ALL_CAGED_BONUS = 3;
 const RESCUE_POINTS = 3;
 const FLANK_POINTS = 2;
 const CAGE_TIME = 4.5;
@@ -85,9 +88,9 @@ const KING_STUN_IMMUNE = 1.3;
 
 const COIN_POINTS = 2;
 const GOLDEN_COIN_POINTS = 5;
-const COIN_SPAWN_INTERVAL = 1.1;
+const COIN_SPAWN_INTERVAL = 1.35;
 const COIN_MAX_ACTIVE = 7;
-const GOLDEN_COIN_INTERVAL = 11;
+const GOLDEN_COIN_INTERVAL = 15;
 const GOLDEN_COIN_LIFE = 8;
 
 // Hedge blocks (rotationally symmetric) + centre fountain.
@@ -583,9 +586,9 @@ export function createKingHuntScene(options: {
       dashCooldowns[kingParticipant.playerId] <= 0 &&
       invulnTimers[target.participant.playerId] <= 0 &&
       dashImmune[target.participant.playerId] <= 0 &&
-      d > 1.35 && d < (diff === 'hard' ? 3.7 : 3.3)
+      d > 1.2 && d < (diff === 'hard' ? 3.8 : 3.5)
     ) {
-      const dashRate = diff === 'hard' ? 3.2 : diff === 'normal' ? 2.1 : 1.2;
+      const dashRate = diff === 'hard' ? 3.4 : diff === 'normal' ? 2.3 : 1.4;
       // Easier AI wastes grabs on a target already rolling away.
       if ((!targetDashing || diff === 'easy') && Math.random() < dashRate * dt) {
         wantDash = true;
@@ -729,7 +732,7 @@ export function createKingHuntScene(options: {
       const aimedAtMe = kingHeadingX * away.x + kingHeadingZ * away.z;
       if (kingDashing && kingDist < 2.9 && aimedAtMe > 0.5) {
         // Roll sideways+away through the grab (i-frames), reaction by level.
-        const reactRate = diff === 'hard' ? 9 : diff === 'normal' ? 5.5 : 2.6;
+        const reactRate = diff === 'hard' ? 8.5 : diff === 'normal' ? 5.0 : 2.4;
         if (Math.random() < reactRate * dt) {
           wantDash = true;
           const side = Math.sign(away.x * kingHeadingZ - away.z * kingHeadingX || 1);
