@@ -55,6 +55,7 @@ import {
   type ItemBurstEvent,
   type RankChangeBannerEvent,
   type StarBurstEvent,
+  type TileEventBannerEvent,
   type TurnBannerEvent,
 } from './ui/BoardEffectsOverlay';
 import { BoardHud } from './ui/BoardHud';
@@ -109,7 +110,6 @@ export default function App() {
   const [stopButtonLocked, setStopButtonLocked] = useState<boolean>(false);
   const [isRitualBusy, setIsRitualBusy] = useState<boolean>(false);
   const isRitualBusyRef = useRef<boolean>(false);
-  const [duelRolling, setDuelRolling] = useState<boolean>(false);
   const podiumInitializedRef = useRef<string | null>(null);
   const [turnOrderStoppingIds, setTurnOrderStoppingIds] = useState<string[]>([]);
   const orderAiTriggeredRef = useRef<Set<string>>(new Set());
@@ -121,6 +121,7 @@ export default function App() {
   const [starBurst, setStarBurst] = useState<StarBurstEvent | null>(null);
   const [itemBurst, setItemBurst] = useState<ItemBurstEvent | null>(null);
   const [rankChangeBanner, setRankChangeBanner] = useState<RankChangeBannerEvent | null>(null);
+  const [tileEventBanner, setTileEventBanner] = useState<TileEventBannerEvent | null>(null);
 
   // Active Minigame Flow state (Round-end or Practice from Menu)
   interface ActiveMinigameSession {
@@ -227,6 +228,78 @@ export default function App() {
       setRankChangeBanner((prev) => (prev?.id === id ? null : prev));
     }, 2200);
   }, []);
+
+  // Non-choice tile results: scene animation (TileEffectAnimations, via
+  // triggerTilePulse) + this floating banner instead of a blocking modal.
+  // Returns how long the banner stays up so callers can auto-advance after it.
+  const triggerTileEventBanner = useCallback(
+    (banner: Omit<TileEventBannerEvent, 'id'>, durationMs: number): number => {
+      fxIdRef.current += 1;
+      const id = fxIdRef.current;
+      setTileEventBanner({ ...banner, id });
+      window.setTimeout(() => {
+        setTileEventBanner((prev) => (prev?.id === id ? null : prev));
+      }, durationMs);
+      return durationMs;
+    },
+    [],
+  );
+
+  /** Banner for an event-modal state (event/lucky/chain/party-challenge…). */
+  const triggerActiveEventBanner = useCallback(
+    (state: MatchState): number => {
+      const ev = state.activeEvent;
+      if (!ev) return 0;
+      const challenge = state.partyChallenge;
+      return triggerTileEventBanner(
+        {
+          title: ev.title,
+          subtitle: ev.subtitle,
+          description: ev.description,
+          tone: ev.tone,
+          coinsDelta: ev.coinsDelta,
+          receivedItemId: ev.receivedItemId,
+          receivedItemName: ev.receivedItemId
+            ? ItemSystem.getById(ev.receivedItemId)?.name
+            : undefined,
+          chainBadge: ev.chainBadge,
+          eventId: ev.id,
+          rolls: challenge?.rolls.map((r) => {
+            const p = state.players.find((pl) => pl.config.id === r.playerId);
+            return {
+              playerName: p?.config.name ?? '',
+              colorHex: p?.config.colorHex ?? '#94a3b8',
+              hatId: p?.config.cosmeticIds.hatId,
+              slotNumber: (p?.config.slotIndex ?? 0) + 1,
+              roll: r.roll,
+              bonusCoins: r.bonusCoins,
+              isWinner: challenge.winnerIds.includes(r.playerId),
+            };
+          }),
+        },
+        // Party-challenge rolls for everyone need a beat longer to read.
+        challenge ? 3200 : 2400,
+      );
+    },
+    [triggerTileEventBanner],
+  );
+
+  /** Banner for a plain landing notice (coin/minus/item/warp/mechanic…). */
+  const triggerNoticeBanner = useCallback(
+    (state: MatchState, durationMs = 1800): number => {
+      const notice = state.lastNotice;
+      if (!notice) return 0;
+      return triggerTileEventBanner(
+        {
+          title: notice.title,
+          description: notice.description,
+          tone: notice.tone,
+        },
+        durationMs,
+      );
+    },
+    [triggerTileEventBanner],
+  );
 
   const applyPartyCamera = useCallback(
     (
@@ -1023,6 +1096,9 @@ export default function App() {
       }
 
       if (warpedToTileId && boardScene) {
+        // Teleport ritual is the animation; banner carries destination/result.
+        if (nextState.activeEvent) triggerActiveEventBanner(nextState);
+        else triggerNoticeBanner(nextState, 2200);
         setIsRitualBusy(true);
         isRitualBusyRef.current = true;
         audioManager.play('portal');
@@ -1046,6 +1122,7 @@ export default function App() {
       }
 
       if (extraStepsToMove && extraStepsToMove > 0 && nextState.phase === 'moving') {
+        triggerNoticeBanner(nextState, 1600);
         scheduleBoardTimer(
           sessionId,
           () => {
@@ -1076,6 +1153,18 @@ export default function App() {
                 triggerItemBurst(buyItemId, '購得道具');
               }
               updateMatch(afterShop);
+              if (buyItemId) {
+                triggerNoticeBanner(afterShop, 2000);
+              } else {
+                triggerTileEventBanner(
+                  {
+                    title: '糖果商店',
+                    description: `${player.config.name} 沒有購買道具，繼續前進。`,
+                    tone: 'info',
+                  },
+                  1500,
+                );
+              }
               concludeTurnAfterDelay(sessionId, afterShop, 850);
             },
             700,
@@ -1086,34 +1175,38 @@ export default function App() {
 
       if (nextState.phase === 'event-modal') {
         applyPartyCamera(boardScene ?? null, player.config.id, 'event');
-        if (player.config.controlType === 'ai') {
-          scheduleBoardTimer(
-            sessionId,
-            () => {
-              const latest = matchRef.current;
-              if (!latest || latest.phase !== 'event-modal') return;
-
-              let workingState = latest;
-              if (workingState.pendingInteractiveEvent) {
+        if (nextState.pendingInteractiveEvent) {
+          // Real player choice (swap / gift-or-tease / factory valve):
+          // humans keep the choice modal; AI picks, then the result is a banner.
+          if (player.config.controlType === 'ai') {
+            scheduleBoardTimer(
+              sessionId,
+              () => {
+                const latest = matchRef.current;
+                if (!latest || latest.phase !== 'event-modal' || !latest.pendingInteractiveEvent) return;
                 const aiChoice = AiController.chooseInteractiveEventOption(
                   MatchEngine.buildAiContext(
-                    workingState,
-                    MatchEngine.getCurrentPlayer(workingState),
+                    latest,
+                    MatchEngine.getCurrentPlayer(latest),
                   ),
-                  workingState.pendingInteractiveEvent.options,
+                  latest.pendingInteractiveEvent.options,
                 );
-                const prevC = MatchEngine.getCurrentPlayer(workingState).coins;
+                const prevC = MatchEngine.getCurrentPlayer(latest).coins;
                 const choiceRes = MatchEngine.resolveInteractiveEventChoice(
-                  workingState,
+                  latest,
                   aiChoice.id,
                 );
-                workingState = choiceRes.nextState;
+                const workingState = choiceRes.nextState;
                 updateMatch(workingState);
                 const newC = MatchEngine.getCurrentPlayer(workingState).coins;
                 if (newC !== prevC) {
                   if (newC > prevC) audioManager.play('coin');
                   triggerCoinBurst(newC - prevC, '互動事件');
                 }
+                if (choiceRes.animationHint === 'celebrate' || choiceRes.animationHint === 'fall') {
+                  boardScene?.playActorOneShot(player.config.id, choiceRes.animationHint);
+                }
+                const bannerMs = triggerActiveEventBanner(workingState) || 2000;
                 scheduleBoardTimer(
                   sessionId,
                   () => {
@@ -1121,20 +1214,31 @@ export default function App() {
                     if (!currentLatest || currentLatest.phase !== 'event-modal') return;
                     const afterEvent = MatchEngine.finishEventModal(currentLatest);
                     updateMatch(afterEvent);
-                    concludeTurnAfterDelay(sessionId, afterEvent, 750);
+                    concludeTurnAfterDelay(sessionId, afterEvent, 350);
                   },
-                  900,
+                  bannerMs,
                 );
-                return;
-              }
-
-              const afterEvent = MatchEngine.finishEventModal(workingState);
-              updateMatch(afterEvent);
-              concludeTurnAfterDelay(sessionId, afterEvent, 800);
-            },
-            1050,
-          );
+              },
+              1050,
+            );
+          }
+          return;
         }
+
+        // No choice to make (event / lucky / chain / party-challenge result):
+        // tile scene animation + result banner, then auto-advance. Same for AI.
+        const bannerMs = triggerActiveEventBanner(nextState) || 2000;
+        scheduleBoardTimer(
+          sessionId,
+          () => {
+            const latest = matchRef.current;
+            if (!latest || latest.phase !== 'event-modal' || latest.pendingInteractiveEvent) return;
+            const afterEvent = MatchEngine.finishEventModal(latest);
+            updateMatch(afterEvent);
+            concludeTurnAfterDelay(sessionId, afterEvent, 350);
+          },
+          bannerMs,
+        );
         return;
       }
 
@@ -1158,67 +1262,67 @@ export default function App() {
       }
 
       if (nextState.phase === 'battle-duel' && nextState.battleDuel) {
+        // Not a choice: the duel ceremony is the show. Intro banner (VS + pot),
+        // twin-dice ceremony, result banner, then auto-advance for everyone.
         const duelInfo = nextState.battleDuel;
         boardScene?.startBattleDuelCeremony(duelInfo.challengerId, duelInfo.opponentId);
-        if (player.config.controlType === 'ai') {
-          scheduleBoardTimer(
-            sessionId,
-            () => {
-              const latest = matchRef.current;
-              if (!latest || latest.phase !== 'battle-duel') return;
-              const resolved = MatchEngine.resolveBattleDuel(latest);
-              const duelRes = resolved.battleDuel;
-              if (!duelRes) return;
-              setDuelRolling(true);
-              audioManager.play('dice-spin');
-              if (boardScene) {
-                boardScene.rollBattleDuelCeremony(
-                  duelRes.challengerRoll,
-                  duelRes.opponentRoll,
-                  duelRes.winnerId,
-                  () => {
-                    if (boardSessionIdRef.current !== sessionId) return;
-                    setDuelRolling(false);
-                    audioManager.play('dice-stop');
-                    audioManager.play(
-                      duelRes.winnerId === duelRes.challengerId ? 'coin' : 'confirm',
-                    );
-                    updateMatch(resolved);
-                    if (resolved.lastRankChanges.length > 0) {
-                      triggerRankChangeBanner(resolved);
-                    }
-                    scheduleBoardTimer(
-                      sessionId,
-                      () => {
-                        boardScene.endBattleDuelCeremony(true);
-                        const afterModal = MatchEngine.finishBattleDuelModal(resolved);
-                        updateMatch(afterModal);
-                        concludeTurnAfterDelay(sessionId, afterModal, 600);
-                      },
-                      950,
-                    );
-                  },
-                );
-              } else {
-                setDuelRolling(false);
-                updateMatch(resolved);
-                scheduleBoardTimer(
-                  sessionId,
-                  () => {
-                    const afterModal = MatchEngine.finishBattleDuelModal(resolved);
-                    updateMatch(afterModal);
-                    concludeTurnAfterDelay(sessionId, afterModal, 600);
-                  },
-                  850,
-                );
+        triggerTileEventBanner(
+          {
+            title: '對戰格：骰子決鬥！',
+            subtitle: `${player.config.name} VS ${duelInfo.opponentName}`,
+            description: nextState.lastNotice?.description ?? '',
+            tone: 'info',
+          },
+          1700,
+        );
+        scheduleBoardTimer(
+          sessionId,
+          () => {
+            const latest = matchRef.current;
+            if (!latest || latest.phase !== 'battle-duel' || latest.battleDuel?.resolved) return;
+            const resolved = MatchEngine.resolveBattleDuel(latest);
+            const duelRes = resolved.battleDuel;
+            if (!duelRes) return;
+            audioManager.play('dice-spin');
+            const finishDuel = () => {
+              if (boardSessionIdRef.current !== sessionId) return;
+              audioManager.play('dice-stop');
+              audioManager.play(
+                duelRes.winnerId === duelRes.challengerId ? 'coin' : 'confirm',
+              );
+              updateMatch(resolved);
+              triggerNoticeBanner(resolved, 2200);
+              if (resolved.lastRankChanges.length > 0) {
+                triggerRankChangeBanner(resolved);
               }
-            },
-            720,
-          );
-        }
+              scheduleBoardTimer(
+                sessionId,
+                () => {
+                  boardScene?.endBattleDuelCeremony(true);
+                  const afterModal = MatchEngine.finishBattleDuelModal(resolved);
+                  updateMatch(afterModal);
+                  concludeTurnAfterDelay(sessionId, afterModal, 350);
+                },
+                1500,
+              );
+            };
+            if (boardScene) {
+              boardScene.rollBattleDuelCeremony(
+                duelRes.challengerRoll,
+                duelRes.opponentRoll,
+                duelRes.winnerId,
+                finishDuel,
+              );
+            } else {
+              scheduleBoardTimer(sessionId, finishDuel, 850);
+            }
+          },
+          1150,
+        );
         return;
       }
 
+      triggerNoticeBanner(nextState, 1900);
       concludeTurnAfterDelay(sessionId, nextState, 1150);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1245,6 +1349,7 @@ export default function App() {
       }
 
       updateMatch(nextState);
+      triggerNoticeBanner(nextState, boughtStar ? 2400 : 1800);
       if (nextState.lastRankChanges.length > 0) {
         triggerRankChangeBanner(nextState);
       }
@@ -1681,13 +1786,13 @@ export default function App() {
     podiumInitializedRef.current = null;
     setIsRitualBusy(false);
     isRitualBusyRef.current = false;
-    setDuelRolling(false);
     setItemBagOpen(false);
     setTurnBanner(null);
     setCoinBurst(null);
     setStarBurst(null);
     setItemBurst(null);
     setRankChangeBanner(null);
+    setTileEventBanner(null);
     diceStoppingRef.current = false;
     setStopButtonLocked(false);
     setTurnOrderStoppingIds([]);
@@ -1732,13 +1837,13 @@ export default function App() {
     podiumInitializedRef.current = null;
     setIsRitualBusy(false);
     isRitualBusyRef.current = false;
-    setDuelRolling(false);
     setItemBagOpen(false);
     setTurnBanner(null);
     setCoinBurst(null);
     setStarBurst(null);
     setItemBurst(null);
     setRankChangeBanner(null);
+    setTileEventBanner(null);
     diceStoppingRef.current = false;
     setStopButtonLocked(false);
     setTurnOrderStoppingIds([]);
@@ -1775,7 +1880,6 @@ export default function App() {
     podiumInitializedRef.current = null;
     setIsRitualBusy(false);
     isRitualBusyRef.current = false;
-    setDuelRolling(false);
     minigameHandleRef.current?.dispose();
     minigameHandleRef.current = null;
     minigameMountedKeyRef.current = 0;
@@ -1790,6 +1894,7 @@ export default function App() {
     setStarBurst(null);
     setItemBurst(null);
     setRankChangeBanner(null);
+    setTileEventBanner(null);
     audioManager.play('back');
     setScreen('main-menu');
   };
@@ -1944,6 +2049,7 @@ export default function App() {
     boardSceneRef.current?.playActorOneShot(player.config.id, 'shop');
     boardSceneRef.current?.emitEffect('sparkle', player.config.id);
     triggerItemBurst(itemId, '購得道具');
+    triggerNoticeBanner(afterShop, 2000);
     updateMatch(afterShop);
     concludeTurnAfterDelay(boardSessionIdRef.current, afterShop, 850);
   };
@@ -2067,66 +2173,22 @@ export default function App() {
     } else {
       audioManager.play('confirm');
     }
-    if (animationHint === 'celebrate') {
-      boardSceneRef.current?.setPlayerAnimation(player.config.id, 'celebrate');
+    if (animationHint === 'celebrate' || animationHint === 'fall') {
+      boardSceneRef.current?.playActorOneShot(player.config.id, animationHint);
     }
-  };
-
-  const handleHumanContinueEventModal = () => {
-    const current = matchRef.current;
-    if (!current || current.phase !== 'event-modal') return;
-    const afterEvent = MatchEngine.finishEventModal(current);
-    audioManager.play('tap');
-    updateMatch(afterEvent);
-    concludeTurnAfterDelay(boardSessionIdRef.current, afterEvent, 350);
-  };
-
-  const handleHumanRollBattleDuel = () => {
-    if (duelRolling) return;
-    const current = matchRef.current;
-    if (!current || current.phase !== 'battle-duel') return;
     const sessionId = boardSessionIdRef.current;
-    const resolved = MatchEngine.resolveBattleDuel(current);
-    const duelRes = resolved.battleDuel;
-    const bs = boardSceneRef.current;
-    if (!duelRes) return;
-
-    if (bs) {
-      setDuelRolling(true);
-      audioManager.play('dice-spin');
-      bs.rollBattleDuelCeremony(
-        duelRes.challengerRoll,
-        duelRes.opponentRoll,
-        duelRes.winnerId,
-        () => {
-          if (boardSessionIdRef.current !== sessionId) return;
-          setDuelRolling(false);
-          audioManager.play('dice-stop');
-          audioManager.play(duelRes.winnerId === duelRes.challengerId ? 'coin' : 'confirm');
-          updateMatch(resolved);
-          if (resolved.lastRankChanges.length > 0) {
-            triggerRankChangeBanner(resolved);
-          }
-        },
-      );
-    } else {
-      audioManager.play('confirm');
-      updateMatch(resolved);
-      if (resolved.lastRankChanges.length > 0) {
-        triggerRankChangeBanner(resolved);
-      }
-    }
-  };
-
-  const handleHumanContinueBattleDuel = () => {
-    if (duelRolling) return;
-    const current = matchRef.current;
-    if (!current || current.phase !== 'battle-duel') return;
-    boardSceneRef.current?.endBattleDuelCeremony(true);
-    const afterModal = MatchEngine.finishBattleDuelModal(current);
-    audioManager.play('tap');
-    updateMatch(afterModal);
-    concludeTurnAfterDelay(boardSessionIdRef.current, afterModal, 600);
+    const bannerMs = triggerActiveEventBanner(nextState) || 2000;
+    scheduleBoardTimer(
+      sessionId,
+      () => {
+        const latest = matchRef.current;
+        if (!latest || latest.phase !== 'event-modal' || latest.pendingInteractiveEvent) return;
+        const afterEvent = MatchEngine.finishEventModal(latest);
+        updateMatch(afterEvent);
+        concludeTurnAfterDelay(sessionId, afterEvent, 350);
+      },
+      bannerMs,
+    );
   };
 
   const handleContinueMinigame = () => {
@@ -2299,6 +2361,7 @@ export default function App() {
             starBurst={starBurst}
             itemBurst={itemBurst}
             rankChangeBanner={rankChangeBanner}
+            tileEventBanner={tileEventBanner}
           />
           <div className="flex-1 min-h-0">
             <BoardHud
@@ -2320,7 +2383,6 @@ export default function App() {
           <BoardModals
             match={match}
             itemBagOpen={itemBagOpen}
-            duelRolling={duelRolling}
             onCloseItemBag={() => setItemBagOpen(false)}
             onUseItem={handleHumanUseItem}
             onStartOrderRoll={handleStartOrderRoll}
@@ -2339,9 +2401,6 @@ export default function App() {
             onBuyShopItem={handleHumanBuyShopItem}
             onSkipShop={handleHumanSkipShop}
             onChooseInteractiveEvent={handleHumanChooseInteractiveEvent}
-            onContinueEventModal={handleHumanContinueEventModal}
-            onRollBattleDuel={handleHumanRollBattleDuel}
-            onContinueBattleDuel={handleHumanContinueBattleDuel}
             onAdvanceRoundResults={handleAdvanceRoundResults}
             onAdvanceCeremonyStep={handleAdvanceCeremonyStep}
             onFinalizeMatch={handleFinalizeMatch}

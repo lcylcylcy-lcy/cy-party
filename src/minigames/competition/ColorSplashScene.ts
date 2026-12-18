@@ -245,7 +245,8 @@ export function createColorSplashScene(options: {
     tile.mat.color.set(colorMap.get(playerId) ?? '#FFFFFF');
     tile.mat.emissive.set(colorMap.get(playerId) ?? '#000000');
     tile.mat.emissiveIntensity = 0.18;
-    tile.mesh.position.y = 0.05;
+    tile.mesh.position.y = 0.09;
+    tile.mesh.scale.set(1.12, 1.7, 1.12);
     return true;
   }
 
@@ -285,20 +286,49 @@ const spawnCoords: [number, number, number][] = [
       [0, 1],
       [0, -1],
     ];
-    let flipped = 0;
     for (const [ox, oz] of offsets) {
       const t = tiles.find((tile) => tile.gx === cgx + ox && tile.gz === cgz + oz);
-      if (t && paintTile(t, playerId)) flipped++;
+      if (t) claimTile(t, playerId, Math.hypot(cx - t.x, cz - t.z), true);
     }
-    if (flipped > 0) splashBonus[playerId] = (splashBonus[playerId] ?? 0) + 1;
     audioManager.play('color');
-    arena.spawnBurst(new THREE.Vector3(cx, 0.5, cz), colorMap.get(playerId) ?? '#FFFFFF', 12);
+    arena.emitEffect('item-use', new THREE.Vector3(cx, 0.55, cz), colorMap.get(playerId));
+    arena.spawnBurst(new THREE.Vector3(cx, 0.5, cz), colorMap.get(playerId) ?? '#FFFFFF', 14);
+  }
+
+  // How many tiles a cross splash centred on (cx,cz) would flip for playerId.
+  function splashGain(cx: number, cz: number, playerId: string): number {
+    const cgx = Math.round((cx + HALF_SPAN) / TILE_STEP);
+    const cgz = Math.round((cz + HALF_SPAN) / TILE_STEP);
+    let gain = 0;
+    for (const [ox, oz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const t = tiles.find((tile) => tile.gx === cgx + ox && tile.gz === cgz + oz);
+      if (t && t.ownerId !== playerId) gain++;
+    }
+    return gain;
   }
 
   let running = false;
   let finished = false;
   let timeLeft = MATCH_DURATION;
   let lastHudEmit = 0;
+  let statusTag: string | null = null;
+  let statusTagTimer = 0;
+  const ringPulses: Record<string, number> = {};
+  // AI memory: sticky destination tile + retarget clock.
+  const aiMemory = new Map<string, { tile: PaintTile | null; timer: number }>();
+  participants.forEach((p) => {
+    ringPulses[p.playerId] = 0;
+    aiMemory.set(p.playerId, { tile: null, timer: Math.random() * 0.4 });
+  });
+  // Simultaneous paint claims for this frame: tile -> closest claimant.
+  // Resolving after everyone moves means list order never decides a tile
+  // two players step on / splash on the same frame.
+  interface PaintClaim { playerId: string; dist: number; viaSplash: boolean }
+  let frameClaims = new Map<PaintTile, PaintClaim>();
+  function claimTile(tile: PaintTile, playerId: string, dist: number, viaSplash: boolean): void {
+    const prev = frameClaims.get(tile);
+    if (!prev || dist < prev.dist) frameClaims.set(tile, { playerId, dist, viaSplash });
+  }
 
   arena.camera.position.set(0, 12.2, 11.4);
   arena.camera.lookAt(0, 0.2, 0);
@@ -319,10 +349,12 @@ const spawnCoords: [number, number, number][] = [
     finished = true;
     running = false;
     recomputeTileScores();
+    callbacks.onHudUpdate({ timeRemainingSec: 0, scores: { ...scores }, statusTag: '時間到！' });
     callbacks.onFinish(
       participants.map((p) => ({
         playerId: p.playerId,
         score: scores[p.playerId] ?? 0,
+        // Tie-break on tiles actually flipped by splashes, not splash count.
         tieBreaker: splashBonus[p.playerId] ?? 0,
       })),
     );
@@ -332,10 +364,18 @@ const spawnCoords: [number, number, number][] = [
     if (finished) return;
     for (const t of tiles) {
       t.mesh.position.y = THREE.MathUtils.damp(t.mesh.position.y, 0, 8, dt);
+      const sc = THREE.MathUtils.damp(t.mesh.scale.x, 1, 10, dt);
+      t.mesh.scale.set(sc, THREE.MathUtils.damp(t.mesh.scale.y, 1, 10, dt), sc);
     }
 
     if (!running) return;
+    dt = Math.min(dt, timeLeft);
     timeLeft = Math.max(0, timeLeft - dt);
+    frameClaims = new Map();
+    if (statusTagTimer > 0) {
+      statusTagTimer -= dt;
+      if (statusTagTimer <= 0) statusTag = null;
+    }
 
     for (const actor of actors) {
       const pid = actor.participant.playerId;
@@ -358,34 +398,57 @@ const spawnCoords: [number, number, number][] = [
         }
       } else {
         const diff = actor.participant.aiDifficulty;
-        const spdMul = diff === 'hard' ? 1.0 : diff === 'normal' ? 0.86 : 0.65;
-        let bestTile: PaintTile | null = null;
-        let bestDist = 999;
-        for (const t of tiles) {
-          if (t.ownerId === pid) continue;
-          const d = Math.hypot(t.x - actor.group.position.x, t.z - actor.group.position.z);
-          if (d < bestDist) {
-            bestDist = d;
-            bestTile = t;
+        const spdMul = diff === 'hard' ? 0.97 : diff === 'normal' ? 0.85 : 0.67;
+        const mem = aiMemory.get(pid)!;
+        mem.timer -= dt;
+        if (!mem.tile || mem.tile.ownerId === pid || mem.timer <= 0) {
+          mem.timer = diff === 'hard' ? 0.55 : diff === 'normal' ? 0.85 : 1.3;
+          // Pick a destination by value: enemy tiles and splash-rich spots
+          // are worth a detour; easy AIs mostly take what's nearby. A claim
+          // penalty spreads AIs over the board instead of one contested tile.
+          let bestTile: PaintTile | null = null;
+          let bestVal = -Infinity;
+          for (const t of tiles) {
+            if (t.ownerId === pid) continue;
+            const d = Math.hypot(t.x - actor.group.position.x, t.z - actor.group.position.z);
+            const enemyBonus = t.ownerId ? (diff === 'easy' ? 0.4 : 1.5) : 0;
+            const claimed = actors.some(
+              (o) => o !== actor && aiMemory.get(o.participant.playerId)?.tile === t,
+            )
+              ? 2.2
+              : 0;
+            const val = enemyBonus - d * (diff === 'hard' ? 0.55 : 0.85) - claimed + Math.random() * 0.8;
+            if (val > bestVal) {
+              bestVal = val;
+              bestTile = t;
+            }
           }
+          mem.tile = bestTile;
         }
-        if (bestTile) {
-          const dx = bestTile.x - actor.group.position.x;
-          const dz = bestTile.z - actor.group.position.z;
+        if (mem.tile) {
+          const dx = mem.tile.x - actor.group.position.x;
+          const dz = mem.tile.z - actor.group.position.z;
           const d = Math.hypot(dx, dz) || 1;
           mx = (dx / d) * spdMul;
           mz = (dz / d) * spdMul;
         }
-        if (splashCooldowns[pid] <= 0 && diff !== 'easy') {
-          wantSplash = true;
+        // Splash only when it actually flips enough tiles (easy AIs splash
+        // too now, just greedily/late) instead of firing on cooldown.
+        if (splashCooldowns[pid] <= 0) {
+          const gain = splashGain(actor.group.position.x, actor.group.position.z, pid);
+          const threshold = diff === 'hard' ? 3 : diff === 'normal' ? 3 : 4;
+          if (gain >= threshold) wantSplash = true;
         }
       }
 
       if (wantSplash && splashCooldowns[pid] <= 0) {
         splashCooldowns[pid] = 2.4;
         triggerCrossSplash(actor.group.position.x, actor.group.position.z, pid);
-        actor.vy = 4.6;
-        actor.grounded = false;
+        ringPulses[pid] = 0.3;
+        if (actor.grounded) {
+          actor.vy = 4.6;
+          actor.grounded = false;
+        }
       }
 
       if (!actor.grounded || actor.yOffset > 0) {
@@ -400,26 +463,66 @@ const spawnCoords: [number, number, number][] = [
 
       const len = Math.hypot(mx, mz);
       const spd = 5.4;
-      if (len > 0.05) {
-        actor.vx = (mx / len) * spd * Math.min(1, len);
-        actor.vz = (mz / len) * spd * Math.min(1, len);
-        actor.headingYaw = Math.atan2(actor.vx, actor.vz);
-      } else {
-        actor.vx *= 0.78;
-        actor.vz *= 0.78;
-      }
+      const targetVx = len > 0.05 ? (mx / Math.max(1, len)) * spd * Math.min(1, len) : 0;
+      const targetVz = len > 0.05 ? (mz / Math.max(1, len)) * spd * Math.min(1, len) : 0;
+      actor.vx = THREE.MathUtils.damp(actor.vx, targetVx, 15, dt);
+      actor.vz = THREE.MathUtils.damp(actor.vz, targetVz, 15, dt);
+      if (len > 0.12) actor.headingYaw = Math.atan2(targetVx, targetVz);
+      // Ring shows splash readiness: small while cooling down, full + pulse
+      // the moment the cross splash is available again.
+      if (ringPulses[pid] > 0) ringPulses[pid] -= dt;
+      const ready = splashCooldowns[pid] <= 0;
+      actor.ringMesh.scale.setScalar(
+        (ready ? 1 : 0.72) + Math.max(0, ringPulses[pid]) * 1.5,
+      );
 
       actor.group.position.x = THREE.MathUtils.clamp(actor.group.position.x + actor.vx * dt, -HALF_SPAN - 0.3, HALF_SPAN + 0.3);
       actor.group.position.z = THREE.MathUtils.clamp(actor.group.position.z + actor.vz * dt, -HALF_SPAN - 0.3, HALF_SPAN + 0.3);
       actor.group.position.y = 0.08 + actor.yOffset;
       arena.setActorAnimation(actor, !actor.grounded ? 'jump' : len > 0.1 ? 'run' : 'idle');
 
-      // Paint tile directly underfoot
+      // Claim the tile underfoot; resolution happens after everyone moves.
       const gx = Math.round((actor.group.position.x + HALF_SPAN) / TILE_STEP);
       const gz = Math.round((actor.group.position.z + HALF_SPAN) / TILE_STEP);
       const under = tiles.find((t) => t.gx === gx && t.gz === gz);
-      if (under && paintTile(under, pid)) {
+      if (under) {
+        claimTile(
+          under,
+          pid,
+          Math.hypot(actor.group.position.x - under.x, actor.group.position.z - under.z),
+          false,
+        );
+      }
+    }
+
+    // Resolve simultaneous claims: closest claimant paints the tile.
+    const splashFlips: Record<string, number> = {};
+    for (const [tile, claim] of frameClaims) {
+      const wasEnemy = tile.ownerId !== null && tile.ownerId !== claim.playerId;
+      if (!paintTile(tile, claim.playerId)) continue;
+      if (claim.viaSplash) {
+        splashFlips[claim.playerId] = (splashFlips[claim.playerId] ?? 0) + 1;
+        splashBonus[claim.playerId] = (splashBonus[claim.playerId] ?? 0) + 1;
+        arena.spawnBurst(
+          new THREE.Vector3(tile.x, 0.35, tile.z),
+          colorMap.get(claim.playerId) ?? '#FFFFFF',
+          5,
+        );
+      } else if (wasEnemy) {
+        arena.spawnBurst(
+          new THREE.Vector3(tile.x, 0.3, tile.z),
+          colorMap.get(claim.playerId) ?? '#FFFFFF',
+          4,
+        );
         audioManager.play('tap');
+      }
+    }
+    for (const [pid, flips] of Object.entries(splashFlips)) {
+      if (flips >= 3) {
+        const who = participants.find((p) => p.playerId === pid);
+        statusTag = `${who?.name ?? ''} 大噴漆翻了 ${flips} 格！`;
+        statusTagTimer = 1.2;
+        ringPulses[pid] = 0.3;
       }
     }
 
@@ -430,6 +533,7 @@ const spawnCoords: [number, number, number][] = [
       callbacks.onHudUpdate({
         timeRemainingSec: Math.ceil(timeLeft),
         scores: { ...scores },
+        statusTag: statusTag ?? '踩地染色，右鍵十字大噴漆！',
       });
     }
 
@@ -438,13 +542,21 @@ const spawnCoords: [number, number, number][] = [
 
   return {
     startPlay: () => {
+      if (running || finished) return;
       running = true;
+      for (const [pid, inp] of humanInputs) lastActionCounts.set(pid, inp.actionTriggerCount);
+      actors.forEach((a) => {
+        a.vx = 0;
+        a.vz = 0;
+      });
     },
     resumeAfterHandoff: () => {},
     setHumanInput: (playerId, input) => {
       humanInputs.set(playerId, input);
     },
     dispose: () => {
+      finished = true;
+      running = false;
       arena.dispose();
     },
   };

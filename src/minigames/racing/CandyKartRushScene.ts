@@ -22,6 +22,12 @@ interface KartState {
   kartGroup: THREE.Group;
   aiTargetLane: number;
   aiLaneTimer: number;
+  startProgress: number;
+  steerSmooth: number;
+  laneVel: number;
+  stripCooldown: number;
+  lap: number;
+  candies: number;
 }
 
 interface TrackPickup {
@@ -280,7 +286,13 @@ export function createCandyKartRushScene(options: {
       bonusScore: 0,
       kartGroup,
       aiTargetLane: lane,
-      aiLaneTimer: 0.4,
+      aiLaneTimer: 0.4 + idx * 0.13,
+      startProgress: startAngle,
+      steerSmooth: 0,
+      laneVel: 0,
+      stripCooldown: 0,
+      lap: 0,
+      candies: 0,
     });
     scores[pid] = 0;
 
@@ -294,6 +306,8 @@ export function createCandyKartRushScene(options: {
   let finished = false;
   let timeLeft = MATCH_DURATION;
   let lastHudEmit = 0;
+  let statusTag: string | null = null;
+  let statusTagTimer = 0;
 
   arena.camera.position.set(0, 14.5, 13.8);
   arena.camera.lookAt(0, 0.3, 0);
@@ -302,10 +316,16 @@ export function createCandyKartRushScene(options: {
     if (finished) return;
     finished = true;
     running = false;
-    const entries: MinigameScoreEntry[] = participants.map((p) => ({
-      playerId: p.playerId,
-      score: scores[p.playerId] ?? 0,
-    }));
+    callbacks.onHudUpdate({ timeRemainingSec: 0, scores: { ...scores }, statusTag: '時間到！' });
+    const entries: MinigameScoreEntry[] = participants.map((p) => {
+      const ks = kartStates.get(p.playerId);
+      return {
+        playerId: p.playerId,
+        score: scores[p.playerId] ?? 0,
+        // Exact distance travelled breaks rounded-score ties.
+        tieBreaker: ks ? Math.round((ks.progress - ks.startProgress) * 100) + ks.candies : 0,
+      };
+    });
     callbacks.onFinish(entries);
   }
 
@@ -322,7 +342,7 @@ export function createCandyKartRushScene(options: {
           p.mesh.rotation.y = elapsed * 2.6 + p.angle;
           p.mesh.position.y = 0.56 + Math.sin(elapsed * 4 + p.angle) * 0.1;
         }
-      } else {
+      } else if (running) {
         p.respawnTimer -= dt;
         if (p.respawnTimer <= 0) {
           p.active = true;
@@ -332,7 +352,21 @@ export function createCandyKartRushScene(options: {
     }
 
     if (!running) return;
+    dt = Math.min(dt, timeLeft);
     timeLeft = Math.max(0, timeLeft - dt);
+    if (statusTagTimer > 0) {
+      statusTagTimer -= dt;
+      if (statusTagTimer <= 0) statusTag = null;
+    }
+    // Race spread for mild rubber-banding (trailing karts get a small
+    // catch-up, the leader a small drag) so one early cone doesn't end
+    // anyone's race.
+    const travelled = actors.map((a) => {
+      const k = kartStates.get(a.participant.playerId)!;
+      return k.progress - k.startProgress;
+    });
+    const leadTravel = Math.max(...travelled);
+    const tailTravel = Math.min(...travelled);
 
     for (const actor of actors) {
       const pid = actor.participant.playerId;
@@ -347,8 +381,10 @@ export function createCandyKartRushScene(options: {
       if (actor.participant.controlType === 'human') {
         const input = humanInputs.get(pid);
         if (input) {
-          steer = input.moveX;
-          throttle = input.moveY < -0.45 ? 0.55 : input.moveY > 0.35 ? 1.15 : 1.0;
+          steer = Math.abs(input.moveX) < 0.08 ? 0 : input.moveX;
+          // Analog throttle: push up to tuck (faster, twitchier steering),
+          // pull down to brake for cones.
+          throttle = THREE.MathUtils.clamp(1 - input.moveY * 0.28, 0.62, 1.16);
           const prev = lastActionCounts.get(pid) ?? 0;
           if (input.actionTriggerCount > prev) {
             lastActionCounts.set(pid, input.actionTriggerCount);
@@ -382,37 +418,105 @@ export function createCandyKartRushScene(options: {
           ks.aiTargetLane = bestLane + (Math.random() - 0.5) * (diff === 'easy' ? 0.6 : 0.15);
         }
         steer = THREE.MathUtils.clamp((ks.aiTargetLane - ks.laneOffset) * 1.4, -1, 1);
-        throttle = diff === 'hard' ? 1.1 : diff === 'normal' ? 0.98 : 0.86;
-        if (ks.driftCharge >= 1.15 && diff !== 'easy') {
+        throttle = diff === 'hard' ? 1.06 : diff === 'normal' ? 0.97 : 0.87;
+        if (ks.driftCharge >= (diff === 'hard' ? 0.9 : 1.2) && diff !== 'easy') {
           triggerBoost = true;
         }
       }
 
-      // Accumulate drift charge while steering
-      if (Math.abs(steer) > 0.32 && ks.stunTimer <= 0) {
+      // Steering smoothing + lane inertia: the kart leans into lane
+      // changes instead of teleporting sideways at stick speed.
+      ks.steerSmooth = THREE.MathUtils.damp(ks.steerSmooth, steer, 9, dt);
+      const steerEff = ks.steerSmooth;
+
+      // Drift charge builds while steering hard, decays when straight.
+      // Boost must be earned: no charge, no free boost on button spam.
+      const wasFull = ks.driftCharge >= 1.2;
+      if (Math.abs(steerEff) > 0.34 && ks.stunTimer <= 0 && ks.boostTimer <= 0) {
         ks.driftCharge = Math.min(1.8, ks.driftCharge + dt * 0.95);
+      } else {
+        ks.driftCharge = Math.max(0, ks.driftCharge - dt * 0.55);
       }
+      if (!wasFull && ks.driftCharge >= 1.2 && actor.participant.controlType === 'human') {
+        statusTag = `${actor.participant.name} 漂移蓄滿，噴射！`;
+        statusTagTimer = 1.0;
+        arena.emitEffect('sparkle', actor.group.position.clone(), '#22D3EE');
+      }
+      actor.ringMesh.scale.setScalar(0.8 + Math.min(1, ks.driftCharge / 1.2) * 0.55);
+      ks.kartGroup.rotation.z = -steerEff * 0.22;
+      ks.kartGroup.rotation.y = steerEff * 0.3;
 
       if (triggerBoost && ks.boostTimer <= 0 && ks.stunTimer <= 0) {
-        ks.boostTimer = ks.driftCharge >= 0.9 ? 1.45 : 0.85;
-        ks.driftCharge = 0;
-        audioManager.play('jump');
-        arena.spawnBurst(actor.group.position, '#22D3EE', 7);
+        if (ks.driftCharge >= 0.35) {
+          ks.boostTimer = ks.driftCharge >= 1.2 ? 1.5 : ks.driftCharge >= 0.7 ? 1.1 : 0.75;
+          ks.driftCharge = 0;
+          statusTag = `${actor.participant.name} 噴射加速！`;
+          statusTagTimer = 0.9;
+          audioManager.play('jump');
+          arena.emitEffect('item-use', actor.group.position.clone(), '#22D3EE');
+          arena.spawnBurst(actor.group.position, '#22D3EE', 10);
+        } else if (actor.participant.controlType === 'human') {
+          statusTag = '先左右漂移蓄力再噴射！';
+          statusTagTimer = 0.9;
+          audioManager.play('tap');
+        }
+      }
+      if (ks.boostTimer > 0 && Math.random() < dt * 22) {
+        arena.spawnBurst(
+          actor.group.position.clone().add(new THREE.Vector3(0, 0.1, 0)),
+          '#67E8F9',
+          2,
+        );
       }
 
-      ks.laneOffset = THREE.MathUtils.clamp(ks.laneOffset + steer * 3.1 * dt, -1.25, 1.25);
+      const laneTargetVel = steerEff * 3.1 * (throttle > 1.05 ? 0.82 : 1);
+      ks.laneVel = THREE.MathUtils.damp(ks.laneVel, laneTargetVel, 8, dt);
+      ks.laneOffset = THREE.MathUtils.clamp(ks.laneOffset + ks.laneVel * dt, -1.25, 1.25);
+      if (Math.abs(ks.laneOffset) >= 1.25) ks.laneVel *= 0.4;
 
+      // Inner lane = shorter lap (angular bonus), sharp steering scrubs
+      // speed, rubber-banding keeps the pack together.
+      const myTravel = ks.progress - ks.startProgress;
+      const rubber =
+        actors.length > 1
+          ? THREE.MathUtils.clamp((leadTravel - myTravel) * 0.035, 0, 0.09) -
+            THREE.MathUtils.clamp((myTravel - tailTravel - 1.4) * 0.02, 0, 0.05)
+          : 0;
+      const laneFactor = 1 / (1 + ks.laneOffset * 0.055);
+      const scrub = 1 - Math.max(0, Math.abs(steerEff) - 0.55) * 0.14;
       const baseAngSpeed =
-        ks.stunTimer > 0 ? 0.42 : ks.boostTimer > 0 ? 1.28 : 0.86 * throttle;
+        ks.stunTimer > 0
+          ? 0.42
+          : ks.boostTimer > 0
+            ? 1.28
+            : 0.86 * throttle * laneFactor * scrub * (1 + rubber);
       ks.speed = THREE.MathUtils.damp(ks.speed, baseAngSpeed, 6, dt);
       ks.progress += ks.speed * dt;
+      if (ks.stripCooldown > 0) ks.stripCooldown -= dt;
+
+      // Lap feedback when crossing the start arch again.
+      const lapNow = Math.floor((ks.progress - ks.startProgress) / (Math.PI * 2));
+      if (lapNow > ks.lap) {
+        ks.lap = lapNow;
+        statusTag = `${actor.participant.name} 第 ${lapNow + 1} 圈！`;
+        statusTagTimer = 1.2;
+        arena.emitEffect('confetti', actor.group.position.clone(), actor.participant.colorHex);
+        if (actor.participant.controlType === 'human') audioManager.play('confirm');
+      }
 
       // Boost strip trigger
       const normAng = ((ks.progress % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
       for (const ba of boostStripAngles) {
-        if (Math.abs(normAng - ba) < 0.14 && Math.abs(ks.laneOffset) < 0.95 && ks.boostTimer <= 0.1) {
+        if (
+          Math.abs(normAng - ba) < 0.14 && Math.abs(ks.laneOffset) < 0.95 &&
+          ks.boostTimer <= 0.1 && ks.stripCooldown <= 0 && ks.stunTimer <= 0
+        ) {
           ks.boostTimer = 1.15;
+          ks.stripCooldown = 2.5;
+          statusTag = `${actor.participant.name} 踩到加速帶！`;
+          statusTagTimer = 0.9;
           audioManager.play('confirm');
+          arena.emitEffect('item-use', actor.group.position.clone(), '#22D3EE');
         }
       }
 
@@ -428,14 +532,23 @@ export function createCandyKartRushScene(options: {
           p.respawnTimer = 4.2;
           if (p.kind === 'candy') {
             ks.bonusScore += 4;
+            ks.candies += 1;
             ks.boostTimer = Math.max(ks.boostTimer, 0.55);
+            statusTag = `${actor.participant.name} 糖果 +4！`;
+            statusTagTimer = 0.9;
             audioManager.play('coin');
-            arena.spawnBurst(p.mesh.position, '#FFD21F', 8);
+            arena.emitEffect('coin-gain', p.mesh.position.clone(), actor.participant.colorHex);
+            arena.spawnBurst(p.mesh.position, '#FFD21F', 10);
           } else {
             ks.stunTimer = 0.9;
+            ks.boostTimer = 0;
+            ks.driftCharge *= 0.4;
             ks.speed *= 0.45;
+            statusTag = `${actor.participant.name} 撞到甜筒！`;
+            statusTagTimer = 0.9;
             audioManager.play('fall');
-            arena.spawnBurst(p.mesh.position, '#FB7185', 8);
+            arena.emitEffect('coin-loss', p.mesh.position.clone(), '#FB7185');
+            arena.spawnBurst(p.mesh.position, '#FB7185', 10);
           }
         }
       }
@@ -444,7 +557,10 @@ export function createCandyKartRushScene(options: {
       actor.headingYaw = ovalTangentYaw(ks.progress);
       arena.setActorAnimation(actor, ks.stunTimer > 0 ? 'fall' : 'idle');
 
-      scores[pid] = Math.max(0, Math.round(ks.progress * 10) + ks.bonusScore);
+      scores[pid] = Math.max(
+        0,
+        Math.round((ks.progress - ks.startProgress) * 10) + ks.bonusScore,
+      );
     }
 
     lastHudEmit += dt;
@@ -453,6 +569,7 @@ export function createCandyKartRushScene(options: {
       callbacks.onHudUpdate({
         timeRemainingSec: Math.ceil(timeLeft),
         scores: { ...scores },
+        statusTag: statusTag ?? '左右漂移蓄力，按鍵噴射！',
       });
     }
 
@@ -463,13 +580,17 @@ export function createCandyKartRushScene(options: {
 
   return {
     startPlay: () => {
+      if (running || finished) return;
       running = true;
+      for (const [pid, inp] of humanInputs) lastActionCounts.set(pid, inp.actionTriggerCount);
     },
     resumeAfterHandoff: () => {},
     setHumanInput: (playerId, input) => {
       humanInputs.set(playerId, input);
     },
     dispose: () => {
+      finished = true;
+      running = false;
       arena.dispose();
     },
   };

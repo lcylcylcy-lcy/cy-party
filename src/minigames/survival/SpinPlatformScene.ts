@@ -192,6 +192,18 @@ const spawnCoords: [number, number, number][] = [
   let finished = false;
   let timeLeft = MATCH_DURATION;
   let lastHudEmit = 0;
+  let statusTag: string | null = null;
+  let statusTagTimer = 0;
+  const jumpBuffers: Record<string, number> = {};
+  const beamClears: Record<string, number> = {};
+  const edgeWarned: Record<string, boolean> = {};
+  const wasBeamNear: Record<string, boolean> = {};
+  participants.forEach((p) => {
+    jumpBuffers[p.playerId] = 0;
+    beamClears[p.playerId] = 0;
+    edgeWarned[p.playerId] = false;
+    wasBeamNear[p.playerId] = false;
+  });
 
   arena.camera.position.set(0, 11.4, 12.2);
   arena.camera.lookAt(0, 0.4, 0);
@@ -207,11 +219,18 @@ const spawnCoords: [number, number, number][] = [
         scores[a.participant.playerId] = Math.round(survivalSeconds[a.participant.playerId] * 2);
       }
     });
+    callbacks.onHudUpdate({
+      timeRemainingSec: Math.max(0, Math.ceil(timeLeft)),
+      scores: { ...scores },
+      eliminatedIds: actors.filter((a) => a.eliminated).map((a) => a.participant.playerId),
+      statusTag: '比賽結束！',
+    });
     callbacks.onFinish(
       participants.map((p) => ({
         playerId: p.playerId,
         score: scores[p.playerId] ?? 0,
-        tieBreaker: Math.round(survivalSeconds[p.playerId] * 10),
+        tieBreaker:
+          Math.round(survivalSeconds[p.playerId] * 10) + (beamClears[p.playerId] ?? 0) * 5,
       })),
     );
   }
@@ -220,7 +239,12 @@ const spawnCoords: [number, number, number][] = [
     if (finished) return;
     if (!running) return;
 
+    dt = Math.min(dt, timeLeft);
     timeLeft = Math.max(0, timeLeft - dt);
+    if (statusTagTimer > 0) {
+      statusTagTimer -= dt;
+      if (statusTagTimer <= 0) statusTag = null;
+    }
     const discOmega = 0.65 + (MATCH_DURATION - timeLeft) * 0.028;
     const sweepOmega = -1.65 - (MATCH_DURATION - timeLeft) * 0.055;
     discAngle += discOmega * dt;
@@ -247,8 +271,11 @@ const spawnCoords: [number, number, number][] = [
       // Platform drag rotation on actor position
       const px = actor.group.position.x;
       const pz = actor.group.position.z;
-      const dragVx = -pz * discOmega * 0.65;
-      const dragVz = px * discOmega * 0.65;
+      // Platform drag only grips grounded feet; airborne players keep
+      // their own momentum (and can jump the drag as well as the beam).
+      const dragGrip = actor.grounded ? 0.65 : 0.18;
+      const dragVx = -pz * discOmega * dragGrip;
+      const dragVz = px * discOmega * dragGrip;
 
       let mx = 0;
       let mz = 0;
@@ -267,24 +294,40 @@ const spawnCoords: [number, number, number][] = [
         }
       } else {
         const diff = actor.participant.aiDifficulty;
-        const spdMul = diff === 'hard' ? 1.0 : diff === 'normal' ? 0.85 : 0.68;
-        // AI stays near safe mid-ring radius ~2.9 and jumps when beam approaches
+        const spdMul = diff === 'hard' ? 0.97 : diff === 'normal' ? 0.85 : 0.68;
         const rad = Math.hypot(px, pz) || 1;
-        const desiredR = 2.9;
+        // Each AI holds a slightly different ring (by slot) so they don't
+        // stack on one radius, and feeds forward against platform drag.
+        const desiredR = 2.65 + (actor.participant.slotIndex % 4) * 0.28;
         const radialErr = desiredR - rad;
-        mx = ((px / rad) * radialErr * 0.55 - (pz / rad) * 0.45) * spdMul;
-        mz = ((pz / rad) * radialErr * 0.55 + (px / rad) * 0.45) * spdMul;
-        const pAng = Math.atan2(pz, px);
-        const beamRel = Math.abs(Math.atan2(Math.sin(pAng + sweeperAngle), Math.cos(pAng + sweeperAngle)));
-        if ((beamRel < 0.48 || Math.abs(beamRel - Math.PI) < 0.48) && actor.grounded && diff !== 'easy') {
+        mx = ((px / rad) * radialErr * 0.6 - (pz / rad) * 0.4 - dragVx * 0.16) * spdMul;
+        mz = ((pz / rad) * radialErr * 0.6 + (px / rad) * 0.4 - dragVz * 0.16) * spdMul;
+        // Jump by time-to-impact (beam angular speed x radius), with a
+        // difficulty reaction window: easy AIs jump too, just later and
+        // sometimes mistime it instead of never jumping at all.
+        const bx = Math.cos(-sweeperAngle);
+        const bz = Math.sin(-sweeperAngle);
+        const perp = Math.abs(-px * bz + pz * bx);
+        const beamSpeed = Math.abs(sweepOmega) * Math.max(1.2, rad);
+        const timeToBeam = perp / Math.max(1, beamSpeed);
+        const jumpWindow = diff === 'hard' ? 0.42 : diff === 'normal' ? 0.34 : 0.24;
+        const reliability = diff === 'hard' ? 0.96 : diff === 'normal' ? 0.85 : 0.62;
+        if (
+          rad > 1.15 && actor.grounded && timeToBeam < jumpWindow &&
+          Math.random() < reliability * dt * 16
+        ) {
           wantJump = true;
         }
       }
 
-      if (wantJump && actor.grounded && actor.stunTimer <= 0) {
+      if (wantJump) jumpBuffers[pid] = 0.14;
+      else if (jumpBuffers[pid] > 0) jumpBuffers[pid] -= dt;
+      if (jumpBuffers[pid] > 0 && actor.grounded && actor.stunTimer <= 0) {
+        jumpBuffers[pid] = 0;
         actor.vy = 7.4;
         actor.grounded = false;
         audioManager.play('jump');
+        arena.spawnBurst(actor.group.position.clone().add(new THREE.Vector3(0, 0.12, 0)), '#FFFFFF', 4);
       }
 
       if (!actor.grounded || actor.yOffset > 0) {
@@ -298,14 +341,18 @@ const spawnCoords: [number, number, number][] = [
       }
 
       const len = Math.hypot(mx, mz);
-      const runSpd = actor.stunTimer > 0 ? 1.8 : 4.9;
-      if (len > 0.05) {
-        actor.vx = (mx / len) * runSpd * Math.min(1, len);
-        actor.vz = (mz / len) * runSpd * Math.min(1, len);
-        actor.headingYaw = Math.atan2(actor.vx, actor.vz);
+      if (actor.stunTimer > 0) {
+        // Beam knockback carries; input locked while stunned.
+        const decay = Math.exp(-2.4 * dt);
+        actor.vx *= decay;
+        actor.vz *= decay;
       } else {
-        actor.vx *= 0.8;
-        actor.vz *= 0.8;
+        const targetVx = len > 0.05 ? (mx / Math.max(1, len)) * 4.9 * Math.min(1, len) : 0;
+        const targetVz = len > 0.05 ? (mz / Math.max(1, len)) * 4.9 * Math.min(1, len) : 0;
+        const accel = actor.grounded ? 13 : 6;
+        actor.vx = THREE.MathUtils.damp(actor.vx, targetVx, accel, dt);
+        actor.vz = THREE.MathUtils.damp(actor.vz, targetVz, accel, dt);
+        if (len > 0.12) actor.headingYaw = Math.atan2(targetVx, targetVz);
       }
 
       actor.group.position.x += (actor.vx + dragVx) * dt;
@@ -319,30 +366,64 @@ const spawnCoords: [number, number, number][] = [
         actor.group.position.z *= 1.1 / Math.max(0.1, rad);
       }
 
-      // Sweeper beam line-distance hit check if low
-      if (actor.yOffset < 0.55) {
+      // Sweeper beam: hit if low; a clean airborne crossing counts as a
+      // clear (feedback + tie-breaker), detected on entering the beam band.
+      {
         const bx = Math.cos(-sweeperAngle);
         const bz = Math.sin(-sweeperAngle);
         const proj = actor.group.position.x * bx + actor.group.position.z * bz;
         const perp = Math.abs(-actor.group.position.x * bz + actor.group.position.z * bx);
-        if (Math.abs(proj) < DISC_R && perp < 0.45 && actor.stunTimer <= 0) {
+        const inBand = Math.abs(proj) < DISC_R && Math.abs(proj) > 1.0 && perp < 0.45;
+        if (inBand && actor.yOffset >= 0.55 && !wasBeamNear[pid]) {
+          beamClears[pid] = (beamClears[pid] ?? 0) + 1;
+          if (actor.participant.controlType === 'human') {
+            statusTag = `${actor.participant.name} 跳過橫桿！`;
+            statusTagTimer = 0.9;
+            audioManager.play('tap');
+          }
+          arena.emitEffect('mg-score', actor.group.position.clone().add(new THREE.Vector3(0, 0.7, 0)), actor.participant.colorHex);
+        }
+        wasBeamNear[pid] = inBand;
+        if (inBand && actor.yOffset < 0.55 && actor.stunTimer <= 0) {
           actor.stunTimer = 0.5;
+          // Knock along the beam's travel direction at this radius:
+          // tangential velocity of a point rotating with sweepOmega.
           const knockDir = proj >= 0 ? 1 : -1;
-          actor.vx = -bz * knockDir * 8.5;
-          actor.vz = bx * knockDir * 8.5;
+          const spinSign = Math.sign(sweepOmega) || 1;
+          actor.vx = -bz * knockDir * spinSign * -8.5;
+          actor.vz = bx * knockDir * spinSign * -8.5;
           actor.vy = 4.2;
           actor.grounded = false;
+          statusTag = `${actor.participant.name} 被橫桿掃中！`;
+          statusTagTimer = 1.1;
           audioManager.play('fall');
-          arena.spawnBurst(actor.group.position, '#FF2E54', 8);
+          arena.emitEffect('coin-loss', actor.group.position.clone(), '#FF2E54');
+          arena.spawnBurst(actor.group.position, '#FF2E54', 10);
         }
       }
 
-      // Edge fall-off elimination
-      if (Math.hypot(actor.group.position.x, actor.group.position.z) > DISC_R + 0.15) {
+      // Edge warning + fall-off elimination
+      const edgeDist = Math.hypot(actor.group.position.x, actor.group.position.z);
+      const nearEdge = edgeDist > DISC_R - 1.15;
+      actor.ringMesh.scale.setScalar(nearEdge ? 1.3 + Math.sin(elapsed * 16) * 0.15 : 1);
+      if (nearEdge && !edgeWarned[pid]) {
+        edgeWarned[pid] = true;
+        if (actor.participant.controlType === 'human') {
+          statusTag = `${actor.participant.name} 快被甩出去了！`;
+          statusTagTimer = 0.9;
+        }
+      } else if (!nearEdge) {
+        edgeWarned[pid] = false;
+      }
+      if (edgeDist > DISC_R + 0.15) {
         actor.eliminated = true;
         actor.vy = 2.0;
         actor.ringMesh.visible = false;
+        statusTag = `${actor.participant.name} 出局！`;
+        statusTagTimer = 1.2;
         audioManager.play('fall');
+        arena.emitEffect('mg-eliminate', actor.group.position.clone(), actor.participant.colorHex);
+        arena.spawnBurst(actor.group.position.clone(), '#38BDF8', 12);
         arena.setActorAnimation(actor, 'fall');
       } else {
         arena.setActorAnimation(
@@ -361,7 +442,7 @@ const spawnCoords: [number, number, number][] = [
         timeRemainingSec: Math.ceil(timeLeft),
         scores: { ...scores },
         eliminatedIds: actors.filter((a) => a.eliminated).map((a) => a.participant.playerId),
-        statusTag: elapsed > 12 ? '雙倍轉速加速！' : '跳躍閃避旋轉橫桿',
+        statusTag: statusTag ?? (elapsed > 12 ? '轉速越來越快！' : '跳躍閃避旋轉橫桿'),
       });
     }
 
@@ -372,13 +453,21 @@ const spawnCoords: [number, number, number][] = [
 
   return {
     startPlay: () => {
+      if (running || finished) return;
       running = true;
+      for (const [pid, inp] of humanInputs) lastActionCounts.set(pid, inp.actionTriggerCount);
+      actors.forEach((a) => {
+        a.vx = 0;
+        a.vz = 0;
+      });
     },
     resumeAfterHandoff: () => {},
     setHumanInput: (playerId, input) => {
       humanInputs.set(playerId, input);
     },
     dispose: () => {
+      finished = true;
+      running = false;
       arena.dispose();
     },
   };

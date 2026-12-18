@@ -219,11 +219,37 @@ const spawnCoords: [number, number, number][] = [
   const pickups: ArenaPickup[] = [];
   const PICKUP_COUNT = 18;
 
-  function placePickupRandomly(p: ArenaPickup): void {
-    const r = 1.4 + Math.random() * (ARENA_RADIUS - 2.2);
-    const a = Math.random() * Math.PI * 2;
-    p.x = Math.cos(a) * r;
-    p.z = Math.sin(a) * r;
+  // Fair placement: initial pickups stratify by quadrant (kinds rotate
+  // through them); respawns sample candidates away from actors and other
+  // pickups so nothing respawns under someone's feet or in a cluster.
+  function placePickupRandomly(p: ArenaPickup, quadrant?: number): void {
+    let bestX = 0;
+    let bestZ = 0;
+    let bestScore = -Infinity;
+    for (let attempt = 0; attempt < 14; attempt++) {
+      const r = 1.4 + Math.random() * (ARENA_RADIUS - 2.2);
+      const a =
+        quadrant === undefined
+          ? Math.random() * Math.PI * 2
+          : quadrant * (Math.PI / 2) + 0.3 + Math.random() * (Math.PI / 2 - 0.6);
+      const cx = Math.cos(a) * r;
+      const cz = Math.sin(a) * r;
+      let nearest = Infinity;
+      for (const actor of actors) {
+        nearest = Math.min(nearest, Math.hypot(cx - actor.group.position.x, cz - actor.group.position.z));
+      }
+      for (const other of pickups) {
+        if (other !== p && other.active) nearest = Math.min(nearest, Math.hypot(cx - other.x, cz - other.z) * 0.85);
+      }
+      if (nearest > bestScore) {
+        bestScore = nearest;
+        bestX = cx;
+        bestZ = cz;
+      }
+      if (nearest > 2.1) break;
+    }
+    p.x = bestX;
+    p.z = bestZ;
     p.mesh.position.set(p.x, 0.65, p.z);
     p.ring.position.set(p.x, 0.08, p.z);
     p.active = true;
@@ -267,7 +293,7 @@ const spawnCoords: [number, number, number][] = [
       active: true,
       respawnTimer: 0,
     };
-    placePickupRandomly(pickup);
+    placePickupRandomly(pickup, i % 4);
     pickups.push(pickup);
   }
 
@@ -291,6 +317,22 @@ const spawnCoords: [number, number, number][] = [
   let lastHudEmit = 0;
   let hudStatusTag: string | null = null;
   let statusTagTimer = 0;
+  const dashCooldowns: Record<string, number> = {};
+  const jumpBuffers: Record<string, number> = {};
+  const comboCount: Record<string, number> = {};
+  const comboTimers: Record<string, number> = {};
+  const pickupCounts: Record<string, number> = {};
+  const ringPulses: Record<string, number> = {};
+  const aiMemory = new Map<string, { targetId: number; timer: number }>();
+  participants.forEach((p) => {
+    dashCooldowns[p.playerId] = 0;
+    jumpBuffers[p.playerId] = 0;
+    comboCount[p.playerId] = 0;
+    comboTimers[p.playerId] = 0;
+    pickupCounts[p.playerId] = 0;
+    ringPulses[p.playerId] = 0;
+    aiMemory.set(p.playerId, { targetId: -1, timer: Math.random() * 0.35 });
+  });
 
   actors.forEach((actor, idx) => {
     const sp = spawnCoords[idx] ?? [0, 0.06, 0];
@@ -303,27 +345,47 @@ const spawnCoords: [number, number, number][] = [
   arena.camera.position.set(0, 12.6, 14.4);
   arena.camera.lookAt(0, 0.4, 0);
 
-  function steerAiActor(actor: MinigameActor): { mx: number; mz: number; wantAction: boolean } {
+  function steerAiActor(
+    actor: MinigameActor,
+    dt: number,
+  ): { mx: number; mz: number; wantAction: boolean } {
     const pos = actor.group.position;
-    let bestPickup: ArenaPickup | null = null;
-    let bestScore = -999;
-
-    const diffFactor =
-      actor.participant.aiDifficulty === 'hard'
-        ? 1.0
-        : actor.participant.aiDifficulty === 'normal'
-          ? 0.85
-          : 0.65;
-
-    for (const p of pickups) {
-      if (!p.active) continue;
-      const dist = Math.hypot(p.x - pos.x, p.z - pos.z);
-      const priority = p.kind === 'star-coin' ? 2.6 : p.kind === 'speed-candy' ? 1.7 : 1.0;
-      const rankScore = (priority * 8 - dist) * diffFactor;
-      if (rankScore > bestScore) {
-        bestScore = rankScore;
-        bestPickup = p;
+    const pid = actor.participant.playerId;
+    const diff = actor.participant.aiDifficulty;
+    const diffFactor = diff === 'hard' ? 1.0 : diff === 'normal' ? 0.85 : 0.65;
+    const mem = aiMemory.get(pid)!;
+    mem.timer -= dt;
+    let bestPickup = pickups.find((p) => p.id === mem.targetId && p.active) ?? null;
+    if (!bestPickup || mem.timer <= 0) {
+      mem.timer = diff === 'hard' ? 0.45 : diff === 'normal' ? 0.75 : 1.15;
+      let bestScore = -Infinity;
+      for (const p of pickups) {
+        if (!p.active) continue;
+        const dist = Math.hypot(p.x - pos.x, p.z - pos.z);
+        const priority =
+          p.kind === 'star-coin'
+            ? diff === 'easy'
+              ? 1.5
+              : 2.6
+            : p.kind === 'speed-candy'
+              ? 1.6
+              : 1.0;
+        // Don't all chase the same star: penalise targets another AI has
+        // claimed or is clearly closer to.
+        let claimed = 0;
+        for (const other of actors) {
+          if (other === actor) continue;
+          if (aiMemory.get(other.participant.playerId)?.targetId === p.id) claimed += 2.4;
+          const od = Math.hypot(p.x - other.group.position.x, p.z - other.group.position.z);
+          if (od < dist - 1.2) claimed += 1.6;
+        }
+        const rankScore = priority * 6.5 - dist * (diff === 'hard' ? 0.8 : 1.05) - claimed + Math.random() * 1.1;
+        if (rankScore > bestScore) {
+          bestScore = rankScore;
+          bestPickup = p;
+        }
       }
+      mem.targetId = bestPickup?.id ?? -1;
     }
 
     if (!bestPickup) return { mx: 0, mz: 0, wantAction: false };
@@ -331,9 +393,13 @@ const spawnCoords: [number, number, number][] = [
     const dz = bestPickup.z - pos.z;
     const d = Math.hypot(dx, dz) || 1;
     return {
-      mx: (dx / d) * (0.78 + diffFactor * 0.22),
-      mz: (dz / d) * (0.78 + diffFactor * 0.22),
-      wantAction: bestPickup.kind === 'star-coin' && d < 3.4 && actor.grounded && Math.random() < 0.04,
+      mx: (dx / d) * (0.72 + diffFactor * 0.26),
+      mz: (dz / d) * (0.72 + diffFactor * 0.26),
+      // Dash-jump to contest a star that's still a run away (rate-limited
+      // by the shared dash cooldown, not per-frame RNG).
+      wantAction:
+        bestPickup.kind === 'star-coin' && d > 1.6 && d < 3.6 && actor.grounded &&
+        diff !== 'easy',
     };
   }
 
@@ -341,9 +407,15 @@ const spawnCoords: [number, number, number][] = [
     if (finished) return;
     finished = true;
     running = false;
+    callbacks.onHudUpdate({
+      timeRemainingSec: 0,
+      scores: { ...scores },
+      statusTag: '時間到！',
+    });
     const results: MinigameScoreEntry[] = participants.map((p) => ({
       playerId: p.playerId,
       score: scores[p.playerId] ?? 0,
+      tieBreaker: pickupCounts[p.playerId] ?? 0,
     }));
     callbacks.onFinish(results);
   }
@@ -384,6 +456,7 @@ const spawnCoords: [number, number, number][] = [
 
     if (!running) return;
 
+    dt = Math.min(dt, timeLeft);
     timeLeft = Math.max(0, timeLeft - dt);
     if (statusTagTimer > 0) {
       statusTagTimer -= dt;
@@ -406,7 +479,7 @@ const spawnCoords: [number, number, number][] = [
         mx = input.moveX;
         mz = input.moveY;
       } else {
-        const ai = steerAiActor(actor);
+        const ai = steerAiActor(actor, dt);
         mx = ai.mx;
         mz = ai.mz;
         wantJumpDash = ai.wantAction;
@@ -416,25 +489,44 @@ const spawnCoords: [number, number, number][] = [
         actor.boostTimer -= dt;
       }
 
+      if (dashCooldowns[pid] > 0) dashCooldowns[pid] -= dt;
+      if (comboTimers[pid] > 0) {
+        comboTimers[pid] -= dt;
+        if (comboTimers[pid] <= 0) comboCount[pid] = 0;
+      }
+      if (ringPulses[pid] > 0) ringPulses[pid] -= dt;
+      actor.ringMesh.scale.setScalar(
+        (actor.participant.controlType === 'human' ? 1.18 : 0.95) *
+          (1 + Math.max(0, ringPulses[pid]) * 1.4),
+      );
+
       const speed = actor.boostTimer > 0 ? 8.6 : 6.1;
       const moveLen = Math.hypot(mx, mz);
-      if (moveLen > 0.08) {
-        const nx = mx / Math.max(1, moveLen);
-        const nz = mz / Math.max(1, moveLen);
-        actor.vx = nx * speed * Math.min(1, moveLen);
-        actor.vz = nz * speed * Math.min(1, moveLen);
-        actor.headingYaw = Math.atan2(actor.vx, actor.vz);
-      } else {
-        actor.vx *= Math.exp(-12 * dt);
-        actor.vz *= Math.exp(-12 * dt);
-      }
+      const targetVx = moveLen > 0.08 ? (mx / Math.max(1, moveLen)) * speed * Math.min(1, moveLen) : 0;
+      const targetVz = moveLen > 0.08 ? (mz / Math.max(1, moveLen)) * speed * Math.min(1, moveLen) : 0;
+      // Acceleration damping (instead of overwriting velocity) keeps the
+      // jump-dash impulse alive for more than a single frame.
+      const accel = actor.grounded ? 13 : 6;
+      actor.vx = THREE.MathUtils.damp(actor.vx, targetVx, accel, dt);
+      actor.vz = THREE.MathUtils.damp(actor.vz, targetVz, accel, dt);
+      if (moveLen > 0.12) actor.headingYaw = Math.atan2(targetVx, targetVz);
 
-      if (wantJumpDash && actor.grounded) {
+      if (wantJumpDash) jumpBuffers[pid] = 0.14;
+      else if (jumpBuffers[pid] > 0) jumpBuffers[pid] -= dt;
+      if (jumpBuffers[pid] > 0 && actor.grounded && dashCooldowns[pid] <= 0) {
+        jumpBuffers[pid] = 0;
+        dashCooldowns[pid] = 0.95;
         actor.vy = 6.9;
         actor.grounded = false;
-        actor.vx += Math.sin(actor.headingYaw) * 3.4;
-        actor.vz += Math.cos(actor.headingYaw) * 3.4;
+        const dashYaw = moveLen > 0.25 ? Math.atan2(mx, mz) : actor.headingYaw;
+        actor.vx += Math.sin(dashYaw) * 3.6;
+        actor.vz += Math.cos(dashYaw) * 3.6;
         if (isHuman) audioManager.play('jump');
+        arena.spawnBurst(
+          actor.group.position.clone().add(new THREE.Vector3(0, 0.15, 0)),
+          actor.participant.colorHex,
+          6,
+        );
         arena.setActorAnimation(actor, 'jump');
       }
 
@@ -455,6 +547,11 @@ const spawnCoords: [number, number, number][] = [
           actor.yOffset = 0;
           actor.vy = 0;
           actor.grounded = true;
+          arena.spawnBurst(
+            actor.group.position.clone().add(new THREE.Vector3(0, 0.1, 0)),
+            '#FFFFFF',
+            4,
+          );
         }
       }
       actor.group.position.y = 0.06 + actor.yOffset;
@@ -464,43 +561,76 @@ const spawnCoords: [number, number, number][] = [
         arena.setActorAnimation(actor, spd > 3.8 ? 'run' : spd > 0.45 ? 'walk' : 'idle');
       }
 
-      // Pickup collision
-      for (const p of pickups) {
-        if (!p.active) continue;
-        const dx = p.x - actor.group.position.x;
-        const dz = p.z - actor.group.position.z;
-        if (dx * dx + dz * dz < 0.85 * 0.85 && actor.yOffset < 1.25) {
-          p.active = false;
-          p.mesh.visible = false;
-          p.ring.visible = false;
-          p.respawnTimer = p.kind === 'star-coin' ? 3.0 : p.kind === 'speed-candy' ? 4.5 : 1.75;
+    }
 
-          scores[pid] = (scores[pid] ?? 0) + p.value;
-
-          if (p.kind === 'speed-candy') {
-            actor.boostTimer = 2.4;
-            if (isHuman) {
-              hudStatusTag = `${actor.participant.name} 糖果加速！`;
-              statusTagTimer = 1.6;
-              audioManager.play('item');
-            }
-          } else if (p.kind === 'star-coin') {
-            if (isHuman) {
-              hudStatusTag = `${actor.participant.name} 星幣 +3！`;
-              statusTagTimer = 1.1;
-              audioManager.play('star');
-            }
-          } else if (isHuman) {
-            audioManager.play('coin');
-          }
-
-          arena.spawnBurst(
-            new THREE.Vector3(p.x, 0.75, p.z),
-            p.kind === 'star-coin' ? '#FFF04B' : p.kind === 'speed-candy' ? '#FF3E78' : '#FFD21F',
-            p.kind === 'star-coin' ? 12 : 7,
-          );
+    // Pickup magnet + resolution after everyone moves: nearby coins drift
+    // toward the closest player (forgiving grabs), and same-frame contests
+    // go to whoever is actually closest, not list order.
+    for (const p of pickups) {
+      if (!p.active) continue;
+      let winner: MinigameActor | null = null;
+      let winnerD2 = Infinity;
+      for (const actor of actors) {
+        if (actor.yOffset >= 1.25) continue;
+        const dx = actor.group.position.x - p.x;
+        const dz = actor.group.position.z - p.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < winnerD2) {
+          winnerD2 = d2;
+          winner = actor;
         }
       }
+      if (!winner) continue;
+      const dist = Math.sqrt(winnerD2);
+      if (dist > 0.85 && dist < 1.45) {
+        const pull = Math.min(dist - 0.7, 2.6 * dt);
+        p.x += ((winner.group.position.x - p.x) / dist) * pull;
+        p.z += ((winner.group.position.z - p.z) / dist) * pull;
+        p.mesh.position.x = p.x;
+        p.mesh.position.z = p.z;
+        p.ring.position.x = p.x;
+        p.ring.position.z = p.z;
+        continue;
+      }
+      if (dist >= 0.85) continue;
+      const actor = winner;
+      const pid = actor.participant.playerId;
+      const isHuman = actor.participant.controlType === 'human';
+      p.active = false;
+      p.mesh.visible = false;
+      p.ring.visible = false;
+      p.respawnTimer = p.kind === 'star-coin' ? 3.0 : p.kind === 'speed-candy' ? 4.5 : 1.75;
+      scores[pid] = (scores[pid] ?? 0) + p.value;
+      pickupCounts[pid] = (pickupCounts[pid] ?? 0) + 1;
+      comboCount[pid] = (comboCount[pid] ?? 0) + 1;
+      comboTimers[pid] = 2.4;
+      ringPulses[pid] = 0.26;
+      const combo = comboCount[pid];
+
+      if (p.kind === 'speed-candy') {
+        actor.boostTimer = Math.max(actor.boostTimer, 2.4);
+        hudStatusTag = `${actor.participant.name} 糖果加速！`;
+        statusTagTimer = 1.4;
+        if (isHuman) audioManager.play('item');
+        arena.emitEffect('item-use', new THREE.Vector3(p.x, 0.8, p.z), '#FF3E78');
+      } else if (p.kind === 'star-coin') {
+        hudStatusTag = `${actor.participant.name} 星幣 +3！`;
+        statusTagTimer = 1.1;
+        if (isHuman) audioManager.play('star');
+        arena.emitEffect('star-gain', new THREE.Vector3(p.x, 0.8, p.z), actor.participant.colorHex);
+      } else {
+        if (combo >= 4) {
+          hudStatusTag = `${actor.participant.name} ${combo} 連拿！`;
+          statusTagTimer = 1.0;
+        }
+        if (isHuman) audioManager.play('coin');
+        arena.emitEffect(combo >= 4 ? 'mg-combo' : 'coin-gain', new THREE.Vector3(p.x, 0.8, p.z), actor.participant.colorHex);
+      }
+      arena.spawnBurst(
+        new THREE.Vector3(p.x, 0.75, p.z),
+        p.kind === 'star-coin' ? '#FFF04B' : p.kind === 'speed-candy' ? '#FF3E78' : '#FFD21F',
+        p.kind === 'star-coin' ? 14 : 8,
+      );
     }
 
     // Soft character separation bump
@@ -537,7 +667,13 @@ const spawnCoords: [number, number, number][] = [
 
   return {
     startPlay: () => {
+      if (running || finished) return;
       running = true;
+      for (const [pid, inp] of humanInputs) lastActionCounts.set(pid, inp.actionTriggerCount);
+      actors.forEach((a) => {
+        a.vx = 0;
+        a.vz = 0;
+      });
       callbacks.onHudUpdate({
         timeRemainingSec: MATCH_DURATION,
         scores: { ...scores },

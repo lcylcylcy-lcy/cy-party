@@ -148,6 +148,44 @@ export class BoardSystem {
     return 99;
   }
 
+  /**
+   * Shortest tile-to-tile distance ignoring travel direction (edges are
+   * walked both ways). Unlike getDistanceBetweenTiles (directed steps a
+   * player still has to walk), this measures board-segment proximity: a
+   * tile two edges behind a player is "nearby" even though reaching it
+   * takes almost a full lap. Returns 99 when unreachable.
+   */
+  static getUndirectedDistanceBetweenTiles(
+    board: BoardDefinition,
+    fromId: string,
+    toId: string,
+  ): number {
+    if (fromId === toId) return 0;
+    const adjacency = new Map<string, string[]>();
+    for (const tile of board.tiles) {
+      if (!adjacency.has(tile.id)) adjacency.set(tile.id, []);
+      for (const nextId of tile.nextTileIds) {
+        adjacency.get(tile.id)!.push(nextId);
+        if (!adjacency.has(nextId)) adjacency.set(nextId, []);
+        adjacency.get(nextId)!.push(tile.id);
+      }
+    }
+    if (!adjacency.has(fromId) || !adjacency.has(toId)) return 99;
+    const visited = new Set<string>([fromId]);
+    const queue: { id: string; dist: number }[] = [{ id: fromId, dist: 0 }];
+    while (queue.length > 0) {
+      const current = queue.shift()!;
+      for (const nextId of adjacency.get(current.id) ?? []) {
+        if (nextId === toId) return current.dist + 1;
+        if (!visited.has(nextId)) {
+          visited.add(nextId);
+          queue.push({ id: nextId, dist: current.dist + 1 });
+        }
+      }
+    }
+    return 99;
+  }
+
   static getPlannedBoards(): BoardThemeDefinition[] {
     return BoardRegistry.getThemeSummaries();
   }

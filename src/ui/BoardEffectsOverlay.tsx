@@ -1,5 +1,7 @@
 import {
   CoinIcon3D,
+  DiceD10Icon3D,
+  EventArtIcon,
   ItemArtIcon,
   PlayerBadgeAvatar,
   RankMedalIcon,
@@ -36,6 +38,37 @@ export interface ItemBurstEvent {
   itemName: string;
 }
 
+export interface TileEventBannerRoll {
+  playerName: string;
+  colorHex: string;
+  hatId?: string | null;
+  slotNumber: number;
+  roll: number;
+  bonusCoins: number;
+  isWinner: boolean;
+}
+
+/**
+ * Non-blocking result banner for tile landings that used to open a modal
+ * (event / lucky / chain / party-challenge / warp / coin / item / battle…).
+ * The 3D tile performance (TileEffectAnimations) plays behind it; this
+ * carries the exact title, description and amounts so no info is lost.
+ * Choices (shop, branch, interactive event, item bag) still use modals.
+ */
+export interface TileEventBannerEvent {
+  id: number;
+  title: string;
+  subtitle?: string;
+  description: string;
+  tone: 'positive' | 'negative' | 'info' | 'star';
+  coinsDelta?: number;
+  receivedItemId?: string;
+  receivedItemName?: string;
+  chainBadge?: string;
+  eventId?: string;
+  rolls?: TileEventBannerRoll[];
+}
+
 export interface RankChangeBannerEvent {
   id: number;
   playerName: string;
@@ -50,7 +83,34 @@ interface BoardEffectsOverlayProps {
   starBurst: StarBurstEvent | null;
   itemBurst: ItemBurstEvent | null;
   rankChangeBanner?: RankChangeBannerEvent | null;
+  tileEventBanner?: TileEventBannerEvent | null;
 }
+
+const TILE_BANNER_TONE: Record<
+  TileEventBannerEvent['tone'],
+  { ring: string; chip: string; title: string }
+> = {
+  positive: {
+    ring: 'ring-emerald-300/80',
+    chip: 'bg-emerald-100 text-emerald-800',
+    title: 'text-emerald-700',
+  },
+  negative: {
+    ring: 'ring-violet-300/80',
+    chip: 'bg-violet-100 text-violet-800',
+    title: 'text-violet-700',
+  },
+  info: {
+    ring: 'ring-sky-300/80',
+    chip: 'bg-sky-100 text-sky-800',
+    title: 'text-sky-700',
+  },
+  star: {
+    ring: 'ring-amber-300/90',
+    chip: 'bg-amber-100 text-amber-900',
+    title: 'text-amber-700',
+  },
+};
 
 export function BoardEffectsOverlay({
   turnBanner,
@@ -58,9 +118,121 @@ export function BoardEffectsOverlay({
   starBurst,
   itemBurst,
   rankChangeBanner,
+  tileEventBanner,
 }: BoardEffectsOverlayProps) {
   return (
     <div className="pointer-events-none fixed inset-0 z-25 overflow-hidden">
+      {/* Tile Result Banner (replaces non-choice tile modals; scene anim plays behind) */}
+      {tileEventBanner && (
+        <div className="absolute inset-x-0 top-[calc(env(safe-area-inset-top)+6.75rem)] landscape:top-[calc(env(safe-area-inset-top)+3.9rem)] flex justify-center px-3">
+          <div
+            key={tileEventBanner.id}
+            className={`animate-pop-in game-panel w-full max-w-[min(30rem,calc(100vw-1.5rem))] rounded-[24px] px-4 py-3 landscape:px-3.5 landscape:py-2.5 ring-2 ${TILE_BANNER_TONE[tileEventBanner.tone].ring}`}
+          >
+            <div className="flex items-start gap-3 landscape:gap-2.5">
+              {tileEventBanner.eventId ? (
+                <span className="w-12 h-12 landscape:w-10 landscape:h-10 rounded-2xl bg-fuchsia-50 flex items-center justify-center shrink-0 shadow-xs">
+                  <EventArtIcon eventId={tileEventBanner.eventId} className="w-9 h-9 landscape:w-8 landscape:h-8" />
+                </span>
+              ) : tileEventBanner.receivedItemId ? (
+                <span className="w-12 h-12 landscape:w-10 landscape:h-10 rounded-2xl bg-sky-50 flex items-center justify-center shrink-0 shadow-xs">
+                  <ItemArtIcon itemId={tileEventBanner.receivedItemId} className="w-9 h-9 landscape:w-8 landscape:h-8" />
+                </span>
+              ) : (
+                <span className="w-12 h-12 landscape:w-10 landscape:h-10 rounded-2xl bg-amber-50 flex items-center justify-center shrink-0 shadow-xs">
+                  {tileEventBanner.tone === 'star' ? (
+                    <StarIcon3D className="w-8 h-8 landscape:w-7 landscape:h-7" />
+                  ) : (
+                    <CoinIcon3D className="w-8 h-8 landscape:w-7 landscape:h-7" />
+                  )}
+                </span>
+              )}
+              <div className="min-w-0 flex-1">
+                {tileEventBanner.subtitle && (
+                  <div className={`text-[11px] font-extrabold leading-tight ${TILE_BANNER_TONE[tileEventBanner.tone].title}`}>
+                    {tileEventBanner.subtitle}
+                  </div>
+                )}
+                <div className="font-display text-base landscape:text-[15px] font-extrabold text-[#172554] leading-tight break-words">
+                  {tileEventBanner.title}
+                </div>
+                {tileEventBanner.description && (
+                  <div className="text-[13px] font-bold text-slate-600 leading-snug break-words mt-0.5">
+                    {tileEventBanner.description}
+                  </div>
+                )}
+                {((tileEventBanner.coinsDelta ?? 0) !== 0 ||
+                  tileEventBanner.receivedItemName ||
+                  tileEventBanner.chainBadge) && (
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    {(tileEventBanner.coinsDelta ?? 0) !== 0 && !tileEventBanner.rolls?.length && (
+                      <span
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[13px] font-extrabold tabular-nums ${TILE_BANNER_TONE[tileEventBanner.tone].chip}`}
+                      >
+                        <CoinIcon3D className="w-4 h-4" />
+                        <span>
+                          {(tileEventBanner.coinsDelta ?? 0) > 0
+                            ? `+${tileEventBanner.coinsDelta}`
+                            : tileEventBanner.coinsDelta}
+                        </span>
+                      </span>
+                    )}
+                    {tileEventBanner.receivedItemId && tileEventBanner.receivedItemName && (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-sky-100 text-sky-900 text-[13px] font-extrabold">
+                        <ItemArtIcon itemId={tileEventBanner.receivedItemId} className="w-4 h-4" />
+                        <span>{tileEventBanner.receivedItemName}</span>
+                      </span>
+                    )}
+                    {tileEventBanner.chainBadge && (
+                      <span className="inline-flex items-center px-2.5 py-1 rounded-xl bg-amber-100 text-amber-900 text-[13px] font-extrabold">
+                        {tileEventBanner.chainBadge}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {tileEventBanner.rolls && tileEventBanner.rolls.length > 0 && (
+              <div
+                className={`mt-2.5 grid gap-1.5 ${
+                  tileEventBanner.rolls.length > 2
+                    ? 'grid-cols-2 landscape:grid-cols-4'
+                    : 'grid-cols-2'
+                }`}
+              >
+                {tileEventBanner.rolls.map((r, idx) => (
+                  <div
+                    key={`${r.playerName}-${idx}`}
+                    className={`px-2.5 py-1.5 rounded-2xl flex items-center justify-between gap-1.5 ${
+                      r.isWinner ? 'bg-amber-50 ring-2 ring-amber-300' : 'game-card-soft'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <PlayerBadgeAvatar
+                        colorHex={r.colorHex}
+                        hatId={r.hatId}
+                        slotNumber={r.slotNumber}
+                        className="w-6 h-6 shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-[13px] font-extrabold text-[#172554] truncate leading-tight">
+                          {r.playerName}
+                        </div>
+                        <div className="text-[11px] font-extrabold text-amber-700 tabular-nums leading-tight">
+                          +{r.bonusCoins} 金幣
+                        </div>
+                      </div>
+                    </div>
+                    <DiceD10Icon3D value={String(r.roll)} className="w-7 h-7 shrink-0" />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Turn Cut-In Banner */}
       {turnBanner && (
         <div className="absolute inset-x-0 top-[34%] landscape:top-[20%] flex justify-center px-2">

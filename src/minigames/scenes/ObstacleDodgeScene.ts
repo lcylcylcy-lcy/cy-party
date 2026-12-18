@@ -18,6 +18,7 @@ interface RollingLog {
   vx: number;
   vz: number;
   active: boolean;
+  nearMissedBy: Set<string>;
 }
 
 interface MeteorHazard {
@@ -240,6 +241,10 @@ export function createObstacleDodgeScene(options: {
   const scores: Record<string, number> = {};
   const hearts: Record<string, number> = {};
   const invulnTimers: Record<string, number> = {};
+  const survivalSeconds: Record<string, number> = {};
+  const jumpBuffers: Record<string, number> = {};
+  const nearMissCounts: Record<string, number> = {};
+  const aiReaction: Record<string, number> = {};
   const humanInputs = new Map<string, MinigameControlInput>();
   const lastActionCounts = new Map<string, number>();
 
@@ -247,6 +252,10 @@ export function createObstacleDodgeScene(options: {
     scores[p.playerId] = 0;
     hearts[p.playerId] = 3;
     invulnTimers[p.playerId] = 0;
+    survivalSeconds[p.playerId] = 0;
+    jumpBuffers[p.playerId] = 0;
+    nearMissCounts[p.playerId] = 0;
+    aiReaction[p.playerId] = Math.random() * 0.3;
     if (p.controlType === 'human') {
       humanInputs.set(p.playerId, { moveX: 0, moveY: 0, actionTriggerCount: 0 });
       lastActionCounts.set(p.playerId, 0);
@@ -270,14 +279,35 @@ export function createObstacleDodgeScene(options: {
   let lastHudEmit = 0;
   let statusTag: string | null = null;
   let statusTagTimer = 0;
+  let milestoneStage = 0;
 
   arena.camera.position.set(0, 12.2, 13.4);
   arena.camera.lookAt(0, 0.35, 0);
 
   function spawnRollingLog(): void {
-    const angle = Math.random() * Math.PI * 2;
     const speed = 4.1 + Math.min(2.6, matchElapsed * 0.14);
-    const perpOffset = (Math.random() - 0.5) * 4.5;
+    // Sample entry lanes and keep one whose entry point isn't right on top
+    // of a player standing at the rim (no unavoidable point-blank log).
+    let angle = Math.random() * Math.PI * 2;
+    let perpOffset = (Math.random() - 0.5) * 4.5;
+    let bestClearance = -Infinity;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const a = Math.random() * Math.PI * 2;
+      const off = (Math.random() - 0.5) * 4.5;
+      const ex = -Math.cos(a) * (DISC_RADIUS + 0.6) - Math.sin(a) * off;
+      const ez = -Math.sin(a) * (DISC_RADIUS + 0.6) + Math.cos(a) * off;
+      let clearance = Infinity;
+      for (const actor of actors) {
+        if (actor.eliminated) continue;
+        clearance = Math.min(clearance, Math.hypot(ex - actor.group.position.x, ez - actor.group.position.z));
+      }
+      if (clearance > bestClearance) {
+        bestClearance = clearance;
+        angle = a;
+        perpOffset = off;
+      }
+      if (clearance > 3.2) break;
+    }
     const dirX = Math.cos(angle);
     const dirZ = Math.sin(angle);
     const sx = -dirX * (DISC_RADIUS + 0.6) - dirZ * perpOffset;
@@ -296,14 +326,30 @@ export function createObstacleDodgeScene(options: {
       vx: dirX * speed,
       vz: dirZ * speed,
       active: true,
+      nearMissedBy: new Set<string>(),
     });
   }
 
   function spawnMeteor(): void {
-    const r = 1.2 + Math.random() * (DISC_RADIUS - 2.0);
-    const a = Math.random() * Math.PI * 2;
-    const x = Math.cos(a) * r;
-    const z = Math.sin(a) * r;
+    // Keep simultaneous telegraphs spread out so there's always a readable
+    // safe area instead of overlapping rings covering the whole disc.
+    let x = 0;
+    let z = 0;
+    let bestClearance = -Infinity;
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const r = 1.2 + Math.random() * (DISC_RADIUS - 2.0);
+      const a = Math.random() * Math.PI * 2;
+      const cx = Math.cos(a) * r;
+      const cz = Math.sin(a) * r;
+      let clearance = Infinity;
+      for (const m of meteors) clearance = Math.min(clearance, Math.hypot(cx - m.x, cz - m.z));
+      if (clearance > bestClearance) {
+        bestClearance = clearance;
+        x = cx;
+        z = cz;
+      }
+      if (clearance > 3.4) break;
+    }
 
     const ring = new THREE.Mesh(ringWarnGeo, ringWarnMat);
     ring.position.set(x, 0.08, z);
@@ -331,16 +377,15 @@ export function createObstacleDodgeScene(options: {
     arena.spawnBurst(
       actor.group.position.clone().add(new THREE.Vector3(0, 0.6, 0)),
       '#FF3B6B',
-      9,
+      11,
     );
-    if (actor.participant.controlType === 'human') {
-      audioManager.play('fall');
-      statusTag =
-        hearts[pid] > 0
-          ? `${actor.participant.name} 剩 ${hearts[pid]} 心`
-          : `${actor.participant.name} 出局！`;
-      statusTagTimer = 1.2;
-    }
+    arena.emitEffect('coin-loss', actor.group.position.clone().add(new THREE.Vector3(0, 0.7, 0)), '#FF3B6B');
+    if (actor.participant.controlType === 'human') audioManager.play('fall');
+    statusTag =
+      hearts[pid] > 0
+        ? `${actor.participant.name} 剩 ${hearts[pid]} 心`
+        : `${actor.participant.name} 出局！`;
+    statusTagTimer = 1.2;
 
     if (hearts[pid] <= 0) {
       actor.eliminated = true;
@@ -351,15 +396,27 @@ export function createObstacleDodgeScene(options: {
     if (finished) return;
     finished = true;
     running = false;
-    // Give living survivors a clear bonus
+    // Score from actual survival time; survivors also keep a heart bonus,
+    // so finishing untouched beats barely hanging on.
     actors.forEach((a) => {
-      if (!a.eliminated) {
-        scores[a.participant.playerId] = (scores[a.participant.playerId] ?? 0) + 40;
-      }
+      const pid = a.participant.playerId;
+      scores[pid] =
+        Math.round((survivalSeconds[pid] ?? 0) * 10) +
+        (a.eliminated ? 0 : 40 + (hearts[pid] ?? 0) * 5);
+    });
+    callbacks.onHudUpdate({
+      timeRemainingSec: Math.max(0, Math.ceil(timeLeft)),
+      scores: { ...scores },
+      eliminatedIds: actors.filter((a) => a.eliminated).map((a) => a.participant.playerId),
+      statusTag: '比賽結束！',
     });
     const results: MinigameScoreEntry[] = participants.map((p) => ({
       playerId: p.playerId,
       score: scores[p.playerId] ?? 0,
+      tieBreaker:
+        Math.round((survivalSeconds[p.playerId] ?? 0) * 10) +
+        (hearts[p.playerId] ?? 0) * 100 +
+        (nearMissCounts[p.playerId] ?? 0),
     }));
     callbacks.onFinish(results);
   }
@@ -384,8 +441,18 @@ export function createObstacleDodgeScene(options: {
 
     if (!running) return;
 
+    dt = Math.min(dt, timeLeft);
     timeLeft = Math.max(0, timeLeft - dt);
     matchElapsed += dt;
+    const stage = Math.floor(matchElapsed / 8);
+    if (stage > milestoneStage && matchElapsed < MATCH_DURATION - 1) {
+      milestoneStage = stage;
+      statusTag = '障礙加速了，撐住！';
+      statusTagTimer = 1.4;
+      for (const a of actors) {
+        if (!a.eliminated) arena.emitEffect('sparkle', a.group.position.clone().add(new THREE.Vector3(0, 0.8, 0)), a.participant.colorHex);
+      }
+    }
     if (statusTagTimer > 0) {
       statusTagTimer -= dt;
       if (statusTagTimer <= 0) statusTag = null;
@@ -412,6 +479,7 @@ export function createObstacleDodgeScene(options: {
       log.x += log.vx * dt;
       log.z += log.vz * dt;
       log.mesh.position.set(log.x, 0.38, log.z);
+      log.mesh.rotation.x += dt * 6;
       if (Math.hypot(log.x, log.z) > DISC_RADIUS + 2.2) {
         arena.scene.remove(log.mesh);
         rollingLogs.splice(i, 1);
@@ -432,7 +500,8 @@ export function createObstacleDodgeScene(options: {
           for (const actor of actors) {
             if (actor.eliminated) continue;
             const d = Math.hypot(actor.group.position.x - m.x, actor.group.position.z - m.z);
-            if (d < 1.28) {
+            // A well-timed jump clears the blast; grounded players take it.
+            if (d < 1.28 && actor.yOffset < 0.72) {
               const nx = (actor.group.position.x - m.x) / Math.max(0.2, d);
               const nz = (actor.group.position.z - m.z) / Math.max(0.2, d);
               hitActor(actor, nx * 5.2, nz * 5.2);
@@ -463,7 +532,12 @@ export function createObstacleDodgeScene(options: {
       }
 
       aliveCount += 1;
-      scores[pid] = Math.round(matchElapsed * 10);
+      survivalSeconds[pid] = (survivalSeconds[pid] ?? 0) + dt;
+      scores[pid] = Math.round((survivalSeconds[pid] ?? 0) * 10);
+      // Invulnerability reads clearly: ring pulses while protected.
+      actor.ringMesh.scale.setScalar(
+        invulnTimers[pid] > 0 ? 1.25 + Math.sin(elapsed * 22) * 0.22 : 1,
+      );
 
       const isHuman = actor.participant.controlType === 'human';
       let mx = 0;
@@ -481,52 +555,83 @@ export function createObstacleDodgeScene(options: {
         const px = actor.group.position.x;
         const pz = actor.group.position.z;
         const radial = Math.hypot(px, pz) || 1;
+        const diff = actor.participant.aiDifficulty;
+        const skill = diff === 'hard' ? 1 : diff === 'normal' ? 0.78 : 0.52;
+        // Reaction clock: AI re-plans at a human-ish cadence instead of
+        // perfectly tracking every hazard every frame.
+        aiReaction[pid] -= dt;
+        const reacting = aiReaction[pid] <= 0;
+        if (reacting) aiReaction[pid] = diff === 'hard' ? 0.14 : diff === 'normal' ? 0.24 : 0.4;
         mx =
-          (-pz / radial) * 0.45 +
-          (radial > 4.2 ? (-px / radial) * 0.65 : radial < 2.0 ? (px / radial) * 0.65 : 0);
+          (-pz / radial) * 0.4 +
+          (radial > 4.4 ? (-px / radial) * 0.7 : radial < 2.1 ? (px / radial) * 0.6 : 0);
         mz =
-          (px / radial) * 0.45 +
-          (radial > 4.2 ? (-pz / radial) * 0.65 : radial < 2.0 ? (pz / radial) * 0.65 : 0);
+          (px / radial) * 0.4 +
+          (radial > 4.4 ? (-pz / radial) * 0.7 : radial < 2.1 ? (pz / radial) * 0.6 : 0);
 
-        for (const m of meteors) {
-          const md = Math.hypot(px - m.x, pz - m.z);
-          if (md < 2.0) {
-            mx += ((px - m.x) / Math.max(0.2, md)) * 1.1;
-            mz += ((pz - m.z) / Math.max(0.2, md)) * 1.1;
+        if (reacting || diff === 'hard') {
+          for (const m of meteors) {
+            if (m.phase !== 'telegraph') continue;
+            const md = Math.hypot(px - m.x, pz - m.z);
+            if (md < 1.9) {
+              mx += ((px - m.x) / Math.max(0.2, md)) * 1.15 * skill;
+              mz += ((pz - m.z) / Math.max(0.2, md)) * 1.15 * skill;
+            }
+          }
+          // Predictive log avoidance: sidestep the lane a log is rolling
+          // down, weighted by how soon it arrives.
+          for (const log of rollingLogs) {
+            const relX = px - log.x;
+            const relZ = pz - log.z;
+            const logSpd = Math.hypot(log.vx, log.vz) || 1;
+            const along = (relX * log.vx + relZ * log.vz) / logSpd;
+            const lateral = Math.abs(relX * (log.vz / logSpd) - relZ * (log.vx / logSpd));
+            if (along > 0 && along < 4.2 && lateral < 1.15) {
+              const side = relX * (log.vz / logSpd) - relZ * (log.vx / logSpd) >= 0 ? 1 : -1;
+              const urgency = (1 - along / 4.2) * skill;
+              mx += (log.vz / logSpd) * side * 1.25 * urgency;
+              mz += (-log.vx / logSpd) * side * 1.25 * urgency;
+              if (along < 1.15 && lateral < 0.8 && actor.grounded && Math.random() < skill * 0.75) {
+                wantJump = true;
+              }
+            }
           }
         }
 
         const dirX = Math.cos(-sweeperAngle);
         const dirZ = Math.sin(-sweeperAngle);
         const perpDist = Math.abs(px * -dirZ + pz * dirX);
-        const jumpReaction =
-          actor.participant.aiDifficulty === 'hard'
-            ? 0.94
-            : actor.participant.aiDifficulty === 'normal'
-              ? 0.78
-              : 0.56;
-        if (perpDist < 0.85 && radial > 0.9 && actor.grounded && Math.random() < jumpReaction * 0.45) {
+        // Jump timing scales with sweeper speed + difficulty reaction.
+        const timeToBeam = perpDist / Math.max(1, radial * sweeperSpeed);
+        if (
+          radial > 0.9 && actor.grounded && timeToBeam < 0.34 &&
+          Math.random() < (0.35 + skill * 0.6) * dt * 14
+        ) {
           wantJump = true;
         }
+        mx *= 0.72 + skill * 0.28;
+        mz *= 0.72 + skill * 0.28;
       }
 
       if (actor.stunTimer > 0) {
         actor.stunTimer -= dt;
+        const decay = Math.exp(-2.6 * dt);
+        actor.vx *= decay;
+        actor.vz *= decay;
       } else {
         const len = Math.hypot(mx, mz);
-        if (len > 0.08) {
-          const nx = mx / Math.max(1, len);
-          const nz = mz / Math.max(1, len);
-          actor.vx = nx * 5.6 * Math.min(1, len);
-          actor.vz = nz * 5.6 * Math.min(1, len);
-          actor.headingYaw = Math.atan2(actor.vx, actor.vz);
-        } else {
-          actor.vx *= Math.exp(-10 * dt);
-          actor.vz *= Math.exp(-10 * dt);
-        }
+        const targetVx = len > 0.08 ? (mx / Math.max(1, len)) * 5.6 * Math.min(1, len) : 0;
+        const targetVz = len > 0.08 ? (mz / Math.max(1, len)) * 5.6 * Math.min(1, len) : 0;
+        const accel = actor.grounded ? 14 : 6.5;
+        actor.vx = THREE.MathUtils.damp(actor.vx, targetVx, accel, dt);
+        actor.vz = THREE.MathUtils.damp(actor.vz, targetVz, accel, dt);
+        if (len > 0.12) actor.headingYaw = Math.atan2(targetVx, targetVz);
       }
 
-      if (wantJump && actor.grounded && actor.stunTimer <= 0) {
+      if (wantJump) jumpBuffers[pid] = 0.14;
+      else if (jumpBuffers[pid] > 0) jumpBuffers[pid] -= dt;
+      if (jumpBuffers[pid] > 0 && actor.grounded && actor.stunTimer <= 0) {
+        jumpBuffers[pid] = 0;
         actor.vy = 7.6;
         actor.grounded = false;
         if (isHuman) audioManager.play('jump');
@@ -566,13 +671,30 @@ export function createObstacleDodgeScene(options: {
       const dirZ = Math.sin(-sweeperAngle);
       const perpDist = Math.abs(actor.group.position.x * -dirZ + actor.group.position.z * dirX);
       if (perpDist < 0.42 && distCenter > 0.7 && actor.yOffset < 0.62) {
-        hitActor(actor, -dirZ * 4.8, dirX * 4.8);
+        // Knock along the beam's actual travel direction at this point.
+        const projSign = actor.group.position.x * dirX + actor.group.position.z * dirZ >= 0 ? 1 : -1;
+        hitActor(actor, dirZ * projSign * 4.8, -dirX * projSign * 4.8);
       }
 
       for (const log of rollingLogs) {
         const dLog = Math.hypot(actor.group.position.x - log.x, actor.group.position.z - log.z);
         if (dLog < 0.86 && actor.yOffset < 0.56) {
           hitActor(actor, log.vx * 1.1, log.vz * 1.1);
+        } else if (
+          dLog >= 0.86 && dLog < 1.35 && actor.yOffset >= 0.56 &&
+          !log.nearMissedBy.has(pid)
+        ) {
+          // Clean jump over a log: small score + clear feedback, once per log.
+          log.nearMissedBy.add(pid);
+          nearMissCounts[pid] = (nearMissCounts[pid] ?? 0) + 1;
+          scores[pid] = (scores[pid] ?? 0) + 3;
+          survivalSeconds[pid] = (survivalSeconds[pid] ?? 0) + 0.3;
+          if (isHuman) {
+            statusTag = `${actor.participant.name} 跳過滾木 +3！`;
+            statusTagTimer = 1.0;
+            audioManager.play('tap');
+          }
+          arena.emitEffect('mg-score', actor.group.position.clone().add(new THREE.Vector3(0, 0.7, 0)), actor.participant.colorHex);
         }
       }
 
@@ -592,14 +714,20 @@ export function createObstacleDodgeScene(options: {
       });
     }
 
-    if (timeLeft <= 0 || aliveCount <= 1) {
+    if (timeLeft <= 0 || (actors.length > 1 && aliveCount <= 1)) {
       finishMatch();
     }
   });
 
   return {
     startPlay: () => {
+      if (running || finished) return;
       running = true;
+      for (const [pid, inp] of humanInputs) lastActionCounts.set(pid, inp.actionTriggerCount);
+      actors.forEach((a) => {
+        a.vx = 0;
+        a.vz = 0;
+      });
       callbacks.onHudUpdate({
         timeRemainingSec: MATCH_DURATION,
         scores: { ...scores },

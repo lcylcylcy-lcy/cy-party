@@ -20,6 +20,9 @@ interface SlimeInvader {
   points: number;
   active: boolean;
   mesh: THREE.Mesh;
+  knockX: number;
+  knockZ: number;
+  isBoss: boolean;
 }
 
 interface CandyTurret {
@@ -175,12 +178,18 @@ const spawnCoords: [number, number, number][] = [
 
   const scores: Record<string, number> = {};
   const attackCooldowns: Record<string, number> = {};
+  const killCounts: Record<string, number> = {};
+  const pendingSlams: Record<string, boolean> = {};
+  const aiMemory = new Map<string, { tx: number; tz: number; timer: number }>();
   const humanInputs = new Map<string, MinigameControlInput>();
   const lastActionCounts = new Map<string, number>();
 
   participants.forEach((p) => {
     scores[p.playerId] = 0;
     attackCooldowns[p.playerId] = 0;
+    killCounts[p.playerId] = 0;
+    pendingSlams[p.playerId] = false;
+    aiMemory.set(p.playerId, { tx: 0, tz: 0, timer: Math.random() * 0.3 });
     if (p.controlType === 'human') {
       humanInputs.set(p.playerId, { moveX: 0, moveY: 0, actionTriggerCount: 0 });
       lastActionCounts.set(p.playerId, 0);
@@ -194,10 +203,24 @@ const spawnCoords: [number, number, number][] = [
   const slimeBossMat = arena.trackMaterial(new THREE.MeshStandardMaterial({ color: '#A855F7', roughness: 0.28 }));
   let spawnTimer = 0.5;
   let citadelHp = 100;
+  let spawnCount = 0;
+  let matchElapsed = 0;
+  let statusTag: string | null = null;
+  let statusTagTimer = 0;
 
   function spawnSlime(): void {
-    const ang = Math.random() * Math.PI * 2;
-    const isBoss = Math.random() < 0.25;
+    spawnCount += 1;
+    // Stratified waves: spawn quadrant rotates (no one corner gets flooded
+    // by RNG), and a boss arrives on a readable cadence instead of random
+    // streaks. Speed/hp ramp gently as the match goes on.
+    const quadrant = spawnCount % 4;
+    const ang = quadrant * (Math.PI / 2) + 0.3 + Math.random() * (Math.PI / 2 - 0.6);
+    const isBoss = spawnCount % 6 === 0;
+    if (isBoss) {
+      statusTag = '大史萊姆來了！';
+      statusTagTimer = 1.4;
+      audioManager.play('confirm');
+    }
     const mesh = new THREE.Mesh(slimeGeo, isBoss ? slimeBossMat : slimeNormalMat);
     mesh.scale.setScalar(isBoss ? 1.35 : 0.95);
     const sx = Math.cos(ang) * (ARENA_R - 0.3);
@@ -205,22 +228,46 @@ const spawnCoords: [number, number, number][] = [
     mesh.position.set(sx, 0.38, sz);
     mesh.castShadow = true;
     arena.scene.add(mesh);
+    const lateHp = !isBoss && matchElapsed > 15 && spawnCount % 3 === 0 ? 1 : 0;
     slimes.push({
       x: sx,
       z: sz,
-      hp: isBoss ? 3 : 1,
-      maxHp: isBoss ? 3 : 1,
-      speed: isBoss ? 1.15 : 1.75,
-      points: isBoss ? 5 : 2,
+      hp: (isBoss ? 4 : 1) + lateHp,
+      maxHp: (isBoss ? 4 : 1) + lateHp,
+      speed: (isBoss ? 1.12 : 1.72) * (1 + Math.min(0.35, matchElapsed * 0.014)) * (0.92 + Math.random() * 0.16),
+      points: isBoss ? 6 : 2 + lateHp,
       active: true,
       mesh,
+      knockX: 0,
+      knockZ: 0,
+      isBoss,
     });
+    arena.spawnBurst(mesh.position.clone(), isBoss ? '#A855F7' : '#84CC16', isBoss ? 10 : 5);
   }
 
   let running = false;
   let finished = false;
   let timeLeft = MATCH_DURATION;
   let lastHudEmit = 0;
+
+  function awardKill(slime: SlimeInvader, ownerId: string): void {
+    slime.active = false;
+    slime.mesh.visible = false;
+    scores[ownerId] = (scores[ownerId] ?? 0) + slime.points;
+    killCounts[ownerId] = (killCounts[ownerId] ?? 0) + 1;
+    const who = participants.find((p) => p.playerId === ownerId);
+    statusTag = slime.isBoss
+      ? `${who?.name ?? ''} 打倒大史萊姆 +${slime.points}！`
+      : `${who?.name ?? ''} +${slime.points}`;
+    statusTagTimer = slime.isBoss ? 1.5 : 0.8;
+    audioManager.play(slime.isBoss ? 'star' : 'coin');
+    arena.emitEffect(
+      slime.isBoss ? 'star-gain' : 'mg-score',
+      slime.mesh.position.clone(),
+      who?.colorHex,
+    );
+    arena.spawnBurst(slime.mesh.position, slime.isBoss ? '#A855F7' : '#84CC16', slime.isBoss ? 16 : 9);
+  }
 
   arena.camera.position.set(0, 11.8, 12.6);
   arena.camera.lookAt(0, 0.4, 0);
@@ -229,10 +276,26 @@ const spawnCoords: [number, number, number][] = [
     if (finished) return;
     finished = true;
     running = false;
+    // Shared defense bonus if the citadel stands (same for everyone; the
+    // ranking still comes from kills, tie-break from kills + turret levels).
+    if (citadelHp > 0) {
+      const bonus = Math.round(citadelHp / 10);
+      participants.forEach((p) => {
+        scores[p.playerId] = (scores[p.playerId] ?? 0) + bonus;
+      });
+    }
+    callbacks.onHudUpdate({
+      timeRemainingSec: Math.max(0, Math.ceil(timeLeft)),
+      scores: { ...scores },
+      statusTag: citadelHp > 0 ? `守住了！城牆剩 ${citadelHp}%` : '蛋糕城牆倒了！',
+    });
     callbacks.onFinish(
       participants.map((p) => ({
         playerId: p.playerId,
         score: scores[p.playerId] ?? 0,
+        tieBreaker:
+          (killCounts[p.playerId] ?? 0) * 10 +
+          turrets.filter((t) => t.ownerId === p.playerId).reduce((sum, t) => sum + t.level, 0),
       })),
     );
   }
@@ -241,39 +304,47 @@ const spawnCoords: [number, number, number][] = [
     if (finished) return;
     if (!running) return;
 
+    dt = Math.min(dt, timeLeft);
     timeLeft = Math.max(0, timeLeft - dt);
+    matchElapsed += dt;
+    if (statusTagTimer > 0) {
+      statusTagTimer -= dt;
+      if (statusTagTimer <= 0) statusTag = null;
+    }
     spawnTimer -= dt;
     if (spawnTimer <= 0 && slimes.filter((s) => s.active).length < 11) {
-      spawnTimer = 1.05;
+      spawnTimer = Math.max(0.72, 1.12 - matchElapsed * 0.018);
       spawnSlime();
     }
 
-    // Active Turrets auto-fire at closest slime
+    // Turrets target the slime closest to the citadel (the actual threat),
+    // aim their barrel at it, and higher levels hit harder, not just faster.
     for (const tur of turrets) {
       if (tur.level <= 0 || !tur.ownerId) continue;
       tur.fireCooldown -= dt;
-      if (tur.fireCooldown <= 0) {
-        let nearest: SlimeInvader | null = null;
-        let minD = 5.4;
-        for (const s of slimes) {
-          if (!s.active) continue;
-          const d = Math.hypot(s.x - tur.x, s.z - tur.z);
-          if (d < minD) {
-            minD = d;
-            nearest = s;
-          }
+      let target: SlimeInvader | null = null;
+      let bestThreat = Infinity;
+      for (const slime of slimes) {
+        if (!slime.active) continue;
+        if (Math.hypot(slime.x - tur.x, slime.z - tur.z) > 5.6) continue;
+        const threat = Math.hypot(slime.x, slime.z) - (slime.isBoss ? 0.8 : 0);
+        if (threat < bestThreat) {
+          bestThreat = threat;
+          target = slime;
         }
-        if (nearest) {
-          tur.fireCooldown = Math.max(0.75, 1.7 - tur.level * 0.32);
-          nearest.hp -= 1;
-          arena.spawnBurst(nearest.mesh.position, '#38BDF8', 6);
-          if (nearest.hp <= 0) {
-            nearest.active = false;
-            nearest.mesh.visible = false;
-            scores[tur.ownerId] = (scores[tur.ownerId] ?? 0) + nearest.points;
-            audioManager.play('coin');
-          }
-        }
+      }
+      if (target) {
+        tur.barrel.rotation.y = Math.atan2(target.x - tur.x, target.z - tur.z);
+      }
+      if (tur.fireCooldown <= 0 && target) {
+        tur.fireCooldown = Math.max(0.8, 1.75 - tur.level * 0.34);
+        target.hp -= tur.level >= 3 ? 2 : 1;
+        // Tracer: burst at muzzle and at impact so shots are readable.
+        arena.spawnBurst(new THREE.Vector3(tur.x, 1.15, tur.z), '#38BDF8', 3);
+        arena.spawnBurst(target.mesh.position, '#38BDF8', 7);
+        target.knockX += (target.x / Math.max(1, Math.hypot(target.x, target.z))) * 0.55;
+        target.knockZ += (target.z / Math.max(1, Math.hypot(target.x, target.z))) * 0.55;
+        if (target.hp <= 0) awardKill(target, tur.ownerId);
       }
     }
 
@@ -281,15 +352,27 @@ const spawnCoords: [number, number, number][] = [
     for (const s of slimes) {
       if (!s.active) continue;
       const dist = Math.hypot(s.x, s.z) || 1;
-      s.x -= (s.x / dist) * s.speed * dt;
-      s.z -= (s.z / dist) * s.speed * dt;
+      s.x += (-(s.x / dist) * s.speed + s.knockX) * dt;
+      s.z += (-(s.z / dist) * s.speed + s.knockZ) * dt;
+      const knockDecay = Math.exp(-5 * dt);
+      s.knockX *= knockDecay;
+      s.knockZ *= knockDecay;
+      const squash = 1 + Math.sin(elapsed * 7 + s.x * 2 + s.z) * 0.1;
+      s.mesh.scale.set(
+        (s.isBoss ? 1.35 : 0.95) * squash,
+        (s.isBoss ? 1.35 : 0.95) / squash,
+        (s.isBoss ? 1.35 : 0.95) * squash,
+      );
       s.mesh.position.set(s.x, 0.38 + Math.abs(Math.sin(elapsed * 6 + s.x)) * 0.14, s.z);
-      if (dist < 1.35) {
+      if (Math.hypot(s.x, s.z) < 1.35) {
         s.active = false;
         s.mesh.visible = false;
-        citadelHp = Math.max(0, citadelHp - (s.maxHp > 1 ? 15 : 8));
+        citadelHp = Math.max(0, citadelHp - (s.isBoss ? 16 : 8));
+        statusTag = `蛋糕城牆被撞！HP ${citadelHp}%`;
+        statusTagTimer = 1.3;
         audioManager.play('fall');
-        arena.spawnBurst(new THREE.Vector3(0, 1.0, 0), '#FF2E54', 8);
+        arena.emitEffect('coin-loss', new THREE.Vector3(0, 1.1, 0), '#FF2E54');
+        arena.spawnBurst(new THREE.Vector3(0, 1.0, 0), '#FF2E54', 13);
       }
     }
 
@@ -315,81 +398,103 @@ const spawnCoords: [number, number, number][] = [
         }
       } else {
         const diff = actor.participant.aiDifficulty;
-        const spdMul = diff === 'hard' ? 1.0 : diff === 'normal' ? 0.85 : 0.65;
-        // AI claims an unclaimed turret first, then hunts closest slime
-        const emptyTurret = turrets.find((t) => t.level === 0);
-        let tx = 0;
-        let tz = 0;
-        let hasTarget = false;
-        if (emptyTurret && diff !== 'easy') {
-          tx = emptyTurret.x;
-          tz = emptyTurret.z;
-          hasTarget = true;
-          if (Math.hypot(tx - actor.group.position.x, tz - actor.group.position.z) < 0.9) {
-            wantAction = true;
-          }
-        } else {
-          let bestS: SlimeInvader | null = null;
-          let minD = 99;
-          for (const s of slimes) {
-            if (!s.active) continue;
-            const d = Math.hypot(s.x - actor.group.position.x, s.z - actor.group.position.z);
-            if (d < minD) {
-              minD = d;
-              bestS = s;
+        const spdMul = diff === 'hard' ? 0.97 : diff === 'normal' ? 0.85 : 0.66;
+        const mem = aiMemory.get(pid)!;
+        mem.timer -= dt;
+        // Re-plan at a human cadence: claim/upgrade a turret when free
+        // (nearest empty, or own turret below max), otherwise intercept the
+        // slime threatening the citadel most, aiming where it will be.
+        const ownTurret = turrets.find((t) => t.ownerId === pid && t.level < 3);
+        const emptyTurrets = turrets.filter((t) => t.level === 0);
+        const myTurretCount = turrets.filter((t) => t.ownerId === pid).length;
+        let tx = mem.tx;
+        let tz = mem.tz;
+        let hasTarget = true;
+        if (mem.timer <= 0) {
+          mem.timer = diff === 'hard' ? 0.3 : diff === 'normal' ? 0.5 : 0.85;
+          const wantsTurret =
+            (diff !== 'easy' || Math.random() < 0.45) &&
+            (emptyTurrets.length > 0 || ownTurret) &&
+            myTurretCount < 2 &&
+            slimes.filter((sl) => sl.active).length < 7;
+          if (wantsTurret) {
+            const candidates = emptyTurrets.length > 0 ? emptyTurrets : ownTurret ? [ownTurret] : [];
+            let best: (typeof turrets)[number] | null = null;
+            let bestD = Infinity;
+            for (const t of candidates) {
+              const d = Math.hypot(t.x - actor.group.position.x, t.z - actor.group.position.z);
+              if (d < bestD) {
+                bestD = d;
+                best = t;
+              }
+            }
+            if (best) {
+              tx = best.x;
+              tz = best.z;
+            }
+          } else {
+            let bestS: SlimeInvader | null = null;
+            let bestVal = -Infinity;
+            for (const slime of slimes) {
+              if (!slime.active) continue;
+              const distToMe = Math.hypot(slime.x - actor.group.position.x, slime.z - actor.group.position.z);
+              const threat = ARENA_R - Math.hypot(slime.x, slime.z);
+              const val = threat * (diff === 'easy' ? 0.5 : 1.15) - distToMe * 0.75 + (slime.isBoss ? 1.2 : 0);
+              if (val > bestVal) {
+                bestVal = val;
+                bestS = slime;
+              }
+            }
+            if (bestS) {
+              const distC = Math.hypot(bestS.x, bestS.z) || 1;
+              const lead = diff === 'hard' ? 0.55 : 0.25;
+              tx = bestS.x - (bestS.x / distC) * bestS.speed * lead;
+              tz = bestS.z - (bestS.z / distC) * bestS.speed * lead;
+            } else {
+              hasTarget = false;
             }
           }
-          if (bestS) {
-            tx = bestS.x;
-            tz = bestS.z;
-            hasTarget = true;
-            if (minD < 1.35 && attackCooldowns[pid] <= 0) wantAction = true;
-          }
+          mem.tx = tx;
+          mem.tz = tz;
         }
         if (hasTarget) {
           const dx = tx - actor.group.position.x;
           const dz = tz - actor.group.position.z;
           const d = Math.hypot(dx, dz) || 1;
-          mx = (dx / d) * spdMul;
-          mz = (dz / d) * spdMul;
+          if (d > 0.32) {
+            mx = (dx / d) * spdMul;
+            mz = (dz / d) * spdMul;
+          }
+          if (d < 1.25 && attackCooldowns[pid] <= 0) wantAction = true;
         }
       }
 
       if (wantAction && attackCooldowns[pid] <= 0) {
-        attackCooldowns[pid] = 0.55;
-        // Check if standing on turret pad
-        let usedTurret = false;
-        for (const tur of turrets) {
-          if (Math.hypot(actor.group.position.x - tur.x, actor.group.position.z - tur.z) < 1.0) {
-            tur.ownerId = pid;
-            tur.level = Math.min(3, tur.level + 1);
-            tur.padMat.color.set(actor.participant.colorHex);
-            tur.barrel.visible = true;
-            tur.barrel.scale.setScalar(0.85 + tur.level * 0.16);
-            usedTurret = true;
-            audioManager.play('shop');
-            arena.spawnBurst(new THREE.Vector3(tur.x, 0.6, tur.z), actor.participant.colorHex, 10);
-            break;
-          }
-        }
-        if (!usedTurret) {
-          // Candy slam AOE against nearby slimes
-          actor.vy = 4.8;
+        // Turret pads: build on empty, upgrade only your own. Standing on
+        // someone else's pad falls through to a slam instead of stealing it.
+        const pad = turrets.find(
+          (tur) => Math.hypot(actor.group.position.x - tur.x, actor.group.position.z - tur.z) < 1.0,
+        );
+        if (pad && (pad.level === 0 || pad.ownerId === pid) && pad.level < 3) {
+          attackCooldowns[pid] = 0.55;
+          pad.ownerId = pid;
+          pad.level = Math.min(3, pad.level + 1);
+          pad.padMat.color.set(actor.participant.colorHex);
+          pad.barrel.visible = true;
+          pad.barrel.scale.setScalar(0.85 + pad.level * 0.16);
+          statusTag = `${actor.participant.name} 砲塔 Lv.${pad.level}！`;
+          statusTagTimer = 1.1;
+          audioManager.play('shop');
+          arena.emitEffect('item-use', new THREE.Vector3(pad.x, 0.8, pad.z), actor.participant.colorHex);
+          arena.spawnBurst(new THREE.Vector3(pad.x, 0.6, pad.z), actor.participant.colorHex, 12);
+        } else if (actor.grounded) {
+          // Slam: jump now, damage lands with you (timing matters, and the
+          // landing shockwave knocks slimes back from the citadel).
+          attackCooldowns[pid] = 0.62;
+          pendingSlams[pid] = true;
+          actor.vy = 5.4;
           actor.grounded = false;
           audioManager.play('jump');
-          for (const s of slimes) {
-            if (!s.active) continue;
-            if (Math.hypot(s.x - actor.group.position.x, s.z - actor.group.position.z) < 1.7) {
-              s.hp -= 1;
-              arena.spawnBurst(s.mesh.position, '#FFB800', 8);
-              if (s.hp <= 0) {
-                s.active = false;
-                s.mesh.visible = false;
-                scores[pid] = (scores[pid] ?? 0) + s.points;
-                audioManager.play('coin');
-              }
-            }
-          }
         }
       }
 
@@ -400,19 +505,45 @@ const spawnCoords: [number, number, number][] = [
           actor.yOffset = 0;
           actor.vy = 0;
           actor.grounded = true;
+          if (pendingSlams[pid]) {
+            pendingSlams[pid] = false;
+            let hits = 0;
+            for (const slime of slimes) {
+              if (!slime.active) continue;
+              const d = Math.hypot(slime.x - actor.group.position.x, slime.z - actor.group.position.z);
+              if (d < 1.85) {
+                hits += 1;
+                slime.hp -= 1;
+                const kd = Math.max(0.25, d);
+                slime.knockX += ((slime.x - actor.group.position.x) / kd) * 3.4;
+                slime.knockZ += ((slime.z - actor.group.position.z) / kd) * 3.4;
+                arena.spawnBurst(slime.mesh.position, '#FFB800', 8);
+                if (slime.hp <= 0) awardKill(slime, pid);
+              }
+            }
+            arena.emitEffect(
+              hits >= 2 ? 'mg-combo' : 'mg-score',
+              actor.group.position.clone().add(new THREE.Vector3(0, 0.4, 0)),
+              actor.participant.colorHex,
+            );
+            arena.spawnBurst(actor.group.position.clone().add(new THREE.Vector3(0, 0.2, 0)), '#FDE68A', 12);
+            if (hits >= 2) {
+              statusTag = `${actor.participant.name} 猛擊命中 ${hits} 隻！`;
+              statusTagTimer = 1.1;
+            }
+            audioManager.play('confirm');
+          }
         }
       }
 
       const len = Math.hypot(mx, mz);
-      const spd = 5.2;
-      if (len > 0.05) {
-        actor.vx = (mx / len) * spd * Math.min(1, len);
-        actor.vz = (mz / len) * spd * Math.min(1, len);
-        actor.headingYaw = Math.atan2(actor.vx, actor.vz);
-      } else {
-        actor.vx *= 0.8;
-        actor.vz *= 0.8;
-      }
+      const targetVx = len > 0.05 ? (mx / Math.max(1, len)) * 5.2 * Math.min(1, len) : 0;
+      const targetVz = len > 0.05 ? (mz / Math.max(1, len)) * 5.2 * Math.min(1, len) : 0;
+      const accel = actor.grounded ? 14 : 6.5;
+      actor.vx = THREE.MathUtils.damp(actor.vx, targetVx, accel, dt);
+      actor.vz = THREE.MathUtils.damp(actor.vz, targetVz, accel, dt);
+      if (len > 0.12) actor.headingYaw = Math.atan2(targetVx, targetVz);
+      actor.ringMesh.scale.setScalar(attackCooldowns[pid] > 0 ? 0.78 : 1.08);
 
       actor.group.position.x += actor.vx * dt;
       actor.group.position.z += actor.vz * dt;
@@ -434,7 +565,7 @@ const spawnCoords: [number, number, number][] = [
       callbacks.onHudUpdate({
         timeRemainingSec: Math.ceil(timeLeft),
         scores: { ...scores },
-        statusTag: `蛋糕城牆 HP ${citadelHp}%`,
+        statusTag: statusTag ?? `蛋糕城牆 HP ${citadelHp}% · 踩砲台啟動，猛擊史萊姆`, 
       });
     }
 
@@ -443,13 +574,21 @@ const spawnCoords: [number, number, number][] = [
 
   return {
     startPlay: () => {
+      if (running || finished) return;
       running = true;
+      for (const [pid, inp] of humanInputs) lastActionCounts.set(pid, inp.actionTriggerCount);
+      actors.forEach((a) => {
+        a.vx = 0;
+        a.vz = 0;
+      });
     },
     resumeAfterHandoff: () => {},
     setHumanInput: (playerId, input) => {
       humanInputs.set(playerId, input);
     },
     dispose: () => {
+      finished = true;
+      running = false;
       arena.dispose();
     },
   };

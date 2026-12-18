@@ -10,7 +10,6 @@ import {
   CloseXIcon3D,
   CoinIcon3D,
   CompassSignpostIcon3D,
-  CrossedSwordsIcon3D,
   DiceD10Icon3D,
   EventArtIcon,
   GamepadIcon3D,
@@ -29,7 +28,6 @@ import {
 interface BoardModalsProps {
   match: MatchState;
   itemBagOpen: boolean;
-  duelRolling?: boolean;
   onCloseItemBag: () => void;
   onUseItem: (itemId: string) => void;
   onStartOrderRoll: () => void;
@@ -44,9 +42,6 @@ interface BoardModalsProps {
   onBuyShopItem: (itemId: string) => void;
   onSkipShop: () => void;
   onChooseInteractiveEvent: (choiceId: string) => void;
-  onContinueEventModal: () => void;
-  onRollBattleDuel: () => void;
-  onContinueBattleDuel: () => void;
   onAdvanceRoundResults: () => void;
   onAdvanceCeremonyStep: () => void;
   onFinalizeMatch: () => void;
@@ -57,7 +52,6 @@ interface BoardModalsProps {
 export function BoardModals({
   match,
   itemBagOpen,
-  duelRolling = false,
   onCloseItemBag,
   onUseItem,
   onStartOrderRoll,
@@ -72,9 +66,6 @@ export function BoardModals({
   onBuyShopItem,
   onSkipShop,
   onChooseInteractiveEvent,
-  onContinueEventModal,
-  onRollBattleDuel,
-  onContinueBattleDuel,
   onAdvanceRoundResults,
   onAdvanceCeremonyStep,
   onFinalizeMatch,
@@ -87,7 +78,6 @@ export function BoardModals({
   const [selectedBagIdx, setSelectedBagIdx] = useState<number>(0);
   const [selectedShopItemId, setSelectedShopItemId] = useState<string | null>(null);
   const [orderTicker, setOrderTicker] = useState<number>(1);
-  const [duelTicker, setDuelTicker] = useState<number>(1);
 
   const hasAnyOrderSpinning =
     match.phase === 'turn-order-roll' && match.turnOrderSpinningIds.length > 0;
@@ -99,14 +89,6 @@ export function BoardModals({
     }, 90);
     return () => window.clearInterval(t);
   }, [hasAnyOrderSpinning]);
-
-  useEffect(() => {
-    if (!duelRolling) return;
-    const t = window.setInterval(() => {
-      setDuelTicker((prev) => (prev % 10) + 1);
-    }, 85);
-    return () => window.clearInterval(t);
-  }, [duelRolling]);
 
   // -1. Party Intro Showcase Modal
   if (match.phase === 'party-intro') {
@@ -777,11 +759,12 @@ export function BoardModals({
     );
   }
 
-  // 5. Event / Challenge Modal (concise badges & choices, zero prose paragraphs)
-  if (match.phase === 'event-modal' && match.activeEvent && isHuman) {
+  // 5. Interactive Event Choice Modal (only when the player must decide:
+  // coin swap / gift-or-tease / factory valve. Every other event, lucky,
+  // chain and party-challenge result is a scene animation + banner.)
+  if (match.phase === 'event-modal' && match.activeEvent && match.pendingInteractiveEvent && isHuman) {
     const ev = match.activeEvent;
     const prompt = match.pendingInteractiveEvent;
-    const challenge = match.partyChallenge;
 
     return (
       <div className="fixed inset-0 z-30 bg-slate-950/32 flex items-center justify-center px-safe pt-safe pb-safe pointer-events-auto">
@@ -797,188 +780,44 @@ export function BoardModals({
           <h3 className="font-display text-xl font-extrabold text-[#172554] mt-1.5">
             {ev.title}
           </h3>
-
-          {challenge && (
-            <div className="mt-3.5 grid grid-cols-2 gap-2 text-left">
-              {challenge.rolls.map((r) => {
-                const p = match.players.find((pl) => pl.config.id === r.playerId);
-                if (!p) return null;
-                const isWinner = challenge.winnerIds.includes(r.playerId);
-                return (
-                  <div
-                    key={r.playerId}
-                    className={`p-2.5 rounded-2xl flex items-center justify-between gap-2 ${
-                      isWinner ? 'bg-amber-50 ring-2 ring-amber-300' : 'game-card-soft'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <PlayerBadgeAvatar
-                        colorHex={p.config.colorHex}
-                        hatId={p.config.cosmeticIds.hatId}
-                        slotNumber={p.config.slotIndex + 1}
-                        className="w-6 h-6 shrink-0"
-                      />
-                      <div className="min-w-0">
-                        <div className="text-[13px] font-extrabold text-[#172554] truncate">
-                          {p.config.name}
-                        </div>
-                        <div className="text-[11px] font-extrabold text-amber-700 tabular-nums">
-                          +{r.bonusCoins}
-                        </div>
-                      </div>
-                    </div>
-                    <DiceD10Icon3D value={String(r.roll)} className="w-7 h-7 shrink-0" />
-                  </div>
-                );
-              })}
+          {prompt.subtitle && (
+            <div className="mt-1 text-[13px] font-extrabold text-fuchsia-700">
+              {prompt.subtitle}
             </div>
           )}
-
-          {!prompt && (ev.coinsDelta !== 0 || ev.receivedItemId) && (
-            <div className="mt-3.5 game-card-soft inline-flex items-center gap-2.5 px-4 py-2 rounded-2xl text-[13px] font-extrabold text-[#172554]">
-              {ev.coinsDelta !== 0 && (
-                <span className="flex items-center gap-1 tabular-nums">
-                  <CoinIcon3D className="w-4 h-4" />
-                  <span>{ev.coinsDelta > 0 ? `+${ev.coinsDelta}` : ev.coinsDelta}</span>
-                </span>
-              )}
-              {ev.receivedItemId && (
-                <span className="flex items-center gap-1.5">
-                  <ItemArtIcon itemId={ev.receivedItemId} className="w-5 h-5" />
-                  <span>{ItemSystem.getById(ev.receivedItemId)?.name ?? ''}</span>
-                </span>
-              )}
-            </div>
+          {prompt.description && (
+            <p className="mt-1.5 text-[13px] font-bold text-slate-600 leading-snug">
+              {prompt.description}
+            </p>
           )}
 
-          {prompt ? (
-            <div className="mt-4 space-y-2">
-              {prompt.options.map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => onChooseInteractiveEvent(opt.id)}
-                  className={`game-btn w-full min-h-[48px] px-4 rounded-2xl font-display font-extrabold text-sm flex items-center justify-between gap-2 cursor-pointer ${
-                    opt.tone === 'star'
-                      ? 'game-btn-gold'
-                      : opt.tone === 'negative'
-                        ? 'game-btn-coral'
-                        : 'game-btn-sky'
-                  }`}
-                >
-                  <span className="truncate">{opt.label}</span>
-                  <span className="text-[13px] font-extrabold opacity-90 shrink-0">
-                    {opt.badgeText}
-                  </span>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={onContinueEventModal}
-              className="game-btn game-btn-sky mt-5 w-full min-h-[50px] rounded-2xl font-display font-extrabold text-base flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <CheckBadgeIcon3D className="w-5 h-5" />
-              <span>繼續</span>
-            </button>
-          )}
-        </div>
-      </div>
-    );
-  }
-
-  // 6. Battle Duel Bottom Dock (Leaves 3D Duel Stage, Actors/Guardian Crest & Twin 3D Dice unobstructed!)
-  if (match.phase === 'battle-duel' && match.battleDuel && isHuman) {
-    const duel = match.battleDuel;
-    const challengerWon = duel.winnerId === duel.challengerId;
-    const duelWinnerName = challengerWon
-      ? currentPlayer.config.name
-      : duel.opponentName;
-
-    return (
-      <div className="fixed inset-x-0 bottom-0 z-30 flex items-end justify-center landscape:justify-end px-safe pb-safe pointer-events-none">
-        <div className="pointer-events-auto game-panel animate-pop-in w-full max-w-md landscape:max-w-[400px] rounded-[28px] p-4 landscape:p-3 max-h-[86dvh] landscape:max-h-[calc(100dvh-6rem)] overflow-y-auto">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="w-10 h-10 landscape:w-9 landscape:h-9 rounded-2xl bg-orange-100 flex items-center justify-center shrink-0">
-                <CrossedSwordsIcon3D className="w-6 h-6" />
-              </div>
-              <div className="min-w-0">
-                <div className="font-display text-sm sm:text-base font-extrabold text-[#172554] truncate">
-                  {currentPlayer.config.name} VS {duel.opponentName}
-                </div>
-              </div>
-            </div>
-            <div className="game-card-soft px-3 py-1.5 rounded-2xl flex items-center gap-1 text-[13px] font-extrabold text-amber-800 tabular-nums shrink-0">
-              <CoinIcon3D className="w-4 h-4" />
-              <span>{duel.potCoins}</span>
-            </div>
-          </div>
-
-          {duel.resolved && !duelRolling ? (
-            <div className="mt-3 landscape:mt-2.5">
-              {/* Result merged into the modal; BoardHud hides its duplicate notice during battle-duel */}
-              <div className="flex items-center gap-1.5 text-sm font-extrabold text-[#172554] min-w-0">
-                <TrophyIcon3D className="w-5 h-5 shrink-0" />
-                <span className="truncate">{duelWinnerName} 獲勝</span>
-                <span className="flex items-center gap-0.5 text-amber-700 tabular-nums shrink-0">
-                  <CoinIcon3D className="w-4 h-4" />
-                  <span>+{duel.potCoins}</span>
-                </span>
-              </div>
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-3 landscape:gap-2">
-              <div className="flex items-center gap-2.5">
-                <div
-                  className={`px-3 py-2 landscape:px-2.5 landscape:py-1.5 rounded-2xl flex items-center gap-1.5 ${
-                    challengerWon ? 'bg-amber-100 ring-2 ring-amber-400' : 'game-card-soft'
-                  }`}
-                >
-                  <DiceD10Icon3D value={String(duel.challengerRoll)} className="w-6 h-6" />
-                  <span className="font-display text-lg font-extrabold text-[#172554] tabular-nums">
-                    {duel.challengerRoll}
-                  </span>
-                </div>
-                <span className="text-[13px] font-black text-slate-400">:</span>
-                <div
-                  className={`px-3 py-2 landscape:px-2.5 landscape:py-1.5 rounded-2xl flex items-center gap-1.5 ${
-                    !challengerWon ? 'bg-amber-100 ring-2 ring-amber-400' : 'game-card-soft'
-                  }`}
-                >
-                  <DiceD10Icon3D value={String(duel.opponentRoll)} className="w-6 h-6" />
-                  <span className="font-display text-lg font-extrabold text-[#172554] tabular-nums">
-                    {duel.opponentRoll}
-                  </span>
-                </div>
-              </div>
-
+          <div className="mt-4 space-y-2">
+            {prompt.options.map((opt) => (
               <button
+                key={opt.id}
                 type="button"
-                onClick={onContinueBattleDuel}
-                className="game-btn game-btn-coral min-h-[48px] landscape:min-h-[44px] px-5 landscape:px-4 rounded-2xl font-display font-extrabold text-sm flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                onClick={() => onChooseInteractiveEvent(opt.id)}
+                className={`game-btn w-full min-h-[48px] px-4 rounded-2xl font-display font-extrabold text-sm flex items-center justify-between gap-2 cursor-pointer ${
+                  opt.tone === 'star'
+                    ? 'game-btn-gold'
+                    : opt.tone === 'negative'
+                      ? 'game-btn-coral'
+                      : 'game-btn-sky'
+                }`}
               >
-                <CheckBadgeIcon3D className="w-5 h-5" />
-                <span>繼續</span>
+                <span className="truncate">{opt.label}</span>
+                <span className="text-[13px] font-extrabold opacity-90 shrink-0">
+                  {opt.badgeText}
+                </span>
               </button>
-              </div>
-            </div>
-          ) : (
-            <button
-              type="button"
-              disabled={duelRolling}
-              onClick={onRollBattleDuel}
-              className={`game-btn game-btn-gold mt-3 landscape:mt-2.5 w-full min-h-[50px] landscape:min-h-[46px] rounded-2xl font-display font-extrabold text-base flex items-center justify-center gap-2 ${
-                duelRolling ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer'
-              }`}
-            >
-              <DiceD10Icon3D value={duelRolling ? String(duelTicker) : '10'} className="w-6 h-6" />
-              <span>{duelRolling ? '對決擲骰中' : '擲出對決骰'}</span>
-            </button>
-          )}
+            ))}
+          </div>
         </div>
       </div>
     );
   }
+
+  // 6. Battle duel: no modal (duel ceremony + banners in App/overlay).
 
   // 7.5 Round Results Modal
   if (match.phase === 'round-results') {

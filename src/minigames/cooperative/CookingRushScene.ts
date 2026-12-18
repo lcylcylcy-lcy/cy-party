@@ -247,27 +247,119 @@ export function createCookingRushScene(options: {
   ];
   const actors = arena.spawnActors(participants, spawnCoords, 0.9);
 
-  // Floating carry item prop above each chef
-  const carryMeshes = new Map<string, { group: THREE.Group; mat: THREE.MeshStandardMaterial }>();
-  const propGeo = arena.trackGeometry(new THREE.SphereGeometry(0.28, 12, 10));
-  actors.forEach((actor) => {
+  // Held-item models carried on a tray in front of the chef's chest.
+  // The tray is a child of actor.group, so it follows movement AND heading:
+  // you can always see at a glance who is holding dough / a strawberry / cake.
+  type HeldKind = Exclude<CarryKind, 'none'>;
+  interface CarryVisual {
+    group: THREE.Group;
+    models: Record<HeldKind, THREE.Group>;
+    popTimer: number;
+    phase: number;
+  }
+  function makeBerryModel(): THREE.Group {
     const g = new THREE.Group();
-    const mat = arena.trackMaterial(new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.25 }));
-    const mesh = new THREE.Mesh(propGeo, mat);
-    g.add(mesh);
-    g.position.y = 1.65;
+    const body = sphere(arena, 0.3, '#FF2E54', 0, 0.1, 0, 0.3);
+    body.scale.set(0.94, 1.16, 0.94);
+    const tip = cone(arena, 0.19, 0.34, '#E11D48', 0, -0.2, 0, 12);
+    tip.rotation.z = Math.PI; // point down = strawberry silhouette
+    const leaves = cone(arena, 0.27, 0.24, '#22C55E', 0, 0.44, 0, 8);
+    leaves.rotation.z = Math.PI;
+    leaves.scale.y = 0.75;
+    const stem = cyl(arena, 0.035, 0.045, 0.26, '#15803D', 0.05, 0.58, 0, 6, 0.7);
+    stem.rotation.z = -0.35;
+    g.add(body, tip, leaves, stem);
+    // pale seed dots on the front face
+    for (const [sx, sy] of [[-0.14, 0.22], [0.13, 0.18], [0, 0.02], [-0.16, -0.05], [0.16, -0.08]] as const) {
+      const seed = sphere(arena, 0.035, '#FFE4E6', sx, sy, 0.26, 0.4);
+      seed.castShadow = false;
+      g.add(seed);
+    }
+    return g;
+  }
+  function makeDoughModel(): THREE.Group {
+    const g = new THREE.Group();
+    const lump = sphere(arena, 0.34, '#FDE68A', 0, 0.02, 0, 0.85);
+    lump.scale.set(1.18, 0.62, 1.0);
+    const flour = sphere(arena, 0.23, '#FFF7ED', -0.05, 0.17, 0.02, 0.95);
+    flour.scale.set(1.1, 0.34, 0.95);
+    flour.castShadow = false;
+    g.add(lump, flour);
+    for (const [bx, bz] of [[0.26, 0.16], [-0.3, -0.12]] as const) {
+      const bump = sphere(arena, 0.13, '#FCD34D', bx, -0.02, bz, 0.85);
+      bump.scale.y = 0.7;
+      g.add(bump);
+    }
+    // little rolling pin resting in front of the dough
+    const pin = cyl(arena, 0.065, 0.065, 0.72, '#E7C08A', 0, -0.14, 0.34, 10, 0.7);
+    pin.rotation.z = Math.PI / 2;
+    g.add(pin);
+    return g;
+  }
+  function makeCakeModel(): THREE.Group {
+    const g = new THREE.Group();
+    g.add(cyl(arena, 0.36, 0.3, 0.24, '#F9A8D4', 0, 0.0, 0, 18, 0.5));
+    g.add(cyl(arena, 0.28, 0.32, 0.2, '#FFF7ED', 0, 0.21, 0, 18, 0.5));
+    const icing = torus(arena, 0.27, 0.055, '#FF2E54', 0, 0.32, 0);
+    icing.rotation.x = Math.PI / 2;
+    g.add(icing, sphere(arena, 0.12, '#E11D48', 0, 0.44, 0, 0.25));
+    const leaf = cone(arena, 0.09, 0.16, '#22C55E', 0.1, 0.52, 0, 6);
+    leaf.rotation.z = -0.7;
+    g.add(leaf);
+    return g;
+  }
+  const carryVisuals = new Map<string, CarryVisual>();
+  actors.forEach((actor, i) => {
+    const g = new THREE.Group();
+    const tray = cyl(arena, 0.46, 0.36, 0.07, '#F8FAFC', 0, -0.3, 0, 20, 0.35);
+    const trayRim = torus(arena, 0.45, 0.035, '#CBD5E1', 0, -0.26, 0);
+    trayRim.rotation.x = Math.PI / 2;
+    g.add(tray, trayRim);
+    const models: Record<HeldKind, THREE.Group> = {
+      berry: makeBerryModel(),
+      dough: makeDoughModel(),
+      cake: makeCakeModel(),
+    };
+    (Object.values(models) as THREE.Group[]).forEach((m) => {
+      m.visible = false;
+      g.add(m);
+    });
+    g.position.set(0, 1.04, 0.58); // chest height, in front of the body
     g.visible = false;
     actor.group.add(g);
-    carryMeshes.set(actor.participant.playerId, { group: g, mat });
+    carryVisuals.set(actor.participant.playerId, { group: g, models, popTimer: 0, phase: i * 1.7 });
   });
+
+  // Pulsing floor rings mark where to go next (needed ingredient / ready cake).
+  const stationRingGeo = arena.trackGeometry(new THREE.RingGeometry(0.98, 1.16, 32));
+  stationRingGeo.rotateX(-Math.PI / 2);
+  const stationRings = new Map<string, { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }>();
+  for (const st of stations) {
+    const ringMat = arena.trackMaterial(
+      new THREE.MeshBasicMaterial({ color: st.color, transparent: true, opacity: 0.25, side: THREE.DoubleSide }),
+    );
+    const ring = new THREE.Mesh(stationRingGeo, ringMat);
+    ring.position.set(st.x, 0.06, st.z);
+    arena.scene.add(ring);
+    stationRings.set(st.id, { mesh: ring, mat: ringMat });
+  }
 
   const carrying = new Map<string, CarryKind>();
   const scores: Record<string, number> = {};
   const humanInputs = new Map<string, MinigameControlInput>();
   const lastActionCounts = new Map<string, number>();
 
-  let ovenHasBerry = false;
-  let ovenHasDough = false;
+  // Counts (not booleans): a second strawberry/dough can queue for the next
+  // cake instead of leaving its carrier stuck holding an unusable ingredient.
+  let ovenBerryCount = 0;
+  let ovenDoughCount = 0;
+  let statusMsg: string | null = null;
+  let statusTimer = 0;
+  const participantById = new Map(participants.map((p) => [p.playerId, p]));
+  function setStatus(msg: string, secs = 1.25): void {
+    statusMsg = msg;
+    statusTimer = secs;
+  }
   let bakedCakesReady = 0;
   let dishesServed = 0;
 
@@ -282,74 +374,125 @@ export function createCookingRushScene(options: {
 
   function updateCarryVisual(pid: string, kind: CarryKind): void {
     carrying.set(pid, kind);
-    const cm = carryMeshes.get(pid);
-    if (!cm) return;
-    if (kind === 'none') {
-      cm.group.visible = false;
-    } else {
-      cm.group.visible = true;
-      cm.mat.color.set(kind === 'berry' ? '#FF2E54' : kind === 'dough' ? '#FBBF24' : '#34D399');
+    const cv = carryVisuals.get(pid);
+    if (!cv) return;
+    (Object.entries(cv.models) as [HeldKind, THREE.Group][]).forEach(([k, m]) => {
+      m.visible = k === kind;
+    });
+    cv.group.visible = kind !== 'none';
+    if (kind !== 'none') {
+      cv.popTimer = 0.28; // pop-in so the pickup reads instantly
+      const actor = actors.find((a) => a.participant.playerId === pid);
+      if (actor) {
+        arena.spawnBurst(
+          actor.group.position.clone().add(new THREE.Vector3(0, 1.15, 0)),
+          kind === 'berry' ? '#FF2E54' : kind === 'dough' ? '#FBBF24' : '#F9A8D4',
+          7,
+        );
+      }
+    }
+  }
+
+  function tryBake(): void {
+    while (ovenBerryCount > 0 && ovenDoughCount > 0) {
+      ovenBerryCount -= 1;
+      ovenDoughCount -= 1;
+      bakedCakesReady += 1;
+      arena.spawnBurst(new THREE.Vector3(ovenSt.x, 1.35, ovenSt.z), '#FFD21F', 14);
+      setStatus(`蛋糕烤好了（${bakedCakesReady} 份）！去烤箱拿`, 1.6);
+      audioManager.play('star');
     }
   }
 
   function tryInteractStation(pid: string, px: number, pz: number): void {
     const held = carrying.get(pid) ?? 'none';
-    for (const st of stations) {
-      if (Math.hypot(px - st.x, pz - st.z) > 1.75) continue;
+    const who = participantById.get(pid);
+    const isHuman = who?.controlType === 'human';
+    const name = who?.name ?? '';
+    // Nearest station in range wins, so overlapping radii never pick wrong.
+    let st: (typeof stations)[number] | null = null;
+    let bestD = 1.75;
+    for (const cand of stations) {
+      const d = Math.hypot(px - cand.x, pz - cand.z);
+      if (d <= bestD) {
+        bestD = d;
+        st = cand;
+      }
+    }
+    if (!st) {
+      if (isHuman) setStatus('靠近攤位 / 烤箱 / 餐台再按拿取', 0.9);
+      return;
+    }
 
-      if (st.id === 'berry' && held === 'none') {
-        updateCarryVisual(pid, 'berry');
-        audioManager.play('tap');
+    if (st.id === 'berry' || st.id === 'dough') {
+      const kind: HeldKind = st.id;
+      const label = kind === 'berry' ? '草莓' : '麵糰';
+      if (held === 'cake') {
+        if (isHuman) setStatus('先把蛋糕送到餐台！', 0.9);
         return;
       }
-      if (st.id === 'dough' && held === 'none') {
-        updateCarryVisual(pid, 'dough');
-        audioManager.play('tap');
+      if (held === kind) {
+        if (isHuman) setStatus(`手上已經有${label}了`, 0.9);
         return;
       }
-      if (st.id === 'oven') {
-        if (held === 'berry' && !ovenHasBerry) {
-          ovenHasBerry = true;
-          updateCarryVisual(pid, 'none');
-          scores[pid] = (scores[pid] ?? 0) + 2;
-          audioManager.play('confirm');
-          arena.spawnBurst(new THREE.Vector3(st.x, 1.0, st.z), '#FF2E54', 8);
-          if (ovenHasBerry && ovenHasDough) {
-            ovenHasBerry = false;
-            ovenHasDough = false;
-            bakedCakesReady += 1;
-            arena.spawnBurst(new THREE.Vector3(st.x, 1.2, st.z), '#FFD21F', 12);
-          }
+      // Empty hands pick up; holding the other ingredient swaps it, so a
+      // wrong pickup is one button press to fix instead of a dead end.
+      updateCarryVisual(pid, kind);
+      audioManager.play('tap');
+      setStatus(held === 'none' ? `${name} 拿起${label}` : `${name} 換成${label}`);
+      return;
+    }
+
+    if (st.id === 'oven') {
+      if (held === 'berry' || held === 'dough') {
+        const isBerry = held === 'berry';
+        const label = isBerry ? '草莓' : '麵糰';
+        const queued = isBerry ? ovenBerryCount : ovenDoughCount;
+        if (queued >= 2) {
+          if (isHuman) setStatus(`烤箱${label}已滿，去拿另一種食材`, 1.1);
           return;
         }
-        if (held === 'dough' && !ovenHasDough) {
-          ovenHasDough = true;
-          updateCarryVisual(pid, 'none');
-          scores[pid] = (scores[pid] ?? 0) + 2;
-          audioManager.play('confirm');
-          arena.spawnBurst(new THREE.Vector3(st.x, 1.0, st.z), '#FBBF24', 8);
-          if (ovenHasBerry && ovenHasDough) {
-            ovenHasBerry = false;
-            ovenHasDough = false;
-            bakedCakesReady += 1;
-            arena.spawnBurst(new THREE.Vector3(st.x, 1.2, st.z), '#FFD21F', 12);
-          }
-          return;
-        }
-        if (held === 'none' && bakedCakesReady > 0) {
-          bakedCakesReady -= 1;
-          updateCarryVisual(pid, 'cake');
-          audioManager.play('item');
-          return;
-        }
+        if (isBerry) ovenBerryCount += 1;
+        else ovenDoughCount += 1;
+        updateCarryVisual(pid, 'none');
+        const pts = queued === 0 ? 2 : 1; // queueing helps, but pays less
+        scores[pid] = (scores[pid] ?? 0) + pts;
+        audioManager.play('confirm');
+        arena.spawnBurst(
+          new THREE.Vector3(st.x, 1.05, st.z),
+          isBerry ? '#FF2E54' : '#FBBF24',
+          9,
+        );
+        setStatus(`${name} 放入${label} +${pts}`);
+        tryBake();
+        return;
       }
-      if (st.id === 'serve' && held === 'cake') {
+      if (held === 'none' && bakedCakesReady > 0) {
+        bakedCakesReady -= 1;
+        updateCarryVisual(pid, 'cake');
+        audioManager.play('item');
+        setStatus(`${name} 拿起蛋糕，送去餐台！`);
+        return;
+      }
+      if (isHuman) {
+        setStatus(
+          held === 'cake' ? '蛋糕要送到前方餐台' : '烤箱還沒烤好，先補食材',
+          0.9,
+        );
+      }
+      return;
+    }
+
+    if (st.id === 'serve') {
+      if (held === 'cake') {
         updateCarryVisual(pid, 'none');
         scores[pid] = (scores[pid] ?? 0) + 5;
         dishesServed += 1;
         audioManager.play('celebrate');
-        arena.spawnBurst(new THREE.Vector3(st.x, 1.1, st.z), '#10B981', 12);
-        return;
+        arena.spawnBurst(new THREE.Vector3(st.x, 1.15, st.z), '#10B981', 16);
+        setStatus(`${name} 出餐成功 +5（共 ${dishesServed} 份）`, 1.5);
+      } else if (isHuman) {
+        setStatus('餐台只收烤好的蛋糕', 0.9);
       }
     }
   }
@@ -366,6 +509,13 @@ export function createCookingRushScene(options: {
     if (finished) return;
     finished = true;
     running = false;
+    callbacks.onHudUpdate({
+      timeRemainingSec: 0,
+      scores: { ...scores },
+      teamScore: Object.values(scores).reduce((a, b) => a + b, 0),
+      objectiveLabel: `完成蛋糕 ${dishesServed} 份`,
+      statusTag: `時間到！共出餐 ${dishesServed} 份`,
+    });
     callbacks.onFinish(
       participants.map((p) => ({
         playerId: p.playerId,
@@ -374,10 +524,14 @@ export function createCookingRushScene(options: {
     );
   }
 
-  arena.startLoop((_, dt) => {
+  arena.startLoop((elapsed, dt) => {
     if (finished) return;
     if (!running) return;
     timeLeft = Math.max(0, timeLeft - dt);
+    if (statusTimer > 0) {
+      statusTimer -= dt;
+      if (statusTimer <= 0) statusMsg = null;
+    }
 
     for (const actor of actors) {
       const pid = actor.participant.playerId;
@@ -400,41 +554,120 @@ export function createCookingRushScene(options: {
         }
       } else {
         const diff = actor.participant.aiDifficulty;
-        const spdMul = diff === 'hard' ? 1.0 : diff === 'normal' ? 0.85 : 0.68;
-        let goalId = 'berry';
+        const spdMul = diff === 'hard' ? 1.0 : diff === 'normal' ? 0.86 : 0.7;
+        // Team coordination: don't fetch an ingredient a teammate is already
+        // carrying or the oven already has queued; stage by the oven instead
+        // so the finished cake gets grabbed the moment it is ready.
+        let othersBerry = 0;
+        let othersDough = 0;
+        let othersCake = 0;
+        for (const [otherId, kind] of carrying) {
+          if (otherId === pid) continue;
+          if (kind === 'berry') othersBerry += 1;
+          else if (kind === 'dough') othersDough += 1;
+          else if (kind === 'cake') othersCake += 1;
+        }
+        let goalId = 'oven';
+        let staging = false;
         if (held === 'cake') goalId = 'serve';
         else if (held === 'berry' || held === 'dough') goalId = 'oven';
-        else if (bakedCakesReady > 0) goalId = 'oven';
-        else if (!ovenHasDough) goalId = 'dough';
-        else goalId = 'berry';
-
-        const st = stations.find((s) => s.id === goalId) ?? stations[0];
-        const dx = st.x - actor.group.position.x;
-        const dz = st.z - actor.group.position.z;
+        else if (bakedCakesReady > 0 && othersCake === 0) goalId = 'oven';
+        else {
+          const needBerry = ovenBerryCount === 0 && othersBerry === 0;
+          const needDough = ovenDoughCount === 0 && othersDough === 0;
+          if (needBerry && needDough) {
+            // Both missing: take whichever pantry is closer.
+            const dBerry = Math.hypot(berrySt.x - actor.group.position.x, berrySt.z - actor.group.position.z);
+            const dDough = Math.hypot(doughSt.x - actor.group.position.x, doughSt.z - actor.group.position.z);
+            goalId = dBerry <= dDough ? 'berry' : 'dough';
+          } else if (needBerry) goalId = 'berry';
+          else if (needDough) goalId = 'dough';
+          else staging = true;
+        }
+        const st = stations.find((s2) => s2.id === goalId) ?? stations[0];
+        // Approach the front face of each station instead of walking into it.
+        let gx = st.x;
+        let gz = st.z + (st.id === 'serve' ? -1.2 : 1.2);
+        if (staging) {
+          const slot = actors.indexOf(actor);
+          gx = ovenSt.x + (slot % 2 === 0 ? -1.7 : 1.7);
+          gz = ovenSt.z + 1.35;
+        }
+        const dx = gx - actor.group.position.x;
+        const dz = gz - actor.group.position.z;
         const d = Math.hypot(dx, dz) || 1;
-        mx = (dx / d) * spdMul;
-        mz = (dz / d) * spdMul;
-        if (d < 1.55) wantInteract = true;
+        if (d > 0.18) {
+          mx = (dx / d) * spdMul;
+          mz = (dz / d) * spdMul;
+        }
+        if (!staging && Math.hypot(st.x - actor.group.position.x, st.z - actor.group.position.z) < 1.6) {
+          wantInteract = true;
+        }
       }
 
-      const spd = 5.4;
-      const len = Math.hypot(mx, mz);
-      if (len > 0.05) {
-        actor.vx = (mx / len) * spd * Math.min(1, len);
-        actor.vz = (mz / len) * spd * Math.min(1, len);
-        actor.headingYaw = Math.atan2(actor.vx, actor.vz);
-      } else {
-        actor.vx *= 0.8;
-        actor.vz *= 0.8;
+      // Empty hands run fastest; a finished cake is carried carefully.
+      const spd = held === 'cake' ? 5.05 : held === 'none' ? 5.65 : 5.35;
+      const rawLen = Math.hypot(mx, mz);
+      // Analog deadzone with rescaling: gentle tilt = precise slow walk.
+      const len = rawLen <= 0.12 ? 0 : Math.min(1, (rawLen - 0.12) / 0.88);
+      let targetVx = 0;
+      let targetVz = 0;
+      if (len > 0) {
+        targetVx = (mx / rawLen) * spd * len;
+        targetVz = (mz / rawLen) * spd * len;
+        actor.headingYaw = Math.atan2(targetVx, targetVz);
       }
+      const blend = 1 - Math.exp(-11 * dt); // frame-rate independent accel
+      actor.vx += (targetVx - actor.vx) * blend;
+      actor.vz += (targetVz - actor.vz) * blend;
 
       actor.group.position.x = THREE.MathUtils.clamp(actor.group.position.x + actor.vx * dt, -HALF_W, HALF_W);
       actor.group.position.z = THREE.MathUtils.clamp(actor.group.position.z + actor.vz * dt, -HALF_D, HALF_D);
-      arena.setActorAnimation(actor, len > 0.1 ? 'run' : 'idle');
+      // Soft collision: chefs slide around counters/oven instead of through.
+      for (const st of stations) {
+        const dx = actor.group.position.x - st.x;
+        const dz = actor.group.position.z - st.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 1.04) {
+          const push = d > 0.001 ? 1.04 / d : 0;
+          actor.group.position.x = st.x + (d > 0.001 ? dx * push : 0);
+          actor.group.position.z = st.z + (d > 0.001 ? dz * push : 1.04);
+        }
+      }
+      const speedNow = Math.hypot(actor.vx, actor.vz);
+      arena.setActorAnimation(actor, speedNow > 0.55 ? 'run' : 'idle');
+
+      // Held tray pop-in, bob and sway so the ingredient stays readable.
+      const cv = carryVisuals.get(pid);
+      if (cv && cv.group.visible) {
+        if (cv.popTimer > 0) cv.popTimer = Math.max(0, cv.popTimer - dt);
+        const pop = cv.popTimer > 0 ? 1 - cv.popTimer / 0.28 : 1;
+        const ease = 1 + 2.2 * Math.pow(pop - 1, 3) + 1.2 * Math.pow(pop - 1, 2);
+        cv.group.scale.setScalar(Math.max(0.35, ease));
+        cv.group.position.y = 1.04 + Math.sin(elapsed * (speedNow > 0.55 ? 10 : 3.5) + cv.phase) * 0.035;
+        cv.group.rotation.z = Math.sin(elapsed * 7 + cv.phase) * 0.05 * Math.min(1, speedNow / 4);
+        cv.group.rotation.x = Math.min(1, speedNow / 5.5) * 0.1;
+      }
 
       if (wantInteract) {
         tryInteractStation(pid, actor.group.position.x, actor.group.position.z);
       }
+    }
+
+    // Guide rings: bright pulse on the station the team needs next.
+    const anyCakeCarrier = [...carrying.values()].includes('cake');
+    const anyIngredientCarrier = [...carrying.values()].some((k) => k === 'berry' || k === 'dough');
+    const ringNeed: Record<string, boolean> = {
+      berry: ovenBerryCount === 0,
+      dough: ovenDoughCount === 0,
+      oven: bakedCakesReady > 0 || anyIngredientCarrier,
+      serve: anyCakeCarrier,
+    };
+    for (const [id, ring] of stationRings) {
+      const need = ringNeed[id];
+      const pulse = 0.5 + 0.5 * Math.sin(elapsed * 5.2);
+      ring.mesh.scale.setScalar(need ? 1 + pulse * 0.1 : 1);
+      ring.mat.opacity = need ? 0.45 + pulse * 0.4 : 0.16;
     }
 
     lastHudEmit += dt;
@@ -446,10 +679,11 @@ export function createCookingRushScene(options: {
         scores: { ...scores },
         teamScore: teamTotal,
         objectiveLabel: `完成蛋糕 ${dishesServed} 份`,
-        statusTag:
-          bakedCakesReady > 0
+                statusTag:
+          statusMsg ??
+          (bakedCakesReady > 0
             ? `烤箱完成 ${bakedCakesReady} 份蛋糕！快送餐台`
-            : `烤箱：${ovenHasBerry ? '草莓✓' : '缺草莓'} · ${ovenHasDough ? '麵糰✓' : '缺麵糰'}`,
+            : `烤箱：${ovenBerryCount > 0 ? '草莓✓' : '缺草莓'} · ${ovenDoughCount > 0 ? '麵糰✓' : '缺麵糰'}`),
       });
     }
 
@@ -459,6 +693,15 @@ export function createCookingRushScene(options: {
   return {
     startPlay: () => {
       running = true;
+      // Discard action presses made during the countdown / cover screen.
+      for (const [pid, inp] of humanInputs) lastActionCounts.set(pid, inp.actionTriggerCount);
+      callbacks.onHudUpdate({
+        timeRemainingSec: MATCH_DURATION,
+        scores: { ...scores },
+        teamScore: 0,
+        objectiveLabel: '完成蛋糕 0 份',
+        statusTag: '拿草莓和麵糰放進烤箱！',
+      });
     },
     resumeAfterHandoff: () => {},
     setHumanInput: (playerId, input) => {
