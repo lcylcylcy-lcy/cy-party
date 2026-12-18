@@ -51,10 +51,20 @@ const GAME_SECONDS = 75;
 const TURN_SECONDS = 12; // per-turn limit: nobody can stall the clock
 
 /** Fisher-Yates shuffle: every arrangement equally likely, pairs stay intact. */
-function shuffledDeck(): SymbolMeta[] {
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function shuffledDeck(rand: () => number = Math.random): SymbolMeta[] {
   const deck = [...CARD_SYMBOLS, ...CARD_SYMBOLS];
   for (let i = deck.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(rand() * (i + 1));
     [deck[i], deck[j]] = [deck[j], deck[i]];
   }
   return deck;
@@ -266,8 +276,11 @@ export function createMemoryFlipScene(options: {
   participants: MinigameParticipant[];
   settings: GameSettings;
   callbacks: MinigameSceneCallbacks;
+  seed?: number;
+  localPlayerId?: string | null;
 }): MinigameSceneHandle {
   const { container, participants, settings, callbacks } = options;
+  const seededRand = options.seed !== undefined ? mulberry32(options.seed) : Math.random;
   const arena = new MinigameArenaBase({
     container,
     settings,
@@ -367,7 +380,7 @@ export function createMemoryFlipScene(options: {
   });
 
   // Build 20 shuffled 3D cards (4 cols x 5 rows); fresh random order every game
-  const deckSymbols = shuffledDeck();
+  const deckSymbols = shuffledDeck(seededRand);
   const backTex = arena.trackTexture(createCardBackTexture());
   const cardBackMat = arena.trackMaterial(
     new THREE.MeshStandardMaterial({ map: backTex, roughness: 0.3 }),
@@ -501,7 +514,7 @@ export function createMemoryFlipScene(options: {
   let memorizationTimer = MEMORIZE_SECONDS;
   let inMemorizePhase = true;
   // Random starting player each game so nobody always goes first
-  let activeTurnIdx = Math.floor(Math.random() * participants.length);
+  let activeTurnIdx = Math.floor(seededRand() * participants.length);
   let luckyTarget: SymbolMeta = CARD_SYMBOLS[0];
   let firstPick: Card3D | null = null;
   let secondPick: Card3D | null = null;
@@ -604,7 +617,9 @@ export function createMemoryFlipScene(options: {
     if (!card) return;
 
     const currentP = participants[activeTurnIdx];
-    if (inMemorizePhase) {
+    if (options.localPlayerId && currentP?.playerId !== options.localPlayerId) {
+      denyTap(card, `還沒輪到你，等 ${currentP?.name ?? '對手'} 翻完`);
+    } else if (inMemorizePhase) {
       denyTap(card, '記憶階段，先記住牌面位置！');
     } else if (!currentP || currentP.controlType !== 'human') {
       denyTap(card, `還沒輪到你，等 ${currentP?.name ?? '對手'} 翻完`);
@@ -615,6 +630,7 @@ export function createMemoryFlipScene(options: {
     } else if (card.faceUp) {
       denyTap(card, '這張已經翻開了，選另一張！');
     } else {
+      callbacks.onCardTap?.(idx);
       handleSelectCard(card);
     }
   };
@@ -854,6 +870,14 @@ export function createMemoryFlipScene(options: {
       });
     },
     resumeAfterHandoff: () => {},
+    tapCard: (cardIndex: number) => {
+      // Remote (online guest) tap applied on the host's authoritative scene.
+      if (!running || finished || inMemorizePhase) return;
+      const currentP = participants[activeTurnIdx];
+      if (!currentP || currentP.controlType !== 'human') return;
+      const card = cards[cardIndex];
+      if (card) handleSelectCard(card);
+    },
     setHumanInput: () => {
       // Uses direct 3D card pointer raycasting
     },
