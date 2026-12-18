@@ -60,6 +60,7 @@ export type MatchPhase =
   | 'star-shop-prompt'
   | 'tile-resolving'
   | 'item-shop'
+  | 'thief-shop'
   | 'event-modal'
   | 'battle-duel'
   | 'minigame-intermission'
@@ -167,6 +168,11 @@ export interface RankedMatchResult {
 }
 
 const MAX_INVENTORY = 3;
+
+/** Thief shop （神秘糖果工廠黑市）: coin steal is free, star steal costs 40. */
+export const THIEF_STAR_PRICE = 40;
+export const THIEF_COIN_MIN = 5;
+export const THIEF_COIN_MAX = 15;
 const PASS_START_BONUS = 5;
 
 /**
@@ -668,7 +674,14 @@ export class MatchEngine {
   static useItemBeforeRoll(
     state: MatchState,
     itemId: string,
-  ): { nextState: MatchState; teleportedToTileId?: string } {
+    targetPlayerId?: string,
+  ): {
+    nextState: MatchState;
+    teleportedToTileId?: string;
+    /** position-swap: the opponent whose tile was swapped with */
+    swappedWithPlayerId?: string;
+    swappedToTileId?: string;
+  } {
     if (state.phase !== 'waiting-roll') return { nextState: state };
     const player = MatchEngine.getCurrentPlayer(state);
     const idx = player.inventory.indexOf(itemId);
@@ -714,6 +727,8 @@ export class MatchEngine {
     let nextTileId = player.currentTileId;
     let notice: MatchOutcomeNotice;
     let teleportedToTileId: string | undefined;
+    let swappedWithPlayerId: string | undefined;
+    let swappedToTileId: string | undefined;
 
     if (itemId === 'double-dice') {
       nextEffects.diceMode = 'double';
@@ -838,6 +853,34 @@ export class MatchEngine {
         description: `乘著星光飛往距離星星商店更近的「${destTile?.name ?? '目的地'}」！`,
         tone: 'star',
       };
+    } else if (itemId === 'position-swap') {
+      const opponents = workingPlayers.filter((p) => p.config.id !== player.config.id);
+      // Explicit target wins; otherwise swap with the leader
+      // (most stars, then most coins) — the classic comeback play.
+      const target =
+        opponents.find((p) => p.config.id === targetPlayerId) ??
+        [...opponents].sort((a, b) => b.stars - a.stars || b.coins - a.coins)[0];
+      if (target) {
+        const myTileId = player.currentTileId;
+        nextTileId = target.currentTileId;
+        swappedWithPlayerId = target.config.id;
+        swappedToTileId = target.currentTileId;
+        workingPlayers = workingPlayers.map((p) =>
+          p.config.id === target.config.id ? { ...p, currentTileId: myTileId } : p,
+        );
+        const destTile = state.board.tiles.find((t) => t.id === nextTileId);
+        notice = {
+          title: `使用道具：${itemDef.name}`,
+          description: `與 ${target.config.name} 交換位置！你站上了「${destTile?.name ?? '他的位置'}」，${target.config.name} 被換到你原本的位置！`,
+          tone: 'star',
+        };
+      } else {
+        notice = {
+          title: `使用道具：${itemDef.name}`,
+          description: '沒有對手可以交換位置。',
+          tone: 'info',
+        };
+      }
     } else {
       notice = {
         title: `使用道具：${itemDef.name}`,
@@ -874,6 +917,8 @@ export class MatchEngine {
 
     return {
       teleportedToTileId,
+      swappedWithPlayerId,
+      swappedToTileId,
       nextState: MatchEngine.syncEconomyAndRankChanges(state, rawNext),
     };
   }
@@ -1726,7 +1771,7 @@ export class MatchEngine {
         break;
       }
       case 'item-boost': {
-        const highTierPool = ['turbo-ten-dice', 'star-discount-ticket', 'warp-feather', 'double-dice'];
+        const highTierPool = ['turbo-ten-dice', 'star-discount-ticket', 'warp-feather', 'double-dice', 'position-swap'];
         if (player.inventory.length < MAX_INVENTORY) {
           const pickedId = highTierPool[Math.floor(Math.random() * highTierPool.length)];
           const picked = ItemSystem.getById(pickedId) ?? ItemSystem.pickRandomItem();
@@ -1769,6 +1814,16 @@ export class MatchEngine {
             ? '派對閃購特賣生效中，所有上架道具通通 6 折優惠！'
             : '挑選今日精選上架道具來強化下一輪攻勢吧！',
           tone: state.discountShopActive ? 'star' : 'info',
+        };
+        break;
+      }
+      case 'thief-shop': {
+        nextPhase = 'thief-shop';
+        animationHint = 'celebrate';
+        notice = {
+          title: '黑市偷竊商店',
+          description: `免費偷一位對手 ${THIEF_COIN_MIN}–${THIEF_COIN_MAX} 金幣，或花 ${THIEF_STAR_PRICE} 金幣偷 1 顆星星！`,
+          tone: 'star',
         };
         break;
       }
@@ -2095,7 +2150,7 @@ export class MatchEngine {
     }
 
     let nextMatchData = state.matchData;
-    if (tile.type !== 'normal' && tile.type !== 'shop' && tile.type !== 'star') {
+    if (tile.type !== 'normal' && tile.type !== 'shop' && tile.type !== 'thief-shop' && tile.type !== 'star') {
       const playerCoinDiff =
         (updatedPlayers[state.currentPlayerIndex]?.coins ?? player.coins) -
         (coinsBeforeById[player.config.id] ?? player.coins);
@@ -2280,6 +2335,139 @@ export class MatchEngine {
     return {
       ...state,
       phase: 'tile-resolving',
+    };
+  }
+
+  /**
+   * Thief shop resolution. One action per landing, then the turn ends.
+   * - coins: free, steal a random 5–15 from the target (capped by what
+   *   they hold).
+   * - star: pay THIEF_STAR_PRICE (40) to the shop, take 1 star from the
+   *   target. Invalid when the player cannot pay or the target has no
+   *   star — returns the state unchanged so the modal stays open.
+   * - leave: walk away.
+   * Default target: richest opponent for coins, star leader for stars.
+   */
+  static resolveThiefShop(
+    state: MatchState,
+    action: 'coins' | 'star' | 'leave',
+    targetPlayerId?: string,
+  ): {
+    nextState: MatchState;
+    victimId?: string;
+    stolenCoins?: number;
+    stoleStar?: boolean;
+  } {
+    if (state.phase !== 'thief-shop') return { nextState: state };
+    const player = MatchEngine.getCurrentPlayer(state);
+    const opponents = state.players.filter((p) => p.config.id !== player.config.id);
+
+    if (action === 'leave' || opponents.length === 0) {
+      const rawNext: MatchState = {
+        ...state,
+        phase: 'tile-resolving',
+        lastNotice: {
+          title: '黑市偷竊商店',
+          description:
+            opponents.length === 0
+              ? '沒有對手可以下手，平安離開黑市。'
+              : `${player.config.name} 決定不下手，離開黑市。`,
+          tone: 'info',
+        },
+        logs: MatchEngine.appendLog(state, `${player.config.name} 離開黑市偷竊商店`),
+      };
+      return { nextState: MatchEngine.syncEconomyAndRankChanges(state, rawNext) };
+    }
+
+    const target =
+      opponents.find((p) => p.config.id === targetPlayerId) ??
+      (action === 'star'
+        ? [...opponents].sort((a, b) => b.stars - a.stars || b.coins - a.coins)[0]
+        : [...opponents].sort((a, b) => b.coins - a.coins)[0]);
+
+    if (action === 'star' && (player.coins < THIEF_STAR_PRICE || target.stars < 1)) {
+      return { nextState: state };
+    }
+
+    let workingPlayers = state.players;
+    let workingLedger = state.ledger;
+    let stolenCoins = 0;
+    let stoleStar = false;
+    let notice: MatchOutcomeNotice;
+
+    if (action === 'coins') {
+      const amount =
+        THIEF_COIN_MIN +
+        Math.floor(Math.random() * (THIEF_COIN_MAX - THIEF_COIN_MIN + 1));
+      const tx = EconomySystem.transferCoins(
+        workingPlayers,
+        target.config.id,
+        player.config.id,
+        amount,
+        state.currentRound,
+        '黑市偷竊商店：偷金幣',
+        workingLedger,
+      );
+      workingPlayers = tx.players;
+      workingLedger = tx.ledger;
+      stolenCoins = tx.transferred;
+      notice = {
+        title: '偷竊成功！',
+        description:
+          stolenCoins > 0
+            ? `${player.config.name} 從 ${target.config.name} 身上偷走了 ${stolenCoins} 枚金幣！`
+            : `${target.config.name} 身上沒有金幣，${player.config.name} 空手而回。`,
+        tone: stolenCoins > 0 ? 'positive' : 'info',
+      };
+    } else {
+      const payRes = EconomySystem.applyCoinDelta(
+        workingPlayers,
+        player.config.id,
+        -THIEF_STAR_PRICE,
+        state.currentRound,
+        '黑市偷竊商店：偷星星費用',
+        workingLedger,
+      );
+      workingPlayers = payRes.players.map((p) => {
+        if (p.config.id === target.config.id) return { ...p, stars: Math.max(0, p.stars - 1) };
+        if (p.config.id === player.config.id) return { ...p, stars: p.stars + 1 };
+        return p;
+      });
+      workingLedger = payRes.ledger;
+      stoleStar = true;
+      notice = {
+        title: '星星被偷走了！',
+        description: `${player.config.name} 花 ${THIEF_STAR_PRICE} 金幣雇黑市高手，從 ${target.config.name} 身上偷走 1 顆星星！`,
+        tone: 'star',
+      };
+    }
+
+    const nextMatchData = MatchRecorder.recordBoardEvent(state.matchData, {
+      round: state.currentRound,
+      playerId: player.config.id,
+      playerName: player.config.name,
+      tileId: player.currentTileId,
+      tileType: 'thief-shop',
+      tileName: '黑市偷竊商店',
+      eventId: stoleStar ? 'thief-shop-star' : 'thief-shop-coins',
+      title: notice.title,
+      coinsDelta: stoleStar ? -THIEF_STAR_PRICE : stolenCoins,
+    });
+
+    const rawNext: MatchState = {
+      ...state,
+      players: workingPlayers,
+      ledger: workingLedger,
+      matchData: nextMatchData,
+      phase: 'tile-resolving',
+      lastNotice: notice,
+      logs: MatchEngine.appendLog(state, notice.description),
+    };
+    return {
+      victimId: target.config.id,
+      stolenCoins,
+      stoleStar,
+      nextState: MatchEngine.syncEconomyAndRankChanges(state, rawNext),
     };
   }
 
@@ -2986,6 +3174,16 @@ export class MatchEngine {
       shopStockIds: state.shopStock,
       blockedTileIds: state.blockedTileIds,
       opponentCoinsById,
+      opponents: opponents.map((o) => ({
+        id: o.config.id,
+        stars: o.stars,
+        coins: o.coins,
+        distToStar: BoardSystem.getDistanceBetweenTiles(
+          state.board,
+          o.currentTileId,
+          state.activeStarTileId,
+        ),
+      })),
     };
   }
 
