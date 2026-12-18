@@ -158,7 +158,7 @@ export interface MinigameSceneHandle {
   setHumanInput: (playerId: string, input: MinigameControlInput) => void;
   triggerRhythmPad?: (playerId: string, lane: RhythmLane) => void;
   /** Card-tap games: apply a remote human's card tap (host side). */
-  tapCard?: (cardIndex: number) => void;
+  tapCard?: (cardIndex: number, playerId?: string) => void;
   dispose: () => void;
 }
 

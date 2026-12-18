@@ -184,6 +184,8 @@ export default function App() {
   const onlineMatchTimerRef = useRef<number | null>(null);
   const onlineMatchPendingRef = useRef<MatchState | null>(null);
   const onlineJoystickSentRef = useRef<{ at: number; action: number }>({ at: 0, action: -1 });
+  const onlineJoystickTimerRef = useRef<number | null>(null);
+  const onlineBoardIdRef = useRef<string>('sunny-candy-island');
   const onlineReadyToggleRef = useRef<((kind: 'intro' | 'result') => boolean) | null>(null);
   const isOnlineGuest = () => onlineRef.current?.role === 'guest';
   const isOnlineHost = () => onlineRef.current?.role === 'host';
@@ -533,15 +535,31 @@ export default function App() {
             scores: initialScores,
           });
 
+          const myOnlineId =
+            onlineRef.current && matchRef.current
+              ? (matchRef.current.players.find(
+                  (pl) => pl.config.slotIndex === onlineRef.current!.mySlot,
+                )?.config.id ?? null)
+              : null;
+          // Scene-local participants: on a guest device remote humans have no
+          // local input, so let AI drive their visuals (host result counts).
+          // On the host, disconnected seats are AI-driven too.
+          const sceneParticipants = onlineRef.current
+            ? minigameSession.participants.map((pp) =>
+                pp.controlType === 'human' &&
+                ((onlineRef.current!.role === 'guest' && pp.playerId !== myOnlineId) ||
+                  (onlineRef.current!.role === 'host' &&
+                    onlineDisconnectedRef.current.has(pp.slotIndex)))
+                  ? { ...pp, controlType: 'ai' as const, aiDifficulty: 'normal' as const }
+                  : pp,
+              )
+            : minigameSession.participants;
           const handle = entry.createScene({
             container,
-            participants: minigameSession.participants,
+            participants: sceneParticipants,
             settings,
             seed: minigameSession.runKey * 7919 + 104729,
-            localPlayerId:
-              onlineRef.current && matchRef.current
-                ? (matchRef.current.players[onlineRef.current.mySlot]?.config.id ?? null)
-                : null,
+            localPlayerId: myOnlineId,
             callbacks: {
               onCardTap: (cardIndex) => {
                 if (onlineRef.current?.role === 'guest') {
@@ -1936,10 +1954,9 @@ export default function App() {
       ...partyRules,
       ...overrideRules,
     });
-    const safeBoardId = BoardProgressionService.isBoardUnlocked(
-      rawRules.boardId,
-      progressionRef.current,
-    )
+    const safeBoardId =
+      onlineRef.current?.role === 'host' ||
+      BoardProgressionService.isBoardUnlocked(rawRules.boardId, progressionRef.current)
       ? rawRules.boardId
       : 'sunny-candy-island';
     const activeRules =
@@ -2581,6 +2598,7 @@ export default function App() {
       status: 'waiting',
       notice: null,
       readySlots: onlineLobbyReadyRef.current,
+      boardId: onlineBoardIdRef.current,
     });
     onlinePeerSlotRef.current.forEach((slot, peerId) => {
       session.sendTo(peerId, {
@@ -2589,6 +2607,7 @@ export default function App() {
         mySlot: slot,
         players: roster,
         readySlots: onlineLobbyReadyRef.current,
+        boardId: onlineBoardIdRef.current,
       });
     });
   };
@@ -2677,8 +2696,8 @@ export default function App() {
     if (current) {
       const next: MatchState = {
         ...current,
-        players: current.players.map((pl, idx) =>
-          idx === slot
+        players: current.players.map((pl) =>
+          pl.config.slotIndex === slot
             ? { ...pl, config: { ...pl.config, controlType: 'ai' as const, aiDifficulty: 'normal' as const } }
             : pl,
         ),
@@ -2686,10 +2705,10 @@ export default function App() {
       updateMatch(next);
       // If it is already their turn waiting to roll, kick the AI now
       // (the waiting-roll effect keys off phase/index, not controlType).
-      if (next.phase === 'waiting-roll' && next.currentPlayerIndex === slot) {
+      if (next.phase === 'waiting-roll' && MatchEngine.getCurrentPlayer(next).config.slotIndex === slot) {
         window.setTimeout(() => {
           const latest = matchRef.current;
-          if (latest?.phase === 'waiting-roll' && latest.currentPlayerIndex === slot) {
+          if (latest?.phase === 'waiting-roll' && MatchEngine.getCurrentPlayer(latest).config.slotIndex === slot) {
             triggerAiDiceRoll(boardSessionIdRef.current, latest);
           }
         }, 800);
@@ -2712,8 +2731,8 @@ export default function App() {
     if (current) {
       updateMatch({
         ...current,
-        players: current.players.map((pl, idx) =>
-          idx === slot ? { ...pl, config: { ...pl.config, controlType: 'human' as const } } : pl,
+        players: current.players.map((pl) =>
+          pl.config.slotIndex === slot ? { ...pl, config: { ...pl.config, controlType: 'human' as const } } : pl,
         ),
       });
     }
@@ -2766,20 +2785,35 @@ export default function App() {
       case 'finalizeMatch': handleFinalizeMatch(); break;
       case 'startMinigameFromIntro': onlineReadyToggle('intro', senderSlot); break;
       case 'minigameReady': onlineReadyToggle(args[0] as 'intro' | 'result', senderSlot); break;
-      case 'minigameCardTap': minigameHandleRef.current?.tapCard?.(args[0] as number); break;
+      case 'minigameCardTap': {
+        const sender = minigameSessionRef.current?.participants.find(
+          (pp) => pp.slotIndex === senderSlot,
+        );
+        if (sender) minigameHandleRef.current?.tapCard?.(args[0] as number, sender.playerId);
+        break;
+      }
       case 'confirmMinigameHandoff': handleConfirmMinigameHandoff(); break;
       case 'continueMinigame': onlineReadyToggle('result', senderSlot); break;
-      case 'minigameJoystick':
-        if ((args[0] as string) === current?.players[senderSlot]?.config.id ||
-            minigameSessionRef.current?.participants[senderSlot]?.playerId === args[0]) {
+      case 'minigameJoystick': {
+        // Only the sender's own seat may be driven (participants are seat-
+        // ordered, but match.players is turn-order sorted: match by slot).
+        const sender = minigameSessionRef.current?.participants.find(
+          (pp) => pp.slotIndex === senderSlot,
+        );
+        if (sender && sender.playerId === args[0]) {
           handleMinigameJoystick(args[0] as string, args[1] as MinigameControlInput);
         }
         break;
-      case 'minigameRhythmPad':
-        if (minigameSessionRef.current?.participants[senderSlot]?.playerId === args[0]) {
+      }
+      case 'minigameRhythmPad': {
+        const sender = minigameSessionRef.current?.participants.find(
+          (pp) => pp.slotIndex === senderSlot,
+        );
+        if (sender && sender.playerId === args[0]) {
           handleMinigameRhythmPad(args[0] as string, args[1] as RhythmLane);
         }
         break;
+      }
       default: break;
     }
   };
@@ -2819,11 +2853,22 @@ export default function App() {
         }
         const slot = onlineHostPlayersRef.current.length;
         const incoming = msg.config as PlayerConfig;
+        // Same default color as someone in the room -> auto-assign a free
+        // one so characters stay tell-apart-able (changeable in the lobby).
+        const colorTaken = onlineHostPlayersRef.current.some(
+          (pl) => pl.colorId === incoming.colorId,
+        );
+        const color = colorTaken
+          ? pickNextUnusedColor(onlineHostPlayersRef.current)
+          : getColorOption(incoming.colorId);
         const config: PlayerConfig = {
           ...incoming,
           id: `online-player-${slot + 1}`,
           slotIndex: slot,
           controlType: 'human',
+          colorId: color.id,
+          colorHex: color.hex,
+          cosmeticIds: { ...incoming.cosmeticIds, outfitColorId: color.id },
           name: (incoming.name || `玩家 ${slot + 1}`).slice(0, 12),
         };
         onlineHostPlayersRef.current = [...onlineHostPlayersRef.current, config];
@@ -2832,6 +2877,10 @@ export default function App() {
         onlineTokenSlotRef.current.set(peerId, slot);
         audioManager.play('confirm');
         broadcastLobby();
+      } else if (msg.type === 'lobby-config') {
+        const slot = onlinePeerSlotRef.current.get(peerId);
+        if (slot === undefined || online.started) return;
+        applyOnlineLobbyConfig(slot, msg as { name?: unknown; colorId?: unknown; characterId?: unknown }, peerId);
       } else if (msg.type === 'lobby-ready') {
         const slot = onlinePeerSlotRef.current.get(peerId);
         if (slot === undefined || online.started) return;
@@ -2859,9 +2908,13 @@ export default function App() {
           status: 'waiting',
           notice: null,
           readySlots: (msg.readySlots as boolean[] | undefined) ?? [],
+          boardId: (msg.boardId as string | undefined) ?? 'sunny-candy-island',
         });
         break;
       }
+      case 'notice':
+        setOnlineNotice(msg.message as string);
+        break;
       case 'kicked':
         setOnlineNotice('你已被房主移出房間');
         leaveOnlineRoom(false);
@@ -2955,6 +3008,7 @@ export default function App() {
       },
     });
     onlineSessionRef.current = session;
+    onlineBoardIdRef.current = partyRulesRef.current.boardId;
     onlineRef.current = { role: 'host', roomCode, mySlot: 0, started: false };
     onlineLobbyReadyRef.current = [true];
     onlineDisconnectedRef.current = new Set();
@@ -3044,14 +3098,99 @@ export default function App() {
     onlineHostPlayersRef.current = roster;
     onlineMinigameReadyRef.current = new Set();
     onlineRef.current = { ...online, started: true };
-    onlineSessionRef.current?.broadcast({ type: 'start', players: roster });
+    onlineSessionRef.current?.broadcast({
+      type: 'start', players: roster, boardId: onlineBoardIdRef.current,
+    });
     setOnlineLobby(null);
-    startNewBoardMatch(roster);
+    startNewBoardMatch(roster, { boardId: onlineBoardIdRef.current });
     // First authoritative snapshot (startNewBoardMatch already broadcast via
     // updateMatch because started=true; send again for safety).
     if (matchRef.current) {
       onlineSessionRef.current?.broadcast({ type: 'match', state: matchRef.current });
     }
+  };
+
+  /** Host: apply a lobby appearance change (name / color / character). */
+  const applyOnlineLobbyConfig = (
+    slot: number,
+    patch: { name?: unknown; colorId?: unknown; characterId?: unknown },
+    peerId?: string,
+  ) => {
+    const roster = onlineHostPlayersRef.current;
+    const current = roster[slot];
+    if (!current) return;
+    let next: PlayerConfig = { ...current };
+    if (typeof patch.name === 'string' && patch.name.trim()) {
+      next = { ...next, name: patch.name.trim().slice(0, 12) };
+    }
+    if (typeof patch.colorId === 'string') {
+      const taken = roster.some((pl, idx) => idx !== slot && pl.colorId === patch.colorId);
+      if (taken) {
+        if (peerId) {
+          onlineSessionRef.current?.sendTo(peerId, {
+            type: 'notice', message: '這個顏色已經有人用了，換一個吧',
+          });
+        } else {
+          setOnlineNotice('這個顏色已經有人用了，換一個吧');
+        }
+      } else {
+        const color = getColorOption(patch.colorId);
+        next = {
+          ...next, colorId: color.id, colorHex: color.hex,
+          cosmeticIds: { ...next.cosmeticIds, outfitColorId: color.id },
+        };
+      }
+    }
+    if (typeof patch.characterId === 'string') {
+      const preset = getCharacterPreset(patch.characterId);
+      next = {
+        ...next, characterId: preset.id,
+        cosmeticIds: { ...preset.defaultCosmetics, outfitColorId: next.colorId },
+      };
+    }
+    onlineHostPlayersRef.current = roster.map((pl, idx) => (idx === slot ? next : pl));
+    broadcastLobby();
+  };
+
+  /** Lobby: change my own name/color/character (host direct, guest via host). */
+  const updateMyOnlineLobbyConfig = (patch: {
+    name?: string; colorId?: string; characterId?: string;
+  }) => {
+    const online = onlineRef.current;
+    if (!online || online.started) return;
+    // Persist to my local P1 profile too.
+    setPlayers((prev) => {
+      if (!prev[0]) return prev;
+      let mine: PlayerConfig = { ...prev[0] };
+      if (patch.name?.trim()) mine = { ...mine, name: patch.name.trim().slice(0, 12) };
+      if (patch.colorId) {
+        const color = getColorOption(patch.colorId);
+        mine = {
+          ...mine, colorId: color.id, colorHex: color.hex,
+          cosmeticIds: { ...mine.cosmeticIds, outfitColorId: color.id },
+        };
+      }
+      if (patch.characterId) {
+        const preset = getCharacterPreset(patch.characterId);
+        mine = {
+          ...mine, characterId: preset.id,
+          cosmeticIds: { ...preset.defaultCosmetics, outfitColorId: mine.colorId },
+        };
+      }
+      const nextPlayers = [mine, ...prev.slice(1)];
+      StorageService.savePlayers(nextPlayers);
+      return nextPlayers;
+    });
+    if (online.role === 'host') applyOnlineLobbyConfig(0, patch);
+    else onlineSessionRef.current?.sendToHost({ type: 'lobby-config', ...patch });
+  };
+
+  /** Host picks the map in the lobby; everyone sees it before starting. */
+  const selectOnlineBoard = (boardId: string) => {
+    if (onlineRef.current?.role !== 'host' || onlineRef.current.started) return;
+    if (!BoardRegistry.hasBoard(boardId)) return;
+    onlineBoardIdRef.current = boardId;
+    broadcastLobby();
   };
 
   const toggleOnlineLobbyReady = () => {
@@ -3266,19 +3405,46 @@ export default function App() {
           onStartFromIntro={wrapOnline('startMinigameFromIntro', handleStartMinigameFromIntro)}
           onConfirmHandoff={wrapOnline('confirmMinigameHandoff', handleConfirmMinigameHandoff)}
           onJoystickInput={(playerId, input) => {
+            const online = onlineRef.current;
+            if (online && match) {
+              const myId = match.players.find(
+                (pl) => pl.config.slotIndex === online.mySlot,
+              )?.config.id;
+              if (playerId !== myId) return; // never drive someone else
+            }
             handleMinigameJoystick(playerId, input);
-            if (onlineRef.current?.role === 'guest') {
-              const now = Date.now();
-              const actionChanged = input.actionTriggerCount !== onlineJoystickSentRef.current.action;
-              if (actionChanged || now - onlineJoystickSentRef.current.at >= 60) {
-                onlineJoystickSentRef.current = { at: now, action: input.actionTriggerCount };
+            if (online?.role === 'guest') {
+              const send = () => {
+                onlineJoystickSentRef.current = {
+                  at: Date.now(), action: input.actionTriggerCount,
+                };
                 onlineSessionRef.current?.sendToHost({
                   type: 'action', name: 'minigameJoystick', args: [playerId, input],
                 });
+              };
+              const now = Date.now();
+              const actionChanged = input.actionTriggerCount !== onlineJoystickSentRef.current.action;
+              const released = input.moveX === 0 && input.moveY === 0;
+              if (onlineJoystickTimerRef.current !== null) {
+                window.clearTimeout(onlineJoystickTimerRef.current);
+                onlineJoystickTimerRef.current = null;
+              }
+              if (actionChanged || released || now - onlineJoystickSentRef.current.at >= 50) {
+                send();
+              } else {
+                // Trailing send so the final stick position always lands.
+                onlineJoystickTimerRef.current = window.setTimeout(send, 55);
               }
             }
           }}
           onRhythmPadTap={(playerId, lane) => {
+            const online = onlineRef.current;
+            if (online && match) {
+              const myId = match.players.find(
+                (pl) => pl.config.slotIndex === online.mySlot,
+              )?.config.id;
+              if (playerId !== myId) return;
+            }
             handleMinigameRhythmPad(playerId, lane);
             if (onlineRef.current?.role === 'guest') {
               onlineSessionRef.current?.sendToHost({
@@ -3289,7 +3455,9 @@ export default function App() {
           onContinueResult={wrapOnline('continueMinigame', handleContinueMinigame)}
           localPlayerId={
             onlineRef.current && match
-              ? (match.players[onlineRef.current.mySlot]?.config.id ?? null)
+              ? (match.players.find(
+                  (pl) => pl.config.slotIndex === onlineRef.current!.mySlot,
+                )?.config.id ?? null)
               : null
           }
           onlineReady={onlineRef.current?.started ? {
@@ -3429,6 +3597,8 @@ export default function App() {
                       onJoinRoom={(code) => void joinOnlineRoom(code)}
                       onStartGame={startOnlineGame}
                       onToggleReady={toggleOnlineLobbyReady}
+                      onUpdateMyConfig={updateMyOnlineLobbyConfig}
+                      onSelectBoard={selectOnlineBoard}
                       onKick={kickOnlinePlayer}
                       onLeave={() => leaveOnlineRoom()}
                       onBack={() => handleNavigate('main-menu')}

@@ -870,11 +870,12 @@ export function createMemoryFlipScene(options: {
       });
     },
     resumeAfterHandoff: () => {},
-    tapCard: (cardIndex: number) => {
+    tapCard: (cardIndex: number, playerId?: string) => {
       // Remote (online guest) tap applied on the host's authoritative scene.
       if (!running || finished || inMemorizePhase) return;
       const currentP = participants[activeTurnIdx];
       if (!currentP || currentP.controlType !== 'human') return;
+      if (playerId && currentP.playerId !== playerId) return;
       const card = cards[cardIndex];
       if (card) handleSelectCard(card);
     },

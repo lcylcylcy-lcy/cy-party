@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import type { PlayerConfig } from '../players/types';
+import { CHARACTER_PRESETS, PLAYER_COLORS } from '../players/PlayerManager';
+import { BoardRegistry } from '../board/BoardRegistry';
 import { PlayerBadgeAvatar } from './GameIcons';
 
 export interface OnlineLobbyState {
@@ -12,6 +14,8 @@ export interface OnlineLobbyState {
   notice: string | null;
   /** Ready flag per slot (host counts as ready). */
   readySlots?: boolean[];
+  /** Host-selected map, synced to everyone in the lobby. */
+  boardId?: string;
 }
 
 interface OnlineLobbyScreenProps {
@@ -21,6 +25,8 @@ interface OnlineLobbyScreenProps {
   onJoinRoom: (code: string) => void;
   onStartGame: (fillAi: boolean) => void;
   onToggleReady?: () => void;
+  onUpdateMyConfig?: (patch: { name?: string; colorId?: string; characterId?: string }) => void;
+  onSelectBoard?: (boardId: string) => void;
   onKick?: (slot: number) => void;
   onLeave: () => void;
   onBack: () => void;
@@ -33,6 +39,8 @@ export function OnlineLobbyScreen({
   onJoinRoom,
   onStartGame,
   onToggleReady,
+  onUpdateMyConfig,
+  onSelectBoard,
   onKick,
   onLeave,
   onBack,
@@ -201,6 +209,98 @@ export function OnlineLobbyScreen({
               <div className="rounded-2xl border-2 border-dashed border-slate-300 px-3 py-2 text-center text-[13px] font-bold text-slate-500">
                 等待朋友加入…（{lobby.players.length}/4）
               </div>
+            )}
+          </div>
+
+          {/* My appearance + map (host picks map, everyone picks own look) */}
+          <div className="rounded-2xl bg-white/85 px-3 py-3 shadow-sm flex flex-col gap-2.5">
+            <div className="text-[13px] font-extrabold text-[#172554]">我的角色</div>
+            <div className="flex items-center gap-2">
+              <span className="text-[12px] font-extrabold text-slate-500 w-10 shrink-0">名字</span>
+              <input
+                key={lobby.players[lobby.mySlot]?.name ?? ''}
+                defaultValue={lobby.players[lobby.mySlot]?.name ?? ''}
+                maxLength={12}
+                onBlur={(e) => {
+                  const v = e.target.value.trim();
+                  if (v && v !== lobby.players[lobby.mySlot]?.name) {
+                    onUpdateMyConfig?.({ name: v });
+                  }
+                }}
+                className="flex-1 min-w-0 min-h-[40px] rounded-xl border-2 border-slate-200 bg-white px-2.5 font-extrabold text-[#172554] outline-none focus:border-[#1689FF]"
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-[12px] font-extrabold text-slate-500 w-10 shrink-0">顏色</span>
+              <div className="flex flex-wrap gap-1.5">
+                {PLAYER_COLORS.map((c) => {
+                  const mine = lobby.players[lobby.mySlot]?.colorId === c.id;
+                  const taken = lobby.players.some(
+                    (pl, idx) => idx !== lobby.mySlot && pl.colorId === c.id,
+                  );
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      disabled={taken}
+                      title={taken ? `${c.name}（有人用了）` : c.name}
+                      onClick={() => onUpdateMyConfig?.({ colorId: c.id })}
+                      className={`w-9 h-9 rounded-full border-[3px] active:scale-95 disabled:opacity-25 ${
+                        mine ? 'border-[#172554] scale-110' : 'border-white shadow'
+                      }`}
+                      style={{ backgroundColor: c.hex }}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-[12px] font-extrabold text-slate-500 w-10 shrink-0">造型</span>
+              <div className="flex flex-wrap gap-1.5">
+                {CHARACTER_PRESETS.map((preset) => {
+                  const mine = lobby.players[lobby.mySlot]?.characterId === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => onUpdateMyConfig?.({ characterId: preset.id })}
+                      className={`min-h-[36px] px-2.5 rounded-xl text-[12px] font-extrabold active:scale-[0.97] ${
+                        mine
+                          ? 'bg-[#172554] text-white'
+                          : 'bg-slate-100 text-[#172554]'
+                      }`}
+                    >
+                      {preset.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="flex items-start gap-2">
+              <span className="text-[12px] font-extrabold text-slate-500 w-10 shrink-0 pt-2">地圖</span>
+              <div className="flex flex-wrap gap-1.5">
+                {BoardRegistry.getAllBoards().map((board) => {
+                  const selected = (lobby.boardId ?? 'sunny-candy-island') === board.id;
+                  return (
+                    <button
+                      key={board.id}
+                      type="button"
+                      disabled={lobby.role !== 'host'}
+                      onClick={() => onSelectBoard?.(board.id)}
+                      className={`min-h-[36px] px-2.5 rounded-xl text-[12px] font-extrabold active:scale-[0.97] disabled:active:scale-100 ${
+                        selected
+                          ? 'bg-[#FF2E54] text-white'
+                          : 'bg-slate-100 text-[#172554] disabled:opacity-60'
+                      }`}
+                    >
+                      {board.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            {lobby.role !== 'host' && (
+              <div className="text-[11px] font-bold text-slate-500">地圖由房主選擇，選好會同步顯示在這裡。</div>
             )}
           </div>
 

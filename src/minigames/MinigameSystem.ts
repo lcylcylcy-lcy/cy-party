@@ -80,9 +80,15 @@ export class MinigameSystem {
   }
 
   static toParticipants(configs: PlayerConfig[]): MinigameParticipant[] {
-    return configs.map((c, idx) => ({
+    // Seat order, NOT array order: after the turn-order roll match.players
+    // is sorted by roll value, so array index != seat. Participants must be
+    // keyed by config.slotIndex (joystick corner / spawn / online routing),
+    // otherwise online players control someone else's character.
+    return [...configs]
+      .sort((a, b) => a.slotIndex - b.slotIndex)
+      .map((c) => ({
       playerId: c.id,
-      slotIndex: idx,
+      slotIndex: c.slotIndex,
       name: c.name,
       colorHex: c.colorHex,
       controlType: c.controlType,
