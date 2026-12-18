@@ -288,6 +288,45 @@ export function applyCharacterOutfit(
       makeMat('#FFE3D3', 0.55), [0, -0.44, 0.07], [0, 0, 0], [0.9, 0.94, 0.88]);
     addShellFace({ y: -0.44, z: 0.435 });
   };
+  // Hood with a REAL face opening (caterpillar / shark onesies): a single
+  // shell with a front wedge cut out so the character's own face shows,
+  // finished with a smooth rim tube fused along each cut edge. One garment,
+  // no face window frame, no painted-on face.
+  const doubleSide = (mat: THREE.Material): THREE.Material => {
+    const clone = mat.clone();
+    clone.side = THREE.DoubleSide;
+    materials.push(clone);
+    return clone;
+  };
+  let showCharacterFace = false;
+  const addFaceOpeningHood = (
+    mat: THREE.Material,
+    opts: { radius?: number; gapHalfAngle?: number; rimMat?: THREE.Material } = {},
+  ) => {
+    const r = opts.radius ?? 0.5;
+    const gap = opts.gapHalfAngle ?? 0.95;
+    // Sphere phi: front (+z) is phi = PI/2, so start past the gap.
+    const shellGeo = track(new THREE.SphereGeometry(
+      r, 40, 30, Math.PI / 2 + gap, Math.PI * 2 - gap * 2));
+    addMesh(hatMount, shellGeo, doubleSide(mat), [0, -0.42, -0.02], [0, 0, 0], [1.04, 1.06, 1.0]);
+    // Rim tubes along both meridian cut edges, fused into the shell.
+    [-1, 1].forEach((side) => {
+      const phi = Math.PI / 2 + side * gap;
+      const pts: THREE.Vector3[] = [];
+      for (let i = 0; i <= 14; i++) {
+        const theta = 0.1 + (i / 14) * (Math.PI - 0.2);
+        pts.push(new THREE.Vector3(
+          -r * 1.04 * Math.cos(phi) * Math.sin(theta),
+          -0.42 + r * 1.06 * Math.cos(theta),
+          -0.02 + r * Math.sin(phi) * Math.sin(theta),
+        ));
+      }
+      const rimGeo = track(new THREE.TubeGeometry(
+        new THREE.CatmullRomCurve3(pts), 28, 0.042, 10));
+      addMesh(hatMount, rimGeo, opts.rimMat ?? mat);
+    });
+    showCharacterFace = true;
+  };
   // Continuous onesie body: one lathe from collar to below the hips,
   // same-material sleeves/legs/mittens/feet, optional flush belly panel.
   const addOnesie = (
@@ -983,6 +1022,14 @@ export function applyCharacterOutfit(
       crustMat, [0, -0.36, 0.02], [0, Math.PI / 2, 0], [1, 1, 1]);
     addMesh(hatMount, track(new THREE.TorusGeometry(0.4, 0.032, 10, 36, Math.PI)),
       crustLight, [0, -0.35, 0.02], [0, Math.PI / 2, 0]);
+    // Crimped pleats fused along the seam, like a real dumpling edge.
+    const pleatGeo = track(new THREE.SphereGeometry(0.052, 14, 12));
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 8) * Math.PI;
+      addMesh(hatMount, pleatGeo, i % 2 ? crustLight : crustMat,
+        [0, -0.36 + Math.sin(a) * 0.42, 0.02 + Math.cos(a) * 0.4],
+        [a, 0, 0], [0.55, 1, 1]);
+    }
     addShellFace({ z: 0.45 });
     hatMount.rotation.set(0, 0, 0);
   } else if (hatId === 'oyster-baby-hood') {
@@ -1152,47 +1199,60 @@ export function applyCharacterOutfit(
     });
     addMesh(torsoMount, flatTorusGeo(0.165, 0.024), mainMat, [0, 0.42, 0]);
   } else if (outfitId === 'shark-suit') {
-    // One-piece shark onesie: whole head is the plush shark head (face
-    // painted on, teeth fused around the muzzle), body flows into it.
-    const plushBlue = makeMat('#6FA8D8', 0.85);
-    const plushDark = makeMat('#4E84B8', 0.85);
-    addFullHead(plushBlue, [1.06, 1.05, 1.03]);
-    // White muzzle fused into the lower face.
-    addMesh(hatMount, track(new THREE.SphereGeometry(0.34, 28, 20)), trimMat,
-      [0, -0.56, 0.18], [0, 0, 0], [0.95, 0.72, 0.82]);
-    // Teeth as one fused band under the muzzle line.
-    const toothGeo = track(new THREE.ConeGeometry(0.032, 0.09, 8));
-    for (let i = 0; i < 7; i++) {
-      const t = i / 6 - 0.5;
+    // Restore li's photo: dusty-blue plush shark onesie, hood with a face
+    // opening ringed by white teeth, fin + shark eyes on the hood, white
+    // belly with a button row, blue mitten flippers.
+    const plushBlue = makeFabric('#5B93C4');
+    const plushDark = makeFabric('#41719E');
+    addFaceOpeningHood(plushBlue, { radius: 0.505, gapHalfAngle: 0.92 });
+    // White teeth fused around the opening rim, pointing inward.
+    const toothGeo = track(new THREE.ConeGeometry(0.034, 0.1, 8));
+    for (let i = 0; i < 13; i++) {
+      const a = Math.PI * (0.08 + (i / 12) * 0.84); // top arc, side to side
       addMesh(hatMount, toothGeo, trimMat,
-        [t * 0.42, -0.68 + Math.abs(t) * 0.1, 0.42 - Math.abs(t) * 0.14],
-        [0.25, 0, Math.PI + t * 0.5], [1, 1, 0.55]);
+        [Math.cos(a) * 0.395, -0.42 + Math.sin(a) * 0.47, 0.27 + Math.sin(a) * 0.05],
+        [0.15, 0, a + Math.PI / 2], [1, 1, 0.55]);
     }
-    addShellFace({ y: -0.36, z: 0.455, mouth: 'none' });
-    addMesh(hatMount, finGeo(0.16, 0.22, 0.05), plushDark, [0, 0.02, -0.16], [-0.25, Math.PI / 2, 0]);
+    // Shark eyes + nostrils on the hood, above the opening.
+    [-1, 1].forEach((side) => {
+      addMesh(hatMount, track(new THREE.SphereGeometry(0.038, 14, 12)), faceDarkMat,
+        [side * 0.33, -0.14, 0.33], [0, side * 0.5, 0], [0.9, 1.1, 0.5]);
+      addMesh(hatMount, track(new THREE.SphereGeometry(0.016, 10, 8)), plushDark,
+        [side * 0.12, -0.03, 0.42], [0, 0, 0], [1, 0.7, 0.5]);
+      // Gill slit fused into each side of the hood.
+      addMesh(hatMount, track(new THREE.TorusGeometry(0.13, 0.014, 8, 20, Math.PI * 0.8)),
+        plushDark, [side * 0.47, -0.42, 0.1], [0, side * Math.PI / 2, Math.PI * 0.6]);
+    });
+    // Dorsal fin growing out of the top of the hood.
+    addMesh(hatMount, finGeo(0.17, 0.24, 0.05), plushDark, [0, 0.04, -0.14], [-0.3, Math.PI / 2, 0]);
     hatMount.rotation.set(0, 0, 0);
     addOnesie(plushBlue, { bellyMat: trimMat, cuffMat: plushDark });
+    // Button row down the white belly, as in the photo.
+    addButton(torsoMount, [0, 0.34, 0.285], makeMat('#DCE9F5', 0.5), 0.028);
+    addButton(torsoMount, [0, 0.18, 0.34], makeMat('#DCE9F5', 0.5), 0.028);
+    addButton(torsoMount, [0, 0.02, 0.35], makeMat('#DCE9F5', 0.5), 0.028);
+    addButton(torsoMount, [0, -0.14, 0.325], makeMat('#DCE9F5', 0.5), 0.028);
     // Tail fused to the back of the onesie.
     addMesh(backMount, track(new THREE.CapsuleGeometry(0.085, 0.24, 8, 16)), plushBlue,
       [0, -0.22, -0.24], [1.15, 0, 0], [0.85, 1, 1]);
     addMesh(backMount, finGeo(0.2, 0.26, 0.05), plushDark, [0, -0.36, -0.42], [0.6, Math.PI / 2, 0]);
   } else if (outfitId === 'caterpillar-suit') {
-    // One-piece caterpillar: glossy pink head+body are one continuous
-    // form, antennae and red cheeks fused on, face painted on the head.
+    // Restore li's reference: glossy hot-pink hood with a big face opening,
+    // two large red cheek discs on the opening sides, white antennae with
+    // big yellow balls, pink body with white belly, yellow hands.
     const caterMat = makeGlossy('#F725A7');
     const caterDark = makeGlossy('#D8118F');
     const yellowMat = makeGlossy('#FFD21F');
-    addFullHead(caterMat, [1.08, 1.06, 1.03]);
-    const stemGeo = track(new THREE.CapsuleGeometry(0.03, 0.2, 6, 12));
-    const ballGeo = track(new THREE.SphereGeometry(0.115, 20, 16));
+    addFaceOpeningHood(caterMat, { radius: 0.515, gapHalfAngle: 1.0 });
+    const stemGeo = track(new THREE.CapsuleGeometry(0.032, 0.22, 6, 12));
+    const ballGeo = track(new THREE.SphereGeometry(0.14, 22, 18));
     [-1, 1].forEach((side) => {
-      addMesh(hatMount, stemGeo, trimMat, [side * 0.34, 0.06, 0.0], [0, 0, -side * 0.85]);
-      addMesh(hatMount, ballGeo, yellowMat, [side * 0.5, 0.17, 0.0]);
-      // Red cheek fused flush into the head shell.
-      addMesh(hatMount, track(new THREE.SphereGeometry(0.1, 18, 14)),
-        makeGlossy('#F43F3F'), [side * 0.36, -0.58, 0.27], [0, side * 0.55, 0], [1, 1, 0.42]);
+      addMesh(hatMount, stemGeo, trimMat, [side * 0.36, 0.08, 0.0], [0, 0, -side * 0.8]);
+      addMesh(hatMount, ballGeo, yellowMat, [side * 0.54, 0.2, 0.0]);
+      // Big red cheek disc fused onto the opening edge.
+      addMesh(hatMount, track(new THREE.SphereGeometry(0.135, 22, 18)),
+        makeGlossy('#F43F3F'), [side * 0.42, -0.6, 0.26], [0, side * 0.62, 0], [1, 1, 0.45]);
     });
-    addShellFace({ z: 0.46 });
     hatMount.rotation.set(0, 0, 0);
     addOnesie(caterMat, { bellyMat: trimMat, cuffMat: caterDark, mittenMat: yellowMat });
     // Segmented tail continuing the body form.
@@ -1200,14 +1260,44 @@ export function applyCharacterOutfit(
     addMesh(backMount, segmentGeo, caterMat, [0, -0.24, -0.2], [0, 0, 0], [1, 0.9, 1]);
     addMesh(backMount, segmentGeo, caterDark, [0, -0.34, -0.42], [0, 0, 0], [0.78, 0.68, 0.78]);
   } else if (outfitId === 'naidan-suit') {
-    // One-piece egg: head and body are one egg form, green eyes on the
-    // head shell, no face window.
-    const eggMat = makeGlossy('#FFC93C');
-    const eggLight = makeGlossy('#FFD968');
-    addFullHead(eggMat, [1.0, 1.14, 1.0]);
-    addShellFace({ eyeMat: makeGlossy('#5FA83C'), eyeScale: 1.7, y: -0.34, z: 0.445 });
+    // Restore the reference: ONE yellow egg — head and body are a single
+    // egg form with two big protruding green eyes and a tiny mouth.
+    // No humanoid torso, no belly panel; limbs are wrapped in the same
+    // yellow so nothing white ever pokes out.
+    const eggMat = makeMat('#FFB81C', 0.34);
+    const profile: Array<[number, number]> = [
+      [0.02, -0.44], [0.24, -0.42], [0.4, -0.34], [0.5, -0.16],
+      [0.545, 0.06], [0.545, 0.3], [0.515, 0.55], [0.455, 0.8],
+      [0.37, 1.02], [0.255, 1.18], [0.12, 1.29], [0.02, 1.33],
+    ];
+    const eggGeo = track(new THREE.LatheGeometry(
+      profile.map(([r, y]) => new THREE.Vector2(r, y)), 40));
+    eggGeo.scale(1.0, 1, 0.96);
+    addMesh(torsoMount, eggGeo, eggMat);
+    // Two big green eyes (green iris, black pupil) protruding from the egg.
+    [-1, 1].forEach((side) => {
+      addMesh(torsoMount, track(new THREE.SphereGeometry(0.088, 22, 18)),
+        makeGlossy('#5FA83C'), [side * 0.175, 0.78, 0.4], [0, side * 0.22, 0], [0.92, 1.05, 0.62]);
+      addMesh(torsoMount, track(new THREE.SphereGeometry(0.046, 18, 14)),
+        faceDarkMat, [side * 0.175, 0.78, 0.452], [0, side * 0.22, 0], [0.92, 1.05, 0.55]);
+      addMesh(torsoMount, track(new THREE.SphereGeometry(0.015, 10, 8)), trimMat,
+        [side * 0.158, 0.815, 0.478], [0, 0, 0], [1, 1, 0.5]);
+    });
+    // Tiny flat mouth below and between the eyes.
+    addMesh(torsoMount, track(new THREE.TorusGeometry(0.05, 0.012, 8, 20, Math.PI)),
+      makeMat('#B97A1E', 0.5), [0, 0.615, 0.485], [0.12, 0, Math.PI], [1.15, 0.62, 1]);
     hatMount.rotation.set(0, 0, 0);
-    addOnesie(eggMat, { bellyMat: eggLight, cuffMat: eggLight });
+    // Same-yellow limb wraps: arms/legs stay inside the egg at rest and
+    // read as part of the egg if a swing brings them out.
+    addSleeves(eggMat, eggMat);
+    addMittens(eggMat);
+    addSuitLegs(eggMat);
+    const footGeo = track(new THREE.CapsuleGeometry(0.102, 0.13, 8, 18));
+    footGeo.rotateX(Math.PI / 2);
+    footGeo.scale(1.1, 0.82, 1.12);
+    [leftFootMount, rightFootMount].forEach((mount) => {
+      addMesh(mount, footGeo, eggMat, [0, 0.005, 0.012]);
+    });
   } else if (outfitId === 'rainbow-horn-suit') {
     // One-piece girl suit: hair shell + fused face panel, horns growing
     // out of the hair, dress flowing from the torso onesie.
@@ -1231,6 +1321,10 @@ export function applyCharacterOutfit(
     addMesh(torsoMount, track(new THREE.CylinderGeometry(0.25, 0.46, 0.34, 32, 1, true)),
       makeMat('#C084FC', 0.5), [0, -0.02, 0]);
     addMesh(torsoMount, flatTorusGeo(0.455, 0.03), makeMat('#60A5FA', 0.5), [0, -0.19, 0]);
+    // Gradient skirt layers: pink over purple over blue, one flared form.
+    addMesh(torsoMount, track(new THREE.CylinderGeometry(0.27, 0.42, 0.16, 32, 1, true)),
+      makeMat('#F472B6', 0.5), [0, 0.08, 0]);
+    addMesh(torsoMount, flatTorusGeo(0.42, 0.026), makeMat('#F9A8D4', 0.5), [0, 0.0, 0]);
     // Chest bow fused to the collar.
     const bowGeo = track(new THREE.ConeGeometry(0.09, 0.17, 12));
     [-1, 1].forEach((side) => {
@@ -1262,8 +1356,13 @@ export function applyCharacterOutfit(
     addMesh(hatMount, track(new THREE.SphereGeometry(0.05, 14, 12)),
       makeGlossy('#E11D48'), [0, -0.32, 0.42], [0, 0, 0], [0.9, 1.2, 0.6]);
     hatMount.rotation.set(0, 0, 0);
-    addOnesie(trimMat, { cuffMat: makeGlossy('#F43F5E'), legMat: navyMat });
+    addOnesie(trimMat, { cuffMat: makeGlossy('#F43F5E'), legMat: makeMat('#FFE3D3', 0.55), footMat: makeGlossy('#E11D48') });
     addMesh(neckMount, flatTorusGeo(0.2, 0.055), navyMat, [0, 0.01, 0], [0, 0, 0], [1, 1, 0.92]);
+    // Square sailor flap hanging down the back, white stripe on its edge.
+    addMesh(backMount, track(new THREE.BoxGeometry(0.34, 0.3, 0.035)), navyMat,
+      [0, 0.02, -0.06], [0.18, 0, 0]);
+    addMesh(backMount, track(new THREE.BoxGeometry(0.34, 0.035, 0.04)), trimMat,
+      [0, -0.11, -0.085], [0.18, 0, 0]);
     // Pleated skirt as one flared form + back bow.
     addMesh(torsoMount, track(new THREE.CylinderGeometry(0.25, 0.44, 0.3, 32, 1, true)),
       navyMat, [0, -0.04, 0]);
@@ -1292,6 +1391,8 @@ export function applyCharacterOutfit(
     addOnesie(blackMat, { cuffMat: pinkMat });
     addMesh(torsoMount, track(new THREE.CylinderGeometry(0.25, 0.46, 0.34, 32, 1, true)),
       blackMat, [0, -0.04, 0]);
+    addMesh(torsoMount, flatTorusGeo(0.455, 0.032), trimMat, [0, -0.21, 0]);
+    addMesh(neckMount, flatTorusGeo(0.19, 0.04), trimMat, [0, 0.0, 0], [0, 0, 0], [1, 1, 0.92]);
     const bowGeo = track(new THREE.ConeGeometry(0.11, 0.2, 12));
     [-1, 1].forEach((side) => {
       addMesh(neckMount, bowGeo, blackMat,
@@ -1310,7 +1411,7 @@ export function applyCharacterOutfit(
   } else if (outfitId === 'guava-suit') {
     // One-piece guava: smooth pear form head-to-body, stem fused on top,
     // face painted on the head. No bumps.
-    const guavaMat = makeGlossy('#A8D93A');
+    const guavaMat = makeGlossy('#93C93D');
     const guavaLight = makeGlossy('#C4E86B');
     addFullHead(guavaMat, [1.0, 1.12, 1.0]);
     addMesh(hatMount, track(new THREE.CylinderGeometry(0.035, 0.055, 0.18, 12)),
@@ -1344,6 +1445,10 @@ export function applyCharacterOutfit(
     hatMount.rotation.set(0, 0, 0);
     addOnesie(robeMat, { cuffMat: goldMat, legMat: robeDark });
     addMesh(torsoMount, flatTorusGeo(0.31, 0.032), cocoaMat, [0, 0.1, 0], [0, 0, 0], [1.02, 1, 0.95]);
+    // Gold star + moon emblems fused onto the robe front.
+    addMesh(torsoMount, starGeo(0.055, 0.02), goldMat, [-0.14, 0.3, 0.29], [0, -0.35, 0.2]);
+    addMesh(torsoMount, starGeo(0.042, 0.02), goldMat, [0.15, 0.22, 0.3], [0, 0.35, -0.15]);
+    addMesh(torsoMount, moonGeo(0.05), goldMat, [0.02, -0.02, 0.345], [0, 0, 0.4]);
     // Staff in the right hand.
     addMesh(rightHandMount, track(new THREE.CylinderGeometry(0.028, 0.034, 1.05, 12)),
       cocoaMat, [0.02, 0.18, 0.05], [0.12, 0, -0.08]);
@@ -1366,6 +1471,10 @@ export function applyCharacterOutfit(
     [[-0.16, 0.08, 0.08, 0.45], [0.0, 0.12, 0.02, 0.05], [0.17, 0.06, 0.1, -0.45]]
       .forEach(([tx, ty, tz, rz]) => addMesh(hatMount, tuftGeo, makeMat('#2F3A2A', 0.7),
         [tx, ty, tz], [0, 0, rz]));
+    // Forehead stitch scar fused into the shell.
+    const stitchGeo = track(new THREE.BoxGeometry(0.07, 0.014, 0.014));
+    addMesh(hatMount, stitchGeo, makeMat('#334155', 0.7), [0.18, -0.2, 0.42], [0, 0.35, 0.5]);
+    addMesh(hatMount, stitchGeo, makeMat('#334155', 0.7), [0.18, -0.2, 0.425], [0, 0.35, -0.6]);
     hatMount.rotation.set(0, 0, 0);
     addOnesie(makeMat('#C93A3A', 0.6), {
       cuffMat: makeMat('#A82E2E', 0.6),
@@ -1914,7 +2023,7 @@ export function applyCharacterOutfit(
 
   // Default cute face for the plain character and single-item outfits
   // (full suits / full-head hoods paint their own face on the shell).
-  if (!isFullSuit && !fullHeadHood) {
+  if ((!isFullSuit && !fullHeadHood) || showCharacterFace) {
     const eyeGeo = track(new THREE.SphereGeometry(0.04, 16, 12));
     const shineGeo = track(new THREE.SphereGeometry(0.012, 10, 8));
     [-1, 1].forEach((side) => {

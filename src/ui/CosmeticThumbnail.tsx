@@ -329,61 +329,38 @@ export function CosmeticThumbnail({
         </>);
       case 'shark-suit':
         return wrap(<>
-          <path d="M24 2l4.5 8h-9z" fill="#4E84B8" />
-          <ellipse cx="24" cy="25" rx="16.5" ry="18.5" fill="#6FA8D8" />
-          <ellipse cx="24" cy="26.5" rx="10" ry="11.5" fill="#FFFFFF" />
-          <Stitch d="M14.5 26.5a9.5 11 0 0 1 19 0 9.5 11 0 0 1-19 0" stroke="#4E84B8" />
-          <path d="M14.5 17.5l2.6 4.2 2.4-4.2 2.2 4.2 2.3-4.2 2.3 4.2 2.4-4.2 2.6 4.2 2.2-4.2" fill="none" stroke="#FFFFFF" strokeWidth="2.6" strokeLinejoin="round" />
-          <circle cx="12.5" cy="13.5" r="2.1" fill="#0F172A" />
-          <circle cx="35.5" cy="13.5" r="2.1" fill="#0F172A" />
-          <circle cx="11" cy="21" r="2.8" fill="#FFB3C7" opacity="0.9" />
-          <circle cx="37" cy="21" r="2.8" fill="#FFB3C7" opacity="0.9" />
-          <circle cx="24" cy="32" r="1.9" fill="#4E84B8" />
-          <circle cx="24" cy="38.5" r="1.9" fill="#4E84B8" />
-          <path d="M29 29v11" stroke="#4E84B8" strokeWidth="2" strokeDasharray="2.2 1.8" />
-          <ellipse cx="6.5" cy="37" rx="4" ry="6.5" fill="#6FA8D8" />
-          <ellipse cx="41.5" cy="37" rx="4" ry="6.5" fill="#6FA8D8" />
-          <ellipse cx="6.5" cy="39" rx="2" ry="3" fill="#FFB3C7" />
-          <ellipse cx="41.5" cy="39" rx="2" ry="3" fill="#FFB3C7" />
+          <path d="M24 1l4.5 8h-9z" fill="#41719E" />
+          <ellipse cx="24" cy="26" rx="16.5" ry="19" fill="#5B93C4" />
+          <Face cy={19} r={9.6} />
+          <path d="M14.8 15.5l2.4 4 2.3-4.4 2.3 4.4 2.2-4.4 2.2 4.4 2.3-4.4 2.3 4.4 2.4-4" fill="none" stroke="#FFFFFF" strokeWidth="2.8" strokeLinejoin="round" />
+          <circle cx="11.5" cy="11" r="2" fill="#0F172A" />
+          <circle cx="36.5" cy="11" r="2" fill="#0F172A" />
+          <ellipse cx="24" cy="38" rx="8.6" ry="7.6" fill="#FFFFFF" />
+          <circle cx="24" cy="34.5" r="1.7" fill="#5B93C4" />
+          <circle cx="24" cy="39.5" r="1.7" fill="#5B93C4" />
+          <ellipse cx="6.5" cy="38" rx="4" ry="6.5" fill="#5B93C4" />
+          <ellipse cx="41.5" cy="38" rx="4" ry="6.5" fill="#5B93C4" />
         </>);
       case 'caterpillar-suit':
         return wrap(<>
-          <path d="M16 14C12 8.5 9 7.5 6.5 7.5M32 14c4-5.5 7-6.5 9.5-6.5" stroke="#FFF8EA" strokeWidth="3" fill="none" strokeLinecap="round" />
-          <circle cx="6.5" cy="7.5" r="5.2" fill="#FFD21F" />
-          <circle cx="41.5" cy="7.5" r="5.2" fill="#FFD21F" />
-          <Spark x={5} y={5.5} r={2.4} fill="#FFFFFF" />
-          <Spark x={40} y={5.5} r={2.4} fill="#FFFFFF" />
-          <ellipse cx="24" cy="27" rx="16.5" ry="16.5" fill="#F725A7" />
-          <path d="M9 20a16.5 16.5 0 0 1 30 0M9.5 35a16.5 16.5 0 0 0 29 0" fill="none" stroke="#D8118F" strokeWidth="2.6" />
-          <Stitch d="M9.5 27.5h29" />
-          <ellipse cx="24" cy="28.5" rx="10" ry="11" fill="#FFFFFF" />
-          <Stitch d="M14.5 28.5a9.5 10.5 0 0 1 19 0 9.5 10.5 0 0 1-19 0" stroke="#D8118F" />
-          <circle cx="10.5" cy="31" r="4.8" fill="#F43F3F" />
-          <circle cx="37.5" cy="31" r="4.8" fill="#F43F3F" />
-          <Heart x={10.5} y={31} s={2.4} fill="#FFFFFF" />
-          <Heart x={37.5} y={31} s={2.4} fill="#FFFFFF" />
-          <circle cx="24" cy="24" r="1.8" fill="#FFD21F" stroke="#B45309" />
-          <circle cx="24" cy="30" r="1.8" fill="#FFD21F" stroke="#B45309" />
-          <circle cx="24" cy="36" r="1.8" fill="#FFD21F" stroke="#B45309" />
-          <Bow x={24} y={14.5} s={0.85} fill="#FFD21F" gem="#E11D48" />
-          <circle cx="9" cy="42" r="4.2" fill="#FFD21F" />
-          <circle cx="39" cy="42" r="4.2" fill="#FFD21F" />
+          <path d="M16 13C12 7.5 9 6.5 6.5 6.5M32 13c4-5.5 7-6.5 9.5-6.5" stroke="#FFF8EA" strokeWidth="3" fill="none" strokeLinecap="round" />
+          <circle cx="6.5" cy="6.5" r="5.4" fill="#FFD21F" />
+          <circle cx="41.5" cy="6.5" r="5.4" fill="#FFD21F" />
+          <ellipse cx="24" cy="27" rx="16.5" ry="17" fill="#F725A7" />
+          <Face cy={21} r={10} />
+          <circle cx="11" cy="27" r="5" fill="#F43F3F" />
+          <circle cx="37" cy="27" r="5" fill="#F43F3F" />
+          <ellipse cx="24" cy="39.5" rx="8.4" ry="6" fill="#FFFFFF" />
+          <circle cx="8" cy="42" r="4.4" fill="#FFD21F" />
+          <circle cx="40" cy="42" r="4.4" fill="#FFD21F" />
         </>);
       case 'naidan-suit':
         return wrap(<>
-          <ellipse cx="24" cy="26" rx="16" ry="19.5" fill="#FFC93C" />
-          <ellipse cx="24" cy="29.5" rx="9.5" ry="11" fill="#FFFFFF" />
-          <Stitch d="M14.5 26a9.5 11 0 0 1 19 0 9.5 11 0 0 1-19 0" stroke="#FFF6E8" />
-          <circle cx="15.5" cy="14.5" r="4.4" fill="#5FA83C" /><circle cx="32.5" cy="14.5" r="4.4" fill="#5FA83C" />
-          <circle cx="15.5" cy="14.5" r="2.2" fill="#0F172A" /><circle cx="32.5" cy="14.5" r="2.2" fill="#0F172A" />
-          <circle cx="14.6" cy="13.4" r="0.9" fill="#FFFFFF" /><circle cx="31.6" cy="13.4" r="0.9" fill="#FFFFFF" />
-          <path d="M20 21.5a4.2 3.2 0 0 0 8 0" fill="none" stroke="#B97A1E" strokeWidth="2.1" strokeLinecap="round" />
-          <circle cx="11" cy="24" r="3" fill="#FFB3C7" opacity="0.95" />
-          <circle cx="37" cy="24" r="3" fill="#FFB3C7" opacity="0.95" />
-          <path d="M21 7c-2-3.5-1-6.5 1.5-8 .8 3.2-.2 6.2-1.5 8zM27 7c2-3.5 1-6.5-1.5-8-.8 3.2.2 6.2 1.5 8z" fill="#2FD3A6" transform="translate(0 3)" />
-          <circle cx="12" cy="35" r="2.2" fill="#F2A93B" /><circle cx="36" cy="38" r="2.2" fill="#F2A93B" />
-          <Heart x={24} y={33} s={4.4} fill="#FF8FAB" />
-          <Bell x={37} y={16} r={2.8} />
+          <path d="M24 3c7.5 0 14.5 9.5 15.5 21.5C40.3 37 33 45 24 45S7.7 37 8.5 24.5C9.5 12.5 16.5 3 24 3z" fill="#FFB81C" />
+          <circle cx="16.5" cy="19" r="4.6" fill="#5FA83C" /><circle cx="31.5" cy="19" r="4.6" fill="#5FA83C" />
+          <circle cx="16.5" cy="19" r="2.4" fill="#0F172A" /><circle cx="31.5" cy="19" r="2.4" fill="#0F172A" />
+          <circle cx="15.5" cy="17.8" r="1" fill="#FFFFFF" /><circle cx="30.5" cy="17.8" r="1" fill="#FFFFFF" />
+          <path d="M20.5 27a3.8 2.6 0 0 0 7 0" fill="none" stroke="#B97A1E" strokeWidth="2" strokeLinecap="round" />
         </>);
       case 'rainbow-horn-suit':
         return wrap(<>
