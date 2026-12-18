@@ -122,6 +122,20 @@ function resolveCameraObstacles(
   }
 }
 
+/**
+ * Duel dais lift above the lineup anchor (whose Y is the island ground top
+ * on every map). The deck in createDuelArenaStage is 0.18 thick with its
+ * top exactly at the anchor, so at lift 0 the floor is coplanar with the
+ * ground (sunny/cloud) or only 0.01 above it (factory/pearl) and clips /
+ * z-fights with the terrain. Lifting the whole duel assembly by 0.14 puts
+ * the deck top 0.14 above the ground while its underside stays 0.04 below
+ * the ground top, so it reads as a seated platform with no floating gap.
+ * Actors, dice and the duel camera all derive from the same lifted anchor,
+ * so shoe soles (character root Y) stay flush on the deck top and the dice
+ * keep their usual hover height above the actors.
+ */
+const DUEL_STAGE_LIFT = 0.14;
+
 const _camForward = new THREE.Vector3();
 const _camRight = new THREE.Vector3();
 const _actorPos = new THREE.Vector3();
@@ -852,13 +866,15 @@ export class BoardGameScene {
     this.hideDice();
 
     const [ax, ay, az] = this.island.getLineupAnchor?.() ?? [0, 0.68, 5.8];
-    this.duelAnchor.set(ax, ay, az);
+    // Lift floor + actors + dice together (see DUEL_STAGE_LIFT): deck top,
+    // shoe soles and the dice anchor all sit at duelAnchor.y.
+    this.duelAnchor.set(ax, ay + DUEL_STAGE_LIFT, az);
     this.duelStage = createDuelArenaStage(this.duelAnchor, opponentId === null);
     this.scene.add(this.duelStage.root);
 
     const challenger = this.actors.get(challengerId);
-    const leftPos = new THREE.Vector3(ax - 1.18, ay, az);
-    const rightPos = new THREE.Vector3(ax + 1.18, ay, az);
+    const leftPos = new THREE.Vector3(ax - 1.18, this.duelAnchor.y, az);
+    const rightPos = new THREE.Vector3(ax + 1.18, this.duelAnchor.y, az);
 
     if (challenger) {
       challenger.isHopping = false;
