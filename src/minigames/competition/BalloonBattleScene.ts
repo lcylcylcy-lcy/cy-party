@@ -233,7 +233,10 @@ const spawnCoords: [number, number, number][] = [
     }
     b.x = bestX;
     b.z = bestZ;
-    b.y = b.kind === 'star' ? 1.55 : b.kind === 'gold' ? 1.25 : 0.88;
+    // Pink/bomb float at hand height (walk into them); gold/star float
+    // high enough that they can only be poked mid-jump, so the 跳戳
+    // button is actually required for the valuable balloons.
+    b.y = b.kind === 'star' ? 2.05 : b.kind === 'gold' ? 1.78 : 0.88;
     b.active = true;
     b.mesh.visible = true;
     b.mesh.position.set(b.x, b.y, b.z);
@@ -492,7 +495,7 @@ const spawnCoords: [number, number, number][] = [
         const dz = actor.group.position.z - b.z;
         const dy = actor.group.position.y + 0.85 - b.mesh.position.y;
         const d2 = dx * dx + dz * dz;
-        if (d2 < 0.82 * 0.82 && Math.abs(dy) < 0.92 && d2 < winnerDist) {
+        if (d2 < 0.82 * 0.82 && Math.abs(dy) < 0.62 && d2 < winnerDist) {
           winnerDist = d2;
           winner = actor;
         }
