@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { teamColorHex } from '../core/teamMode';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CharacterAnimator } from '../../character/animation/CharacterAnimator';
 import { createCharacterModel } from '../../character/model/CharacterModel';
@@ -212,13 +213,15 @@ export class MinigameArenaBase {
 
       const ringMat = this.trackMaterial(
         new THREE.MeshBasicMaterial({
-          color: new THREE.Color(participant.colorHex),
+          // 團隊戰光圈改隊伍色（紅/藍，王者金色），一眼分得出隊友敵人。
+          color: new THREE.Color(teamColorHex(participant) ?? participant.colorHex),
           side: THREE.DoubleSide,
           transparent: true,
           opacity: 0.92,
         }),
       );
       const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+      if (participant.isSolo) ringMesh.scale.setScalar(1.45);
       ringMesh.position.y = 0.02;
       group.add(ringMesh);
 

@@ -23,11 +23,17 @@ import type {
   MinigameParticipant,
   MinigameSceneHandle,
   MinigameSessionResult,
+  MinigameTeamMode,
   RhythmLane,
 } from './minigames/core/types';
 import { MinigameManager } from './minigames/manager/MinigameManager';
 import { MinigameSystem } from './minigames/MinigameSystem';
 import { MinigameFlowOverlay } from './minigames/results/MinigameFlowOverlay';
+import {
+  applyTeamAssignment,
+  assignTeams,
+  rollTeamMode,
+} from './minigames/core/teamMode';
 import { PartyModeManager } from './party/PartyModeManager';
 import { AiController } from './players/AiController';
 import {
@@ -357,7 +363,13 @@ export default function App() {
     const boostedIds = state.activeChains.flatMap((c) => c.affectedTileIds);
     bs.refreshBoardTiles(state.board.tiles, state.blockedTileIds, boostedIds);
     bs.setDynamicMechanicState(state.blockedTileIds, state.currentRound);
+    bs.setBananaTraps(state.bananaTraps ?? []);
   }, []);
+
+  // 香蕉皮陷阱標記隨放置/觸發即時同步到棋盤
+  useEffect(() => {
+    boardSceneRef.current?.setBananaTraps(match?.bananaTraps ?? []);
+  }, [match?.bananaTraps]);
 
   // Sync audio & haptics manager with full settings
   useEffect(() => {
@@ -491,6 +503,7 @@ export default function App() {
                   activeSession.minigameId,
                   scores,
                   matchRef.current?.rules.minigameRewardTier ?? partyRulesRef.current.minigameRewardTier,
+                  activeSession.participants,
                 );
                 audioManager.play('win');
                 audioManager.haptic('medium');
@@ -619,6 +632,7 @@ export default function App() {
           activeMatch.blockedTileIds,
           activeMatch.currentRound,
         );
+        boardScene.setBananaTraps(activeMatch.bananaTraps ?? []);
         const firstPlayer = MatchEngine.getCurrentPlayer(activeMatch);
         if (activeMatch.phase === 'turn-order-roll') {
           boardScene.enterTurnOrderLineup(activeMatch.players.map((p) => p.config));
@@ -957,9 +971,18 @@ export default function App() {
   );
 
   const startRoundMinigameFlow = useCallback(
-    (minigameId: MinigameId, playerConfigs: PlayerConfig[]) => {
+    (
+      minigameId: MinigameId,
+      playerConfigs: PlayerConfig[],
+      teamMode: MinigameTeamMode | null = null,
+      teams: Record<string, 0 | 1> | null = null,
+    ) => {
       minigameRunCounterRef.current += 1;
-      const participants = MinigameManager.buildParticipants(playerConfigs);
+      const participants = applyTeamAssignment(
+        MinigameManager.buildParticipants(playerConfigs),
+        teamMode,
+        teams,
+      );
       updateMinigameSession({
         runKey: minigameRunCounterRef.current,
         minigameId,
@@ -978,7 +1001,19 @@ export default function App() {
   const launchPracticeMinigame = useCallback(
     (minigameId: MinigameId) => {
       minigameRunCounterRef.current += 1;
-      const participants = MinigameManager.buildParticipants(players);
+      const baseParticipants = MinigameManager.buildParticipants(players);
+      // 練習模式 4 人也抽團隊版，分隊依座位（1+4 vs 2+3 / P1 當王者）。
+      const practiceTeamMode = rollTeamMode(
+        MinigameSystem.getById(minigameId),
+        baseParticipants.length,
+      );
+      const participants = applyTeamAssignment(
+        baseParticipants,
+        practiceTeamMode,
+        practiceTeamMode
+          ? assignTeams(practiceTeamMode, baseParticipants.map((p) => p.playerId))
+          : null,
+      );
       updateMinigameSession({
         runKey: minigameRunCounterRef.current,
         minigameId,
@@ -1014,6 +1049,8 @@ export default function App() {
                 startRoundMinigameFlow(
                   targetId,
                   nextTurnState.players.map((p) => p.config),
+                  nextTurnState.pendingMinigameTeamMode,
+                  nextTurnState.pendingMinigameTeams,
                 );
               },
               750,
@@ -1525,14 +1562,20 @@ export default function App() {
         const aiPlayer = MatchEngine.getCurrentPlayer(latest);
         if (aiPlayer.config.controlType !== 'ai') return;
 
-        const itemToUse = AiController.chooseItemBeforeRoll(
-          MatchEngine.buildAiContext(latest, aiPlayer),
-        );
+        const aiCtx = MatchEngine.buildAiContext(latest, aiPlayer);
+        const itemToUse = AiController.chooseItemBeforeRoll(aiCtx);
 
         if (itemToUse) {
           const prevCoins = aiPlayer.coins;
           const { nextState, teleportedToTileId, swappedWithPlayerId } =
-            MatchEngine.useItemBeforeRoll(latest, itemToUse);
+            MatchEngine.useItemBeforeRoll(
+              latest,
+              itemToUse,
+              undefined,
+              itemToUse === 'precision-dice'
+                ? (AiController.choosePrecisionSteps(aiCtx) ?? 3)
+                : undefined,
+            );
           audioManager.play('item');
           boardSceneRef.current?.playItemUsageRitual(aiPlayer.config.id, itemToUse);
           triggerItemBurst(itemToUse, '使用道具');
@@ -1893,6 +1936,8 @@ export default function App() {
           startRoundMinigameFlow(
             targetId,
             latest.players.map((p) => p.config),
+            latest.pendingMinigameTeamMode,
+            latest.pendingMinigameTeams,
           );
         },
         650,
@@ -2015,7 +2060,7 @@ export default function App() {
     runMovementStep(boardSessionIdRef.current, movingState);
   }, [applyPartyCamera, runMovementStep, updateMatch]);
 
-  const handleHumanUseItem = (itemId: string, targetPlayerId?: string) => {
+  const handleHumanUseItem = (itemId: string, targetPlayerId?: string, precisionSteps?: number) => {
     if (isRitualBusyRef.current) return;
     const current = matchRef.current;
     if (!current || current.phase !== 'waiting-roll') return;
@@ -2023,7 +2068,7 @@ export default function App() {
     const player = MatchEngine.getCurrentPlayer(current);
     const prevCoins = player.coins;
     const { nextState, teleportedToTileId, swappedWithPlayerId } =
-      MatchEngine.useItemBeforeRoll(current, itemId, targetPlayerId);
+      MatchEngine.useItemBeforeRoll(current, itemId, targetPlayerId, precisionSteps);
     audioManager.play('item');
     audioManager.haptic('light');
     const bs = boardSceneRef.current;
@@ -2587,7 +2632,12 @@ export default function App() {
                         boardPreviewSceneRef.current?.setCameraPreset(target, pos)
                       }
                       onConfirmBoardToSetup={(bid) => {
-                        handleUpdatePartyRules({ boardId: bid });
+                        handleUpdatePartyRules(
+                          PartyModeManager.getBoardSelectionRuleUpdate(
+                            bid,
+                            partyRulesRef.current.totalRounds,
+                          ),
+                        );
                         setPartySetupStep('players');
                         handleNavigate('player-setup');
                       }}

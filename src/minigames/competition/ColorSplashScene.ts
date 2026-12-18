@@ -8,6 +8,7 @@ import type {
   MinigameSceneHandle,
   MinigameScoreEntry,
 } from '../core/types';
+import { detectTeamMode, isTeammate, teamColorHex } from '../core/teamMode';
 import { MinigameArenaBase } from '../scenes/MinigameArenaBase';
 import {
   box,
@@ -24,7 +25,10 @@ interface PaintTile {
   gz: number;
   x: number;
   z: number;
+  /** Last painter; in team mode this is who gets personal credit for the tile. */
   ownerId: string | null;
+  /** Team that currently owns the tile (team mode only; null in free-for-all). */
+  ownerTeam: 0 | 1 | null;
   mesh: THREE.Mesh;
   mat: THREE.MeshStandardMaterial;
 }
@@ -232,18 +236,33 @@ export function createColorSplashScene(options: {
       mesh.position.set(x, 0, z);
       mesh.receiveShadow = true;
       arena.scene.add(mesh);
-      tiles.push({ gx, gz, x, z, ownerId: null, mesh, mat });
+      tiles.push({ gx, gz, x, z, ownerId: null, ownerTeam: null, mesh, mat });
     }
   }
 
-  const colorMap = new Map<string, string>();
-  participants.forEach((p) => colorMap.set(p.playerId, p.colorHex));
+  const participantById = new Map(participants.map((p) => [p.playerId, p]));
+  const teamMode = detectTeamMode(participants);
+  // Paint colour: team colour in team mode, personal colour otherwise.
+  const paintColorMap = new Map<string, string>();
+  participants.forEach((p) =>
+    paintColorMap.set(p.playerId, teamMode ? (teamColorHex(p) ?? p.colorHex) : p.colorHex),
+  );
+  const paintColorOf = (playerId: string): string => paintColorMap.get(playerId) ?? '#FFFFFF';
+  /** True when the tile is already this player's (or, in team mode, their team's). */
+  function isOwnTile(tile: PaintTile, playerId: string): boolean {
+    if (!teamMode) return tile.ownerId === playerId;
+    const team = participantById.get(playerId)?.teamIndex;
+    return team !== undefined && tile.ownerTeam === team;
+  }
 
   function paintTile(tile: PaintTile, playerId: string): boolean {
-    if (tile.ownerId === playerId) return false;
+    // Teammate stepping/splashing on own-team tile: no repaint, and the
+    // original painter keeps the personal credit (no double counting).
+    if (isOwnTile(tile, playerId)) return false;
     tile.ownerId = playerId;
-    tile.mat.color.set(colorMap.get(playerId) ?? '#FFFFFF');
-    tile.mat.emissive.set(colorMap.get(playerId) ?? '#000000');
+    tile.ownerTeam = teamMode ? (participantById.get(playerId)?.teamIndex ?? null) : null;
+    tile.mat.color.set(paintColorOf(playerId));
+    tile.mat.emissive.set(paintColorOf(playerId));
     tile.mat.emissiveIntensity = 0.18;
     tile.mesh.position.y = 0.09;
     tile.mesh.scale.set(1.12, 1.7, 1.12);
@@ -287,7 +306,7 @@ const spawnCoords: [number, number, number][] = [
   for (const p of participants) {
     const mat = arena.trackMaterial(
       new THREE.MeshBasicMaterial({
-        color: p.colorHex,
+        color: paintColorOf(p.playerId),
         transparent: true,
         opacity: 0.16,
         depthWrite: false,
@@ -336,7 +355,7 @@ const spawnCoords: [number, number, number][] = [
     }
     audioManager.play('color');
     audioManager.play('boost');
-    const color = colorMap.get(playerId) ?? '#FFFFFF';
+    const color = paintColorOf(playerId);
     arena.emitEffect('item-use', new THREE.Vector3(cx, 0.55, cz), color);
     arena.spawnBurst(new THREE.Vector3(cx, 0.5, cz), color, 30);
     // Expanding paint shockwave ring on the ground.
@@ -364,7 +383,7 @@ const spawnCoords: [number, number, number][] = [
     let gain = 0;
     for (const [ox, oz] of SPLASH_OFFSETS) {
       const t = tiles.find((tile) => tile.gx === cgx + ox && tile.gz === cgz + oz);
-      if (t && t.ownerId !== playerId) gain++;
+      if (t && !isOwnTile(t, playerId)) gain++;
     }
     return gain;
   }
@@ -407,11 +426,25 @@ const spawnCoords: [number, number, number][] = [
     const counts: Record<string, number> = {};
     participants.forEach((p) => (counts[p.playerId] = 0));
     for (const t of tiles) {
-      if (t.ownerId) counts[t.ownerId] = (counts[t.ownerId] ?? 0) + 1;
+      if (!t.ownerId) continue;
+      // Team mode: a tile credits its last painter only while it still
+      // belongs to that painter's team, so teammates' personal scores
+      // always sum to exactly the team's current tile count (a tile lost
+      // to the enemy stops counting immediately, no stale totals).
+      if (teamMode && t.ownerTeam !== participantById.get(t.ownerId)?.teamIndex) continue;
+      counts[t.ownerId] = (counts[t.ownerId] ?? 0) + 1;
     }
     participants.forEach((p) => {
       scores[p.playerId] = counts[p.playerId] ?? 0;
     });
+  }
+
+  function teamObjectiveLabel(): string {
+    const totals: [number, number] = [0, 0];
+    for (const t of tiles) if (t.ownerTeam !== null) totals[t.ownerTeam]++;
+    return teamMode === '1v3'
+      ? `👑 王者 ${totals[0]} 格 vs 挑戰者 ${totals[1]} 格`
+      : `🔴 紅隊 ${totals[0]} 格 vs 🔵 藍隊 ${totals[1]} 格`;
   }
 
   function finishMatch(): void {
@@ -419,7 +452,12 @@ const spawnCoords: [number, number, number][] = [
     finished = true;
     running = false;
     recomputeTileScores();
-    callbacks.onHudUpdate({ timeRemainingSec: 0, scores: { ...scores }, statusTag: '時間到！' });
+    callbacks.onHudUpdate({
+      timeRemainingSec: 0,
+      scores: { ...scores },
+      statusTag: '時間到！',
+      ...(teamMode ? { objectiveLabel: teamObjectiveLabel() } : {}),
+    });
     callbacks.onFinish(
       participants.map((p) => ({
         playerId: p.playerId,
@@ -485,7 +523,7 @@ const spawnCoords: [number, number, number][] = [
         const spdMul = diff === 'hard' ? 0.97 : diff === 'normal' ? 0.85 : 0.67;
         const mem = aiMemory.get(pid)!;
         mem.timer -= dt;
-        if (!mem.tile || mem.tile.ownerId === pid || mem.timer <= 0) {
+        if (!mem.tile || isOwnTile(mem.tile, pid) || mem.timer <= 0) {
           mem.timer = diff === 'hard' ? 0.55 : diff === 'normal' ? 0.85 : 1.3;
           // Pick a destination by value: enemy tiles and splash-rich spots
           // are worth a detour; easy AIs mostly take what's nearby. A claim
@@ -493,14 +531,25 @@ const spawnCoords: [number, number, number][] = [
           let bestTile: PaintTile | null = null;
           let bestVal = -Infinity;
           for (const t of tiles) {
-            if (t.ownerId === pid) continue;
+            // Team mode: never target own-team tiles; enemy tiles (worth a
+            // swing of two in the team totals) beat blank ones.
+            if (isOwnTile(t, pid)) continue;
             const d = Math.hypot(t.x - actor.group.position.x, t.z - actor.group.position.z);
             const enemyBonus = t.ownerId ? (diff === 'easy' ? 0.4 : 1.5) : 0;
-            const claimed = actors.some(
-              (o) => o !== actor && aiMemory.get(o.participant.playerId)?.tile === t,
-            )
-              ? 2.2
-              : 0;
+            const claimedByTeammate =
+              !!teamMode &&
+              actors.some(
+                (o) =>
+                  isTeammate(actor.participant, o.participant) &&
+                  aiMemory.get(o.participant.playerId)?.tile === t,
+              );
+            const claimed = claimedByTeammate
+              ? 3.6
+              : actors.some(
+                    (o) => o !== actor && aiMemory.get(o.participant.playerId)?.tile === t,
+                  )
+                ? 2.2
+                : 0;
             const val = enemyBonus - d * (diff === 'hard' ? 0.55 : 0.85) - claimed + Math.random() * 0.8;
             if (val > bestVal) {
               bestVal = val;
@@ -520,7 +569,7 @@ const spawnCoords: [number, number, number][] = [
         // too now, just greedily/late) instead of firing on cooldown.
         if (splashCooldowns[pid] <= 0) {
           const gain = splashGain(actor.group.position.x, actor.group.position.z, pid);
-          const threshold = diff === 'hard' ? 4 : diff === 'normal' ? 5 : 6;
+          const threshold = (diff === 'hard' ? 4 : diff === 'normal' ? 5 : 6) - (teamMode ? 1 : 0);
           if (gain >= threshold) wantSplash = true;
         }
       }
@@ -533,6 +582,21 @@ const spawnCoords: [number, number, number][] = [
           audioManager.play('tap');
         }
         ringPulses[pid] = -0.18; // shrink-shake the readiness ring
+      }
+      if (
+        wantSplash &&
+        splashCooldowns[pid] <= 0 &&
+        teamMode &&
+        splashGain(actor.group.position.x, actor.group.position.z, pid) === 0
+      ) {
+        // Whole 3x3 is already the team's colour: keep the splash ready.
+        if (actor.participant.controlType === 'human') {
+          statusTag = '🎨 這裡已經是隊伍的顏色了！';
+          statusTagTimer = 0.7;
+          audioManager.play('tap');
+        }
+        ringPulses[pid] = -0.18;
+        wantSplash = false;
       }
       if (wantSplash && splashCooldowns[pid] <= 0) {
         splashCooldowns[pid] = SPLASH_COOLDOWN;
@@ -618,7 +682,11 @@ const spawnCoords: [number, number, number][] = [
     // Resolve simultaneous claims: splash first, then closest claimant.
     const splashFlips: Record<string, number> = {};
     for (const [tile, claim] of frameClaims) {
-      const wasEnemy = tile.ownerId !== null && tile.ownerId !== claim.playerId;
+      const wasEnemy =
+        tile.ownerId !== null &&
+        (teamMode
+          ? tile.ownerTeam !== participantById.get(claim.playerId)?.teamIndex
+          : tile.ownerId !== claim.playerId);
       if (!paintTile(tile, claim.playerId)) continue;
       if (claim.viaSplash) {
         splashFlips[claim.playerId] = (splashFlips[claim.playerId] ?? 0) + 1;
@@ -629,13 +697,13 @@ const spawnCoords: [number, number, number][] = [
         tile.mat.emissiveIntensity = 0.55;
         arena.spawnBurst(
           new THREE.Vector3(tile.x, 0.4, tile.z),
-          colorMap.get(claim.playerId) ?? '#FFFFFF',
+          paintColorOf(claim.playerId),
           9,
         );
       } else if (wasEnemy) {
         arena.spawnBurst(
           new THREE.Vector3(tile.x, 0.3, tile.z),
-          colorMap.get(claim.playerId) ?? '#FFFFFF',
+          paintColorOf(claim.playerId),
           4,
         );
         audioManager.play('tap');
@@ -644,7 +712,16 @@ const spawnCoords: [number, number, number][] = [
     for (const [pid, flips] of Object.entries(splashFlips)) {
       if (flips >= 3) {
         const who = participants.find((p) => p.playerId === pid);
-        statusTag = `🎨 ${who?.name ?? ''} 大噴漆 +${flips} 格！`;
+        const teamPrefix = !teamMode
+          ? ''
+          : teamMode === '1v3'
+            ? who?.isSolo
+              ? '👑王者 '
+              : '挑戰者 '
+            : who?.teamIndex === 0
+              ? '🔴紅隊 '
+              : '🔵藍隊 ';
+        statusTag = `🎨 ${teamPrefix}${who?.name ?? ''} 大噴漆 +${flips} 格！`;
         statusTagTimer = 1.2;
         ringPulses[pid] = 0.35;
         if (flips >= 6) audioManager.play('combo');
@@ -658,7 +735,12 @@ const spawnCoords: [number, number, number][] = [
       callbacks.onHudUpdate({
         timeRemainingSec: Math.ceil(timeLeft),
         scores: { ...scores },
-        statusTag: statusTag ?? '踩地染色，按大噴漆一次塗九格！',
+        statusTag:
+          statusTag ??
+          (teamMode
+            ? '和隊友合力染色，按大噴漆一次塗九格！'
+            : '踩地染色，按大噴漆一次塗九格！'),
+        ...(teamMode ? { objectiveLabel: teamObjectiveLabel() } : {}),
       });
     }
 

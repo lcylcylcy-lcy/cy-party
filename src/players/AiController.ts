@@ -1,4 +1,5 @@
 import { BoardSystem } from '../board/BoardSystem';
+import { getMonsterDangerTiles } from '../board/mechanics/MapMonsterMechanics';
 import type { BoardDefinition, BoardTileDefinition } from '../board/types';
 import { ItemSystem, type GameItemDefinition } from '../items/ItemSystem';
 import type { AiDifficulty } from './types';
@@ -14,8 +15,11 @@ export interface AiMatchContext {
   inventory: string[];
   difficulty: AiDifficulty;
   remainingSteps?: number;
+  /** Current round, for round-dependent mechanics / monster danger tiles. */
+  currentRound?: number;
   hasLuckyClover?: boolean;
   starDiscountActive?: boolean;
+  hasShield?: boolean;
   usedItemThisTurn?: boolean;
   leaderStars?: number;
   richestOpponentCoins?: number;
@@ -23,12 +27,41 @@ export interface AiMatchContext {
   blockedTileIds?: string[];
   opponentCoinsById?: Record<string, number>;
   /** Opponents with distance-to-star, for position-swap decisions. */
-  opponents?: { id: string; stars: number; coins: number; distToStar: number }[];
+  opponents?: { id: string; stars: number; coins: number; distToStar: number; currentTileId?: string }[];
 }
 
 export class AiController {
   private static getEffectiveStarPrice(ctx: AiMatchContext): number {
     return ctx.starDiscountActive ? Math.ceil(ctx.board.starPrice / 2) : ctx.board.starPrice;
+  }
+
+  /** 精準骰要走的步數：星店在 1-5 步內就精準停上去，否則 null（不值得用）。 */
+  static choosePrecisionSteps(ctx: AiMatchContext): number | null {
+    const distToStar = BoardSystem.getDistanceBetweenTiles(
+      ctx.board,
+      ctx.currentTileId,
+      ctx.activeStarTileId,
+    );
+    return distToStar >= 1 && distToStar <= 5 ? distToStar : null;
+  }
+
+  /** 前方 1-10 步內有幾格金幣格（雙倍金幣符的期望值判斷）。 */
+  private static coinTilesAhead(ctx: AiMatchContext): number {
+    return ctx.board.tiles.filter(
+      (t) =>
+        t.type === 'coin' &&
+        BoardSystem.getDistanceBetweenTiles(ctx.board, ctx.currentTileId, t.id) >= 1 &&
+        BoardSystem.getDistanceBetweenTiles(ctx.board, ctx.currentTileId, t.id) <= 10,
+    ).length;
+  }
+
+  /** 有沒有對手在 1-10 步內會經過我站的格子（香蕉皮陷阱判斷）。 */
+  private static opponentWillPassMyTile(ctx: AiMatchContext): boolean {
+    return (ctx.opponents ?? []).some((o) => {
+      if (!o.currentTileId) return false;
+      const d = BoardSystem.getDistanceBetweenTiles(ctx.board, o.currentTileId, ctx.currentTileId);
+      return d >= 1 && d <= 10;
+    });
   }
 
   static chooseItemBeforeRoll(ctx: AiMatchContext): string | null {
@@ -46,6 +79,13 @@ export class AiController {
     }
 
     if (ctx.difficulty === 'normal') {
+      if (
+        ctx.inventory.includes('precision-dice') &&
+        AiController.choosePrecisionSteps(ctx) !== null &&
+        ctx.coins >= AiController.getEffectiveStarPrice(ctx)
+      ) {
+        return 'precision-dice';
+      }
       if (
         ctx.inventory.includes('star-discount-ticket') &&
         ctx.coins >= discountedPrice &&
@@ -83,13 +123,40 @@ export class AiController {
       if (ctx.inventory.includes('dice-plus') && distToStar >= 4 && distToStar <= 12) {
         return 'dice-plus';
       }
+      if (
+        ctx.inventory.includes('coin-rain') &&
+        ctx.coins < ctx.board.starPrice &&
+        ctx.coins + 12 >= ctx.board.starPrice
+      ) {
+        return 'coin-rain';
+      }
+      if (ctx.inventory.includes('candy-shield') && !ctx.hasShield && ctx.coins >= 15) {
+        return 'candy-shield';
+      }
+      if (
+        ctx.inventory.includes('banana-peel') &&
+        (ctx.opponents ?? []).length > 0 &&
+        Math.random() < 0.6
+      ) {
+        return 'banana-peel';
+      }
+      if (ctx.inventory.includes('double-coin-charm') && Math.random() < 0.5) {
+        return 'double-coin-charm';
+      }
       if (ctx.inventory.includes('lucky-clover') && Math.random() < 0.65) {
         return 'lucky-clover';
       }
       return null;
     }
 
-    // Hard AI: tactical scoring across all 9 items
+    // Hard AI: tactical scoring across all items
+    if (
+      ctx.inventory.includes('precision-dice') &&
+      AiController.choosePrecisionSteps(ctx) !== null &&
+      ctx.coins >= AiController.getEffectiveStarPrice(ctx)
+    ) {
+      return 'precision-dice';
+    }
     if (
       ctx.inventory.includes('star-discount-ticket') &&
       distToStar <= 10 &&
@@ -137,11 +204,40 @@ export class AiController {
     if (ctx.inventory.includes('dice-plus') && distToStar >= 5 && distToStar <= 13) {
       return 'dice-plus';
     }
+    if (
+      ctx.inventory.includes('coin-rain') &&
+      ctx.coins < ctx.board.starPrice &&
+      ctx.coins + 12 >= ctx.board.starPrice &&
+      // 別幫快到星店的對手湊齊買星錢
+      !(ctx.opponents ?? []).some(
+        (o) => o.coins + 4 >= ctx.board.starPrice && o.distToStar <= 5,
+      )
+    ) {
+      return 'coin-rain';
+    }
+    if (ctx.inventory.includes('candy-shield') && !ctx.hasShield && ctx.coins >= 10) {
+      return 'candy-shield';
+    }
+    if (ctx.inventory.includes('banana-peel') && AiController.opponentWillPassMyTile(ctx)) {
+      return 'banana-peel';
+    }
+    if (
+      ctx.inventory.includes('double-coin-charm') &&
+      AiController.coinTilesAhead(ctx) >= 2
+    ) {
+      return 'double-coin-charm';
+    }
     if (ctx.inventory.includes('lucky-clover')) {
       return 'lucky-clover';
     }
     if (ctx.inventory.includes('golden-coin-bag') && ctx.coins < 12) {
       return 'golden-coin-bag';
+    }
+    if (ctx.inventory.includes('coin-rain') && ctx.coins <= 6) {
+      return 'coin-rain';
+    }
+    if (ctx.inventory.includes('banana-peel') && (ctx.opponents ?? []).length > 0) {
+      return 'banana-peel';
     }
     return null;
   }
@@ -157,6 +253,22 @@ export class AiController {
       mechanicBonus += 6.5;
     } else if (tile.mechanicTag === 'factory-risk') {
       mechanicBonus += ctx.coins >= effectiveStarPrice ? 1.5 : 4.5;
+    } else if (tile.mechanicTag === 'carousel-spin') {
+      // Spins 1-3 extra steps plus coins (round-dependent).
+      const spinSteps = ((Math.max(1, ctx.currentRound ?? 1) % 3) + 1);
+      mechanicBonus += 2.5 + spinSteps * 1.5;
+    } else if (tile.mechanicTag === 'fireworks-jackpot') {
+      // Jackpot grows with the round: 7 coins early, up to 18 late.
+      mechanicBonus += 4 + Math.min(12, Math.max(1, ctx.currentRound ?? 1)) * 0.55;
+    }
+
+    // Roaming map monster: ending on a danger tile pre-empts the tile
+    // effect with a penalty, so routes landing there are worth much less.
+    if (ctx.currentRound !== undefined && tile.type !== 'star' && tile.type !== 'shop') {
+      const danger = getMonsterDangerTiles(ctx.board.id, ctx.currentRound);
+      if (danger && (tile.id === danger.currentTileId || tile.id === danger.nextTileId)) {
+        mechanicBonus -= 10;
+      }
     }
 
     switch (tile.type) {
@@ -433,12 +545,17 @@ export class AiController {
       'star-discount-ticket',
       'position-swap',
       'warp-feather',
+      'precision-dice',
       'turbo-ten-dice',
       'double-dice',
+      'coin-rain',
       'coin-magnet',
+      'candy-shield',
       'lucky-clover',
       'dash-boots',
       'dice-plus',
+      'banana-peel',
+      'double-coin-charm',
       'golden-coin-bag',
     ];
     for (const id of priority) {

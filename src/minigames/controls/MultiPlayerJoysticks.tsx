@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MinigameControlInput, MinigameParticipant } from '../core/types';
+import { teamColorHex } from '../core/teamMode';
 
 export interface CornerScoreInfo {
   score: number;
@@ -336,14 +337,22 @@ function PlayerControlPod({
         } ${scoreInfo?.eliminated ? 'opacity-50' : ''} ${
           scoreInfo?.active ? 'ring-2 ring-[#FFB800]' : ''
         }`}
-        style={{ boxShadow: `inset 4px 0 0 ${player.colorHex}, 0 6px 16px rgba(15,23,42,0.18)` }}
+        style={{ boxShadow: `inset 4px 0 0 ${teamColorHex(player) ?? player.colorHex}, 0 6px 16px rgba(15,23,42,0.18)` }}
         aria-label={`${player.name} ${scoreInfo ? `${Math.round(scoreInfo.score)} 分` : ''}`}
       >
         <span
           className="w-2.5 h-2.5 rounded-full shrink-0"
-          style={{ backgroundColor: player.colorHex }}
+          style={{ backgroundColor: teamColorHex(player) ?? player.colorHex }}
         />
         <span className="truncate max-w-[68px]">P{player.slotIndex + 1}</span>
+        {player.teamIndex !== undefined && (
+          <span
+            className="px-1 rounded-md text-[11px] font-extrabold text-white"
+            style={{ backgroundColor: teamColorHex(player) ?? undefined }}
+          >
+            {player.isSolo ? '👑' : player.teamIndex === 0 ? '紅' : '藍'}
+          </span>
+        )}
         {scoreInfo && (
           <span className="font-display text-base leading-none tabular-nums">
             {Math.round(scoreInfo.score)}

@@ -20,7 +20,8 @@ export type MapMonsterEffectKind =
   | 'candy-bounce' // Sunny Candy Island: lose coins + bounced back 2 tiles
   | 'storm-blowback' // Dreamy Cloud Kingdom: blown back 3 tiles
   | 'claw-swap' // Mystery Candy Factory: mechanical claw swaps you with a rival
-  | 'octopus-grab'; // Undersea Pearl Kingdom: grabbed, skip your next turn
+  | 'octopus-grab' // Undersea Pearl Kingdom: grabbed, skip your next turn
+  | 'clown-juggle'; // Moonlight Carnival: clown scatters your coins to rivals
 
 export interface MapMonsterDefinition {
   boardId: string;
@@ -59,6 +60,15 @@ export const MAP_MONSTERS: Record<string, MapMonsterDefinition> = {
     effectKind: 'octopus-grab',
     patrolTileIds: ['u01', 'u06', 'u16', 'u18', 'u24'],
     hint: '章魚怪每輪游動巡邏：踩中紅圈格會被觸手纏住，下一回合停一回合',
+  },
+  'moonlight-carnival': {
+    boardId: 'moonlight-carnival',
+    monsterName: '月光小丑',
+    effectKind: 'clown-juggle',
+    // 8 patrol stops spread around the big 49-tile grounds (incl. one
+    // skybridge tile), in loop order; ordinary tiles only.
+    patrolTileIds: ['m01', 'm05', 'm10', 'm15', 'm22', 'm29', 'm33', 'm48'],
+    hint: '月光小丑每輪巡邏嘉年華：踩中紅圈格會被撒走最多 9 金幣，分給其他玩家',
   },
 };
 
@@ -285,6 +295,69 @@ export function resolveMonsterEncounter(params: {
       noticeTone: 'negative',
       animationHint: 'fall',
       sfxHint: 'gear',
+    };
+  }
+
+  if (def.effectKind === 'clown-juggle') {
+    const opponents = players.filter((_, idx) => idx !== currentPlayerIndex);
+    const takeRes = EconomySystem.applyCoinDelta(
+      players,
+      player.config.id,
+      -9,
+      round,
+      `地圖怪物：${def.monsterName}撒走金幣`,
+      ledger,
+    );
+    const taken = Math.abs(takeRes.actualDelta);
+    if (taken === 0 || opponents.length === 0) {
+      // Nothing to juggle: the clown bounces the victim back instead.
+      const destId = walkBackTiles(boardTiles, tile.id, 2);
+      const nextPlayers = markTriggered(takeRes.players, player.config.id).map((p, idx) =>
+        idx === currentPlayerIndex && destId !== tile.id ? { ...p, currentTileId: destId } : p,
+      );
+      return {
+        handled: true,
+        players: nextPlayers,
+        ledger: takeRes.ledger,
+        extraStepsToMove: 0,
+        warpedToTileId: destId !== tile.id ? destId : undefined,
+        noticeTitle: `${def.monsterName}戲耍你！`,
+        noticeDescription:
+          `${name} 口袋空空，${def.monsterName}把你當雜耍球拋著玩` +
+          (destId !== tile.id ? `，落回「${tileName(destId)}」！` : '！'),
+        noticeTone: 'negative',
+        animationHint: 'fall',
+      };
+    }
+    // Scatter the taken coins evenly to every rival (clown keeps the rest).
+    const perRival = Math.floor(taken / opponents.length);
+    let nextPlayers = takeRes.players;
+    let nextLedger = takeRes.ledger;
+    if (perRival > 0) {
+      for (const rival of opponents) {
+        const giveRes = EconomySystem.applyCoinDelta(
+          nextPlayers,
+          rival.config.id,
+          perRival,
+          round,
+          `地圖怪物：${def.monsterName}撒幣紅包`,
+          nextLedger,
+        );
+        nextPlayers = giveRes.players;
+        nextLedger = giveRes.ledger;
+      }
+    }
+    return {
+      handled: true,
+      players: markTriggered(nextPlayers, player.config.id),
+      ledger: nextLedger,
+      extraStepsToMove: 0,
+      noticeTitle: `${def.monsterName}撒幣秀！`,
+      noticeDescription:
+        `${name} 踩中${def.monsterName}的巡邏格，被撒走 ${taken} 金幣` +
+        (perRival > 0 ? `，每位對手各撿到 ${perRival} 金幣！` : '！'),
+      noticeTone: 'negative',
+      animationHint: 'fall',
     };
   }
 

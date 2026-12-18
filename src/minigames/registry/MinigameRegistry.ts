@@ -13,7 +13,6 @@ import { createMemoryFlipScene } from '../scenes/MemoryFlipScene';
 import { createObstacleDodgeScene } from '../scenes/ObstacleDodgeScene';
 import { createRhythmReactionScene } from '../scenes/RhythmReactionScene';
 import { createCandyTowerDefenseScene } from '../strategy/CandyTowerDefenseScene';
-import { createSpinPlatformScene } from '../survival/SpinPlatformScene';
 
 export interface RegisteredMinigame {
   definition: MinigameDefinition;
@@ -37,6 +36,7 @@ const REGISTRY: RegisteredMinigame[] = [
       actionLabel: '衝刺',
       previewTag: '草坪割草',
       selectionWeight: 1,
+      teamModes: ['2v2'],
       accentHex: '#22C55E',
       secondaryHex: '#15803D',
       badgeText: '金草 +3',
@@ -57,6 +57,7 @@ const REGISTRY: RegisteredMinigame[] = [
       actionLabel: '跳躍',
       previewTag: '生存閃避',
       selectionWeight: 1,
+      teamModes: ['1v3'],
       accentHex: '#0AC470',
       secondaryHex: '#078D7E',
       badgeText: '生存積分',
@@ -115,6 +116,7 @@ const REGISTRY: RegisteredMinigame[] = [
       actionLabel: '衝刺撞',
       previewTag: '平台撞飛',
       selectionWeight: 1,
+      teamModes: ['2v2', '1v3'],
       accentHex: '#FF2E54',
       secondaryHex: '#E11D48',
       badgeText: '擊飛 +5',
@@ -156,6 +158,7 @@ const REGISTRY: RegisteredMinigame[] = [
       actionLabel: '跳戳',
       previewTag: '氣球積分',
       selectionWeight: 1.05,
+      teamModes: ['2v2'],
       accentHex: '#EC4899',
       secondaryHex: '#DB2777',
       badgeText: '星氣球 +5',
@@ -176,6 +179,7 @@ const REGISTRY: RegisteredMinigame[] = [
       actionLabel: '砲塔/猛擊',
       previewTag: '防禦波次',
       selectionWeight: 1,
+      teamModes: ['1v3'],
       accentHex: '#7C3AED',
       secondaryHex: '#5B21B6',
       badgeText: '守護蛋糕',
@@ -217,6 +221,7 @@ const REGISTRY: RegisteredMinigame[] = [
       previewTag: '團隊救援',
       isCooperative: true,
       selectionWeight: 0.95,
+      teamModes: ['2v2'],
       accentHex: '#10B981',
       secondaryHex: '#059669',
       badgeText: '合作加成',
@@ -237,6 +242,7 @@ const REGISTRY: RegisteredMinigame[] = [
       actionLabel: '大噴漆',
       previewTag: '領地搶色',
       selectionWeight: 1.05,
+      teamModes: ['2v2'],
       accentHex: '#8B5CF6',
       secondaryHex: '#6D28D9',
       badgeText: '九宮格染色',
@@ -265,26 +271,6 @@ const REGISTRY: RegisteredMinigame[] = [
   },
   {
     definition: {
-      id: 'spin-platform',
-      name: '旋轉平台大挑戰',
-      category: 'survival',
-      categoryLabel: '生存類',
-      minPlayers: 1,
-      maxPlayers: 4,
-      durationSeconds: 24,
-      controlKind: 'joystick-action',
-      shortControlHint: '對抗轉盤離心力 · 跳過掃蕩橫桿',
-      actionLabel: '跳躍',
-      previewTag: '轉盤生存',
-      selectionWeight: 1.05,
-      accentHex: '#F43F5E',
-      secondaryHex: '#BE123C',
-      badgeText: '存活積分',
-    },
-    createScene: createSpinPlatformScene,
-  },
-  {
-    definition: {
       id: 'cooking-rush',
       name: '烹飪大作戰',
       category: 'cooperative',
@@ -298,6 +284,7 @@ const REGISTRY: RegisteredMinigame[] = [
       previewTag: '團隊廚房',
       isCooperative: true,
       selectionWeight: 0.95,
+      teamModes: ['2v2'],
       accentHex: '#F97316',
       secondaryHex: '#EA580C',
       badgeText: '協力出餐',
@@ -336,7 +323,9 @@ export class MinigameRegistry {
   }
 
   static getEntry(id: MinigameId): RegisteredMinigame | undefined {
-    return REGISTRY.find((r) => r.definition.id === id);
+    // 'spin-platform' 已移除（與躲避障礙重複）；舊存檔若待打該場，改打躲避障礙。
+    const effectiveId = id === 'spin-platform' ? 'obstacle-dodge' : id;
+    return REGISTRY.find((r) => r.definition.id === effectiveId);
   }
 
   static getDefinition(id: MinigameId): MinigameDefinition {

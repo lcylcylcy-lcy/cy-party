@@ -454,6 +454,18 @@ export function BoardHud({
                   {displayedPlayer.activeEffects.starDiscount && (
                     <ItemArtIcon itemId="star-discount-ticket" className="w-4 h-4" />
                   )}
+                  {displayedPlayer.activeEffects.shield && (
+                    <ItemArtIcon itemId="candy-shield" className="w-4 h-4" />
+                  )}
+                  {(displayedPlayer.activeEffects.precisionSteps ?? 0) > 0 && (
+                    <span className="flex items-center gap-0.5 text-[11px] text-rose-700">
+                      <ItemArtIcon itemId="precision-dice" className="w-4 h-4" />
+                      {displayedPlayer.activeEffects.precisionSteps}步
+                    </span>
+                  )}
+                  {displayedPlayer.activeEffects.doubleCoinTile && (
+                    <ItemArtIcon itemId="double-coin-charm" className="w-4 h-4" />
+                  )}
                 </div>
               </div>
             </button>

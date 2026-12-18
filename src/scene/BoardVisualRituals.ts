@@ -93,19 +93,21 @@ export function createItemUsageRitual(
     }),
   );
 
-  // Ground subtle accent ring common to all 9 item rituals
+  // Ground subtle accent ring common to all item rituals
   const baseRingGeo = bucket.trackGeo(new THREE.TorusGeometry(0.62, 0.035, 10, 28));
   baseRingGeo.rotateX(Math.PI / 2);
   const baseRingMat = bucket.trackMat(
     new THREE.MeshBasicMaterial({
       color:
-        itemId === 'turbo-ten-dice'
+        itemId === 'turbo-ten-dice' || itemId === 'precision-dice' || itemId === 'coin-rain'
           ? '#FF4D6D'
           : itemId === 'lucky-clover'
             ? '#10B981'
             : itemId === 'star-discount-ticket'
               ? '#A855F7'
-              : '#FFD43B',
+              : itemId === 'candy-shield'
+                ? '#38BDF8'
+                : '#FFD43B',
       transparent: true,
       opacity: 0.78,
     }),
@@ -452,6 +454,180 @@ export function createItemUsageRitual(
         g.rotation.y = -ang + Math.PI / 2;
         g.scale.setScalar(Math.max(0.01, sc));
       });
+      baseRingMat.opacity = (1 - t) * 0.85;
+    };
+  } else if (itemId === 'banana-peel') {
+    // Peel flops down onto the tile and settles there as a trap.
+    const peel = new THREE.Group();
+    const peelMat = bucket.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: '#FFD21F',
+        emissive: '#F59F00',
+        emissiveIntensity: 0.3,
+        roughness: 0.35,
+        metalness: 0.15,
+      }),
+    );
+    const stripGeo = bucket.trackGeo(new THREE.ConeGeometry(0.11, 0.55, 8));
+    stripGeo.scale(1, 1, 0.45);
+    for (let i = 0; i < 4; i++) {
+      const strip = new THREE.Mesh(stripGeo, peelMat);
+      const ang = (i / 4) * Math.PI * 2 + 0.4;
+      strip.position.set(Math.cos(ang) * 0.22, 0.1, Math.sin(ang) * 0.22);
+      strip.rotation.set(Math.sin(ang) * 1.15, 0, -Math.cos(ang) * 1.15);
+      peel.add(strip);
+    }
+    const stemGeo = bucket.trackGeo(new THREE.CylinderGeometry(0.035, 0.05, 0.22, 8));
+    const stemMat = bucket.trackMat(
+      new THREE.MeshStandardMaterial({ color: '#65A30D', roughness: 0.5 }),
+    );
+    const stem = new THREE.Mesh(stemGeo, stemMat);
+    stem.position.y = 0.22;
+    peel.add(stem);
+    bucket.root.add(peel);
+    updateFn = (t) => {
+      const drop = Math.min(1, t * 1.6);
+      peel.position.y = 1.5 * (1 - drop) * (1 - drop) + Math.abs(Math.sin(drop * Math.PI * 2)) * 0.12 * (1 - drop);
+      peel.rotation.y = t * Math.PI * 3;
+      const sc = t > 0.88 ? Math.max(0.01, (1 - t) / 0.12) : 1;
+      peel.scale.setScalar(sc);
+      baseRingMat.opacity = (1 - t) * 0.82;
+    };
+  } else if (itemId === 'candy-shield') {
+    // Shield rises in front of the actor inside a protective bubble.
+    const shieldGroup = new THREE.Group();
+    shieldGroup.position.y = 1.15;
+    const faceGeo = bucket.trackGeo(new THREE.CylinderGeometry(0.42, 0.3, 0.1, 6));
+    faceGeo.rotateX(Math.PI / 2);
+    const face = new THREE.Mesh(faceGeo, cyanMat);
+    const rimGeo = bucket.trackGeo(new THREE.TorusGeometry(0.42, 0.045, 10, 6));
+    const rim = new THREE.Mesh(rimGeo, goldMat);
+    const miniStar = makeStarMesh(bucket, 0.16, '#FF2E54');
+    miniStar.position.z = 0.08;
+    shieldGroup.add(face, rim, miniStar);
+    const bubbleGeo = bucket.trackGeo(new THREE.SphereGeometry(0.78, 20, 14));
+    const bubbleMat = bucket.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: '#7DD3FC',
+        transparent: true,
+        opacity: 0.18,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    const bubble = new THREE.Mesh(bubbleGeo, bubbleMat);
+    bubble.position.y = 1.0;
+    bucket.root.add(shieldGroup, bubble);
+    updateFn = (t) => {
+      const sc = t < 0.16 ? t / 0.16 : t > 0.84 ? (1 - t) / 0.16 : 1;
+      shieldGroup.rotation.y = Math.sin(t * Math.PI * 2) * 0.5;
+      shieldGroup.position.y = 1.05 + Math.sin(t * Math.PI) * 0.3;
+      shieldGroup.scale.setScalar(Math.max(0.01, sc * 1.15));
+      bubble.scale.setScalar(Math.max(0.01, sc * (1 + Math.sin(t * Math.PI * 3) * 0.06)));
+      bubbleMat.opacity = (1 - t) * 0.22;
+      baseRingMat.opacity = (1 - t) * 0.82;
+    };
+  } else if (itemId === 'precision-dice') {
+    // Target rings converge on a die that locks into place.
+    const dieGeo = bucket.trackGeo(new THREE.BoxGeometry(0.36, 0.36, 0.36));
+    const dieMat = bucket.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: '#FFF7ED',
+        emissive: '#FF6A1A',
+        emissiveIntensity: 0.35,
+        roughness: 0.2,
+        metalness: 0.4,
+      }),
+    );
+    const die = new THREE.Mesh(dieGeo, dieMat);
+    die.position.y = 1.45;
+    const ringGeo = bucket.trackGeo(new THREE.TorusGeometry(0.55, 0.03, 10, 32));
+    const ringMat = bucket.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: '#FF2E54',
+        emissive: '#E11D48',
+        emissiveIntensity: 0.5,
+        roughness: 0.25,
+        metalness: 0.5,
+      }),
+    );
+    const ring1 = new THREE.Mesh(ringGeo, ringMat);
+    const ring2 = new THREE.Mesh(ringGeo, goldMat);
+    ring1.position.y = 1.45;
+    ring2.position.y = 1.45;
+    bucket.root.add(die, ring1, ring2);
+    updateFn = (t) => {
+      const sc = t < 0.15 ? t / 0.15 : t > 0.85 ? (1 - t) / 0.15 : 1;
+      const lock = Math.min(1, t * 1.8);
+      die.rotation.set((1 - lock) * 4, (1 - lock) * 5, 0);
+      die.position.y = 1.45 + Math.sin(t * Math.PI) * 0.18;
+      die.scale.setScalar(Math.max(0.01, sc));
+      const converge = 1.7 - lock * 0.75;
+      ring1.scale.setScalar(Math.max(0.01, sc * converge));
+      ring2.scale.setScalar(Math.max(0.01, sc * converge * 0.72));
+      ring1.rotation.z = t * Math.PI * 2;
+      ring2.rotation.z = -t * Math.PI * 2;
+      baseRingMat.opacity = (1 - t) * 0.85;
+    };
+  } else if (itemId === 'double-coin-charm') {
+    // Two coins orbit and merge into a brighter pair.
+    const coinGeo = bucket.trackGeo(new THREE.CylinderGeometry(0.24, 0.24, 0.06, 20));
+    coinGeo.rotateX(Math.PI / 2);
+    const coin1 = new THREE.Mesh(coinGeo, goldMat);
+    const coin2 = new THREE.Mesh(coinGeo, goldMat);
+    bucket.root.add(coin1, coin2);
+    updateFn = (t) => {
+      const sc = t < 0.16 ? t / 0.16 : t > 0.84 ? (1 - t) / 0.16 : 1;
+      const ang = t * Math.PI * 4;
+      const r = 0.55 - Math.min(1, t * 1.5) * 0.3;
+      coin1.position.set(Math.cos(ang) * r, 1.45 + Math.sin(t * Math.PI) * 0.25, Math.sin(ang) * r);
+      coin2.position.set(Math.cos(ang + Math.PI) * r, 1.45 + Math.sin(t * Math.PI) * 0.25, Math.sin(ang + Math.PI) * r);
+      coin1.rotation.y = t * 10;
+      coin2.rotation.y = -t * 10;
+      coin1.scale.setScalar(Math.max(0.01, sc));
+      coin2.scale.setScalar(Math.max(0.01, sc));
+      baseRingMat.opacity = (1 - t) * 0.82;
+    };
+  } else if (itemId === 'coin-rain') {
+    // Red envelope pops open and coins rain down around the actor.
+    const envelope = new THREE.Group();
+    envelope.position.y = 1.85;
+    const envGeo = bucket.trackGeo(new THREE.BoxGeometry(0.55, 0.72, 0.08));
+    const envMat = bucket.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: '#E11D48',
+        emissive: '#9F1239',
+        emissiveIntensity: 0.35,
+        roughness: 0.3,
+        metalness: 0.3,
+      }),
+    );
+    const envBody = new THREE.Mesh(envGeo, envMat);
+    const seal = makeStarMesh(bucket, 0.14, '#FFD43B');
+    seal.position.z = 0.07;
+    envelope.add(envBody, seal);
+    bucket.root.add(envelope);
+    const coinGeo = bucket.trackGeo(new THREE.CylinderGeometry(0.1, 0.1, 0.03, 14));
+    coinGeo.rotateX(Math.PI / 2);
+    const coins: THREE.Mesh[] = [];
+    for (let i = 0; i < 10; i++) {
+      const c = new THREE.Mesh(coinGeo, goldMat);
+      coins.push(c);
+      bucket.root.add(c);
+    }
+    updateFn = (t) => {
+      const sc = t < 0.14 ? t / 0.14 : t > 0.86 ? (1 - t) / 0.14 : 1;
+      envelope.rotation.y = t * Math.PI * 3;
+      envelope.position.y = 1.75 + Math.sin(t * Math.PI) * 0.3;
+      envelope.scale.setScalar(Math.max(0.01, sc));
+      for (let i = 0; i < coins.length; i++) {
+        const fall = Math.max(0, Math.min(1, t * 1.3 - (i % 5) * 0.08));
+        const ang = (i / coins.length) * Math.PI * 2;
+        const r = 0.25 + (i % 3) * 0.28;
+        coins[i].position.set(Math.cos(ang) * r, 1.9 - fall * 1.75, Math.sin(ang) * r);
+        coins[i].rotation.y = t * 12 + i;
+        coins[i].scale.setScalar(fall > 0.02 && fall < 0.98 ? 1 : 0.01);
+      }
       baseRingMat.opacity = (1 - t) * 0.85;
     };
   } else {

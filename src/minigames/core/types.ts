@@ -14,7 +14,7 @@ export type MinigameId =
   | 'rescue-rush'
   | 'color-splash'
   | 'memory-maze'
-  | 'spin-platform'
+  | 'spin-platform' // 已移除（與躲避障礙重複），保留 id 相容舊存檔，抽選池不再出現
   | 'cooking-rush'
   | 'treasure-hunt';
 
@@ -31,6 +31,8 @@ export type MinigameCategory =
   | 'exploration';
 
 export type MinigameControlKind = 'joystick-action' | 'rhythm-pads' | 'card-tap';
+
+export type MinigameTeamMode = '2v2' | '1v3';
 
 export type MinigameFlowPhase =
   | 'selecting'
@@ -50,6 +52,10 @@ export interface MinigameParticipant {
   controlType: PlayerConfig['controlType'];
   aiDifficulty: PlayerConfig['aiDifficulty'];
   cosmeticIds: PlayerConfig['cosmeticIds'];
+  /** 團隊模式才有：0 = 紅隊/王者，1 = 藍隊/挑戰者。undefined = 全員亂鬥。 */
+  teamIndex?: 0 | 1;
+  /** 1v3 的那個「1」（領先者），場景給實質優勢補償。 */
+  isSolo?: boolean;
 }
 
 export interface MinigameDefinition {
@@ -65,6 +71,8 @@ export interface MinigameDefinition {
   actionLabel?: string;
   previewTag?: string;
   isCooperative?: boolean;
+  /** 4 人時可抽成團隊版的模式（見 core/teamMode.ts）。 */
+  teamModes?: MinigameTeamMode[];
   selectionWeight?: number;
   accentHex: string;
   secondaryHex: string;
@@ -110,6 +118,9 @@ export interface MinigameSessionResult {
   winnerIds: string[];
   isCooperative?: boolean;
   teamScore?: number;
+  teamMode?: MinigameTeamMode | null;
+  /** [紅隊/王者, 藍隊/挑戰者] 隊伍總分。 */
+  teamScores?: [number, number];
 }
 
 export interface MinigameSelectionContext {

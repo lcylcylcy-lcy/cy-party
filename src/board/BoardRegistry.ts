@@ -1,5 +1,6 @@
 import { BOARD_CONFIGS, BOARD_ORDER } from './BoardConfig';
 import { DREAMY_CLOUD_KINGDOM } from './maps/DreamyCloudKingdom';
+import { MOONLIGHT_CARNIVAL } from './maps/MoonlightCarnival';
 import { MYSTERY_CANDY_FACTORY } from './maps/MysteryCandyFactory';
 import { SUNNY_CANDY_ISLAND } from './maps/SunnyCandyIsland';
 import { UNDERSEA_PEARL_KINGDOM } from './maps/UnderseaPearlKingdom';
@@ -30,6 +31,10 @@ const REGISTRY_ENTRIES: RegisteredBoardEntry[] = [
   {
     config: BOARD_CONFIGS['undersea-pearl-kingdom'],
     definition: UNDERSEA_PEARL_KINGDOM,
+  },
+  {
+    config: BOARD_CONFIGS['moonlight-carnival'],
+    definition: MOONLIGHT_CARNIVAL,
   },
 ];
 

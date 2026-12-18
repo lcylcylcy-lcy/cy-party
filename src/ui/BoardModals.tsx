@@ -29,7 +29,7 @@ interface BoardModalsProps {
   match: MatchState;
   itemBagOpen: boolean;
   onCloseItemBag: () => void;
-  onUseItem: (itemId: string, targetPlayerId?: string) => void;
+  onUseItem: (itemId: string, targetPlayerId?: string, precisionSteps?: number) => void;
   onResolveThiefShop: (action: 'coins' | 'star' | 'leave', targetPlayerId?: string) => void;
   onStartOrderRoll: () => void;
   onStartTurnOrderSpin: (playerId: string) => void;
@@ -80,6 +80,7 @@ export function BoardModals({
   const [selectedBagIdx, setSelectedBagIdx] = useState<number>(0);
   const [selectedShopItemId, setSelectedShopItemId] = useState<string | null>(null);
   const [swapTargetId, setSwapTargetId] = useState<string | null>(null);
+  const [precisionSteps, setPrecisionSteps] = useState<number>(3);
   const [thiefTargetId, setThiefTargetId] = useState<string | null>(null);
   const [orderTicker, setOrderTicker] = useState<number>(1);
 
@@ -344,6 +345,12 @@ export function BoardModals({
           hasLuckyClover: currentPlayer.activeEffects.luckyClover,
           hasStarDiscount: currentPlayer.activeEffects.starDiscount,
           opponentCount: Math.max(0, match.players.length - 1),
+          hasShield: currentPlayer.activeEffects.shield === true,
+          hasPrecisionDice: (currentPlayer.activeEffects.precisionSteps ?? 0) > 0,
+          hasDoubleCoinTile: currentPlayer.activeEffects.doubleCoinTile === true,
+          currentTileHasTrap: (match.bananaTraps ?? []).some(
+            (t) => t.tileId === currentPlayer.currentTileId,
+          ),
         })
       : { allowed: false, reason: '' };
 
@@ -386,6 +393,12 @@ export function BoardModals({
                   hasLuckyClover: currentPlayer.activeEffects.luckyClover,
                   hasStarDiscount: currentPlayer.activeEffects.starDiscount,
                   opponentCount: Math.max(0, match.players.length - 1),
+                  hasShield: currentPlayer.activeEffects.shield === true,
+                  hasPrecisionDice: (currentPlayer.activeEffects.precisionSteps ?? 0) > 0,
+                  hasDoubleCoinTile: currentPlayer.activeEffects.doubleCoinTile === true,
+                  currentTileHasTrap: (match.bananaTraps ?? []).some(
+                    (t) => t.tileId === currentPlayer.currentTileId,
+                  ),
                 });
 
                 return (
@@ -471,6 +484,25 @@ export function BoardModals({
                     })}
                 </div>
               )}
+              {selectedDef.id === 'precision-dice' && (
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-[13px] font-extrabold text-slate-600">指定步數</span>
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setPrecisionSteps(n)}
+                      className={`min-h-[44px] min-w-[44px] px-3 rounded-2xl text-sm font-extrabold tabular-nums cursor-pointer ${
+                        precisionSteps === n
+                          ? 'bg-rose-100 text-rose-900 ring-2 ring-rose-400'
+                          : 'game-card-soft text-slate-600'
+                      }`}
+                    >
+                      {n} 步
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="flex items-center gap-2.5">
                 <button
                   type="button"
@@ -482,7 +514,7 @@ export function BoardModals({
                 <button
                   type="button"
                   disabled={!selectedCheck.allowed}
-                  onClick={() => onUseItem(selectedDef.id, selectedDef.id === 'position-swap' ? (swapTargetId ?? undefined) : undefined)}
+                  onClick={() => onUseItem(selectedDef.id, selectedDef.id === 'position-swap' ? (swapTargetId ?? undefined) : undefined, selectedDef.id === 'precision-dice' ? precisionSteps : undefined)}
                   className={`game-btn flex-1 min-h-[46px] px-4 rounded-2xl font-display font-extrabold text-sm flex items-center justify-center gap-2 ${
                     selectedCheck.allowed
                       ? 'game-btn-sky cursor-pointer'

@@ -9,6 +9,7 @@ import type {
   MinigameScoreEntry,
 } from '../core/types';
 import { MinigameArenaBase } from '../scenes/MinigameArenaBase';
+import { TEAM_COLORS, detectTeamMode, isTeammate } from '../core/teamMode';
 import {
   box,
   bush,
@@ -55,6 +56,15 @@ export function createRescueRushScene(options: {
 
   const ARENA_R = 7.8;
   const MATCH_DURATION = 24;
+  // 2v2: red tent on the left, blue tent on the right (mirror-symmetric, so
+  // whichever corners a team's members spawn in, both teams face the same
+  // total trip distance). Non-team play keeps the single central tent.
+  const teamMode = detectTeamMode(participants) === '2v2';
+  const teamName = (t: 0 | 1) => (t === 0 ? '紅隊' : '藍隊');
+  const tents: [{ x: number; z: number }, { x: number; z: number }] = teamMode
+    ? [{ x: -4.6, z: 0 }, { x: 4.6, z: 0 }]
+    : [{ x: 0, z: 0 }, { x: 0, z: 0 }];
+  const DELIVERY_R = teamMode ? 1.6 : 1.8;
 
   // --- Rescue-camp set dressing (visual only; delivery radius 1.8 at the
   // centre and the ARENA_R movement clamp are unchanged) ---
@@ -95,54 +105,70 @@ export function createRescueRushScene(options: {
   arena.scene.add(lawn);
   add(ringTrim(arena, ARENA_R - 0.15, '#FFFFFF', 0.04, 0.09));
 
-  // Flat stepping-stone path from the front edge to the rescue tent.
-  for (const pz of [2.7, 4.3, 5.9]) {
-    const stone = cyl(arena, 0.62, 0.68, 0.07, '#FDE68A', 0, 0.035, pz, 14, 0.85);
+  // Flat stepping-stone path from the front edge to the rescue tent
+  // (2v2: paths run left/right from the centre to each team's tent).
+  const stoneSpots: [number, number][] = teamMode
+    ? [[-2.3, 0], [-3.4, 0], [2.3, 0], [3.4, 0]]
+    : [[0, 2.7], [0, 4.3], [0, 5.9]];
+  for (const [px, pz] of stoneSpots) {
+    const stone = cyl(arena, 0.62, 0.68, 0.07, '#FDE68A', px, 0.035, pz, 14, 0.85);
     stone.castShadow = false;
     stone.scale.z = 0.78;
     add(stone);
   }
 
-  // Central rescue tent: glowing pad, four corner poles and a striped pyramid
-  // roof held high so carriers can walk straight in under it to deliver.
-  const barnPad = new THREE.Mesh(
-    arena.trackGeometry(new THREE.CylinderGeometry(1.75, 1.85, 0.14, 24)),
-    arena.trackMaterial(
-      new THREE.MeshStandardMaterial({ color: '#FEF08A', emissive: '#CA8A04', emissiveIntensity: 0.2 }),
-    ),
-  );
-  barnPad.position.y = 0.06;
-  barnPad.receiveShadow = true;
-  arena.scene.add(barnPad);
-  add(ringTrim(arena, 1.82, '#EF4444', 0.1, 0.07));
+  // Rescue tent: glowing pad, four corner poles and a striped pyramid roof
+  // held high so carriers can walk straight in under it to deliver.
+  // Non-team: one central tent (original look). 2v2: a smaller red tent on
+  // the left and blue tent on the right, roof/pad-ring/cross in team colour.
+  function makeTent(color: string, x: number, scale: number): THREE.Group {
+    const g = new THREE.Group();
+    const barnPad = new THREE.Mesh(
+      arena.trackGeometry(new THREE.CylinderGeometry(1.75, 1.85, 0.14, 24)),
+      arena.trackMaterial(
+        new THREE.MeshStandardMaterial({ color: '#FEF08A', emissive: '#CA8A04', emissiveIntensity: 0.2 }),
+      ),
+    );
+    barnPad.position.y = 0.06;
+    barnPad.receiveShadow = true;
+    g.add(barnPad, ringTrim(arena, 1.82, color, 0.1, 0.07));
 
-  const tent = new THREE.Group();
-  for (const [px, pz] of [[-1.35, -1.35], [1.35, -1.35], [-1.35, 1.35], [1.35, 1.35]] as const) {
-    tent.add(cyl(arena, 0.07, 0.09, 2.3, '#E8E8F0', px, 1.15, pz, 8, 0.4));
-  }
-  const tentRoof = cone(arena, 2.35, 1.15, '#EF4444', 0, 2.85, 0, 4);
-  tentRoof.rotation.y = Math.PI / 4;
-  tent.add(tentRoof);
-  const tentCap = cone(arena, 1.25, 0.62, '#FFFFFF', 0, 3.28, 0, 4);
-  tentCap.rotation.y = Math.PI / 4;
-  tent.add(tentCap);
-  tent.add(sphere(arena, 0.16, '#FFD21F', 0, 3.72, 0));
-  // Red-cross sign hanging on the back edge, facing the camera.
-  tent.add(box(arena, 0.95, 0.95, 0.09, '#FFFFFF', 0, 1.95, -1.42, 0.5));
-  tent.add(box(arena, 0.62, 0.2, 0.06, '#EF4444', 0, 1.95, -1.35, 0.5));
-  tent.add(box(arena, 0.2, 0.62, 0.06, '#EF4444', 0, 1.95, -1.35, 0.5));
-  add(tent);
+    const tent = new THREE.Group();
+    for (const [px, pz] of [[-1.35, -1.35], [1.35, -1.35], [-1.35, 1.35], [1.35, 1.35]] as const) {
+      tent.add(cyl(arena, 0.07, 0.09, 2.3, '#E8E8F0', px, 1.15, pz, 8, 0.4));
+    }
+    const tentRoof = cone(arena, 2.35, 1.15, color, 0, 2.85, 0, 4);
+    tentRoof.rotation.y = Math.PI / 4;
+    tent.add(tentRoof);
+    const tentCap = cone(arena, 1.25, 0.62, '#FFFFFF', 0, 3.28, 0, 4);
+    tentCap.rotation.y = Math.PI / 4;
+    tent.add(tentCap);
+    tent.add(sphere(arena, 0.16, '#FFD21F', 0, 3.72, 0));
+    // Cross sign hanging on the back edge, facing the camera.
+    tent.add(box(arena, 0.95, 0.95, 0.09, '#FFFFFF', 0, 1.95, -1.42, 0.5));
+    tent.add(box(arena, 0.62, 0.2, 0.06, color, 0, 1.95, -1.35, 0.5));
+    tent.add(box(arena, 0.2, 0.62, 0.06, color, 0, 1.95, -1.35, 0.5));
+    g.add(tent);
 
-  // Life rings hung on the two front tent poles (at the pad corners, clear of
-  // the walk-in path). White ring + red straps on the left, plain red on right.
-  const lifeRing = new THREE.Group();
-  lifeRing.add(torus(arena, 0.42, 0.15, '#FFFFFF', 0, 0, 0));
-  for (const [sx, sy] of [[0, 0.42], [0, -0.42], [-0.42, 0], [0.42, 0]] as const) {
-    lifeRing.add(box(arena, 0.24, 0.24, 0.34, '#EF4444', sx, sy, 0, 0.5));
+    // Life rings hung on the two front tent poles (at the pad corners, clear
+    // of the walk-in path). White ring + coloured straps left, plain right.
+    const lifeRing = new THREE.Group();
+    lifeRing.add(torus(arena, 0.42, 0.15, '#FFFFFF', 0, 0, 0));
+    for (const [sx, sy] of [[0, 0.42], [0, -0.42], [-0.42, 0], [0.42, 0]] as const) {
+      lifeRing.add(box(arena, 0.24, 0.24, 0.34, color, sx, sy, 0, 0.5));
+    }
+    lifeRing.position.set(-1.35, 1.25, 1.5);
+    g.add(lifeRing, torus(arena, 0.42, 0.15, color, 1.35, 1.25, 1.5));
+
+    g.position.set(x, 0, 0);
+    g.scale.setScalar(scale);
+    return g;
   }
-  lifeRing.position.set(-1.35, 1.25, 1.5);
-  add(lifeRing);
-  add(torus(arena, 0.42, 0.15, '#EF4444', 1.35, 1.25, 1.5));
+  if (teamMode) {
+    add(makeTent(TEAM_COLORS[0], tents[0].x, 0.82), makeTent(TEAM_COLORS[1], tents[1].x, 0.82));
+  } else {
+    add(makeTent('#EF4444', 0, 1));
+  }
 
   // Medical supply crates (white box + red cross) outside the back-left rim.
   function medCrate(x: number, z: number, y: number, ry: number): THREE.Group {
@@ -173,8 +199,8 @@ export function createRescueRushScene(options: {
   add(stretcher);
 
   // Camp flags, trees and bushes around the outside; front bushes stay low.
-  const flagL = flag(arena, -7.6, -6.2, '#EF4444', 1.15);
-  const flagR = flag(arena, 7.6, -6.2, '#38BDF8', 1.15);
+  const flagL = flag(arena, -7.6, -6.2, teamMode ? TEAM_COLORS[0] : '#EF4444', 1.15);
+  const flagR = flag(arena, 7.6, -6.2, teamMode ? TEAM_COLORS[1] : '#38BDF8', 1.15);
   flagL.position.y = -0.04;
   flagR.position.y = -0.04;
   add(flagL, flagR);
@@ -244,13 +270,20 @@ const spawnCoords: [number, number, number][] = [
         if (other === pet || other.carrierId) continue;
         minPetD = Math.min(minPetD, Math.hypot(x - other.x, z - other.z));
       }
-      const score = Math.min(minActorD, 2.6) + Math.min(minPetD, 1.6);
+      // 2v2: never respawn inside/next to a tent (free delivery for that team).
+      const minTentD = teamMode
+        ? Math.min(...tents.map((t) => Math.hypot(x - t.x, z - t.z)))
+        : 99;
+      const score =
+        Math.min(minActorD, 2.6) +
+        Math.min(minPetD, 1.6) +
+        (teamMode ? Math.min(minTentD, 2.2) * 0.8 : 0);
       if (score > bestScore) {
         bestScore = score;
         bestX = x;
         bestZ = z;
       }
-      if (minActorD >= 2.4 && minPetD >= 1.5) break;
+      if (minActorD >= 2.4 && minPetD >= 1.5 && minTentD >= 2.2) break;
     }
     pet.x = bestX;
     pet.z = bestZ;
@@ -309,6 +342,21 @@ const spawnCoords: [number, number, number][] = [
 
   const scores: Record<string, number> = {};
   let teamRescued = 0;
+  const rescuedByTeam: [number, number] = [0, 0];
+  const participantById = new Map(participants.map((p) => [p.playerId, p]));
+  const teamOf = (pid: string): 0 | 1 =>
+    teamMode ? (participantById.get(pid)?.teamIndex ?? 0) : 0;
+  const tentFor = (pid: string) => tents[teamOf(pid)];
+  // Carriers currently inside the wrong team's tent (prompt once per entry).
+  const wrongTentInside = new Set<string>();
+  function objectiveLabel(): string {
+    return teamMode
+      ? `紅隊 ${rescuedByTeam[0]} 隻 · 藍隊 ${rescuedByTeam[1]} 隻`
+      : `協力救援 ${teamRescued} 隻`;
+  }
+  const defaultStatus = teamMode
+    ? '抱起小動物送回自己隊帳篷（金色 +4）'
+    : '抱起小動物送回中央帳篷（金色 +4）';
   let statusMsg: string | null = null;
   let statusTimer = 0;
   function setStatus(msg: string, secs = 1.25): void {
@@ -427,9 +475,13 @@ const spawnCoords: [number, number, number][] = [
     callbacks.onHudUpdate({
       timeRemainingSec: 0,
       scores: { ...scores },
-      teamScore: Object.values(scores).reduce((a, b) => a + b, 0),
-      objectiveLabel: `協力救援 ${teamRescued} 隻`,
-      statusTag: `時間到！共救援 ${teamRescued} 隻`,
+      // Team mode: no combined teamScore (objective shows red vs blue;
+      // per-team score totals are the outer HUD's job).
+      teamScore: teamMode ? undefined : Object.values(scores).reduce((a, b) => a + b, 0),
+      objectiveLabel: objectiveLabel(),
+      statusTag: teamMode
+        ? `時間到！紅隊 ${rescuedByTeam[0]} 隻 · 藍隊 ${rescuedByTeam[1]} 隻`
+        : `時間到！共救援 ${teamRescued} 隻`,
     });
     callbacks.onFinish(
       participants.map((p) => ({
@@ -479,6 +531,17 @@ const spawnCoords: [number, number, number][] = [
       if (rad > ARENA_R - 1.15) {
         pet.vx += (-pet.x / rad) * 2.4 * dt;
         pet.vz += (-pet.z / rad) * 2.4 * dt;
+      } else if (teamMode) {
+        // Steer clear of both tents so pets don't camp in a delivery zone.
+        for (const t of tents) {
+          const tdx = pet.x - t.x;
+          const tdz = pet.z - t.z;
+          const td = Math.hypot(tdx, tdz);
+          if (td < 2.3 && td > 0.001) {
+            pet.vx += (tdx / td) * 2.4 * dt;
+            pet.vz += (tdz / td) * 2.4 * dt;
+          }
+        }
       } else if (rad < 2.45) {
         pet.vx += (pet.x / rad) * 2.4 * dt;
         pet.vz += (pet.z / rad) * 2.4 * dt;
@@ -529,15 +592,25 @@ const spawnCoords: [number, number, number][] = [
         const spdMul = diff === 'hard' ? 1.0 : diff === 'normal' ? 0.86 : 0.7;
         if (carrying) {
           aiTargets.delete(pid);
-          const dx = -actor.group.position.x;
-          const dz = -actor.group.position.z;
+          const home = tentFor(pid); // own team's tent in 2v2, centre otherwise
+          const dx = home.x - actor.group.position.x;
+          const dz = home.z - actor.group.position.z;
           const d = Math.hypot(dx, dz) || 1;
           mx = (dx / d) * spdMul;
           mz = (dz / d) * spdMul;
         } else {
           // Value-aware targeting that avoids pets a teammate AI claimed.
+          // In 2v2 only the actual teammate's claim counts — racing an
+          // opponent for the same animal is normal play.
           const claimed = new Set(
-            [...aiTargets.entries()].filter(([id]) => id !== pid).map(([, petId]) => petId),
+            [...aiTargets.entries()]
+              .filter(([id]) => {
+                if (id === pid) return false;
+                if (!teamMode) return true;
+                const other = participantById.get(id);
+                return !!other && isTeammate(actor.participant, other);
+              })
+              .map(([, petId]) => petId),
           );
           let bestPet: StrayPet | null = null;
           let bestVal = -999;
@@ -597,6 +670,7 @@ const spawnCoords: [number, number, number][] = [
       const pid = actor.participant.playerId;
       const carrying = pets.find((pt) => pt.carrierId === pid) ?? null;
       if (carrying && intents.get(pid)?.wantDrop) {
+        wrongTentInside.delete(pid);
         carrying.carrierId = null;
         carrying.pickupCooldown = 0.7;
         carrying.x = actor.group.position.x + Math.sin(actor.headingYaw) * 0.85;
@@ -638,7 +712,9 @@ const spawnCoords: [number, number, number][] = [
         fxSuccess(winner, pet.golden ? '#FFD21F' : '#F9A8D4', 15, 1.05);
         arena.emitEffect('sparkle', winner.group.position.clone().add(new THREE.Vector3(0, 1.1, 0)), pet.golden ? '#FFD21F' : '#F9A8D4');
         setStatus(
-          `${winner.participant.name} 抱起${pet.golden ? '金色小動物' : '小動物'}，送回帳篷！`,
+          teamMode
+            ? `${winner.participant.name} 抱起${pet.golden ? '金色小動物' : '小動物'}，送回${teamName(teamOf(winner.participant.playerId))}帳篷！`
+            : `${winner.participant.name} 抱起${pet.golden ? '金色小動物' : '小動物'}，送回帳篷！`,
         );
       }
     }
@@ -680,20 +756,46 @@ const spawnCoords: [number, number, number][] = [
         carrying.z,
       );
       carrying.mesh.rotation.y = actor.headingYaw;
-      if (Math.hypot(actor.group.position.x, actor.group.position.z) < 1.8) {
+      const home = tentFor(pid);
+      const inOwnTent =
+        Math.hypot(actor.group.position.x - home.x, actor.group.position.z - home.z) < DELIVERY_R;
+      if (teamMode && !inOwnTent) {
+        // Wrong tent: no points for anyone (and the pet stays carried) —
+        // just a one-time prompt per entry so it never reads as a score.
+        const enemy = tents[teamOf(pid) === 0 ? 1 : 0];
+        const inEnemyTent =
+          Math.hypot(actor.group.position.x - enemy.x, actor.group.position.z - enemy.z) < DELIVERY_R;
+        if (inEnemyTent && !wrongTentInside.has(pid)) {
+          wrongTentInside.add(pid);
+          if (actor.participant.controlType === 'human') {
+            fxDeny(actor);
+            setStatus(
+              `這是${teamName(teamOf(pid) === 0 ? 1 : 0)}帳篷，送回${teamName(teamOf(pid))}帳篷才得分！`,
+              1.2,
+            );
+          }
+        } else if (!inEnemyTent) {
+          wrongTentInside.delete(pid);
+        }
+      }
+      if (inOwnTent) {
+        wrongTentInside.delete(pid);
         const pts = carrying.golden ? 4 : 2;
         scores[pid] = (scores[pid] ?? 0) + pts;
         teamRescued += 1;
+        rescuedByTeam[teamOf(pid)] += 1;
         audioManager.play('celebrate');
         fxSuccess(actor, carrying.golden ? '#FFD21F' : '#4ADE80', 15, 1.0);
         arena.spawnBurst(
-          new THREE.Vector3(0, 1.0, 0),
+          new THREE.Vector3(home.x, 1.0, home.z),
           carrying.golden ? '#FFD21F' : '#4ADE80',
           carrying.golden ? 18 : 12,
         );
-        arena.emitEffect('mg-score', new THREE.Vector3(0, 1.2, 0), carrying.golden ? '#FFD21F' : '#4ADE80');
+        arena.emitEffect('mg-score', new THREE.Vector3(home.x, 1.2, home.z), carrying.golden ? '#FFD21F' : '#4ADE80');
         setStatus(
-          `${actor.participant.name} 救援成功 +${pts}（共 ${teamRescued} 隻）`,
+          teamMode
+            ? `${actor.participant.name} 救援成功 +${pts}（${teamName(teamOf(pid))}共 ${rescuedByTeam[teamOf(pid)]} 隻）`
+            : `${actor.participant.name} 救援成功 +${pts}（共 ${teamRescued} 隻）`,
           1.5,
         );
         respawnPet(carrying);
@@ -704,8 +806,9 @@ const spawnCoords: [number, number, number][] = [
       const pid = actor.participant.playerId;
       const isHuman = actor.participant.controlType === 'human';
       const carrying = pets.some((pt) => pt.carrierId === pid);
+      const home = tentFor(pid);
       const near = isHuman && (carrying
-        ? Math.hypot(actor.group.position.x, actor.group.position.z) < 2.7
+        ? Math.hypot(actor.group.position.x - home.x, actor.group.position.z - home.z) < 2.7
         : pets.some((pt) => !pt.carrierId && pt.pickupCooldown <= 0 &&
             Math.hypot(pt.x - actor.group.position.x, pt.z - actor.group.position.z) < 1.35));
       fxUpdate(actor, dt, elapsed, { near });
@@ -718,9 +821,9 @@ const spawnCoords: [number, number, number][] = [
       callbacks.onHudUpdate({
         timeRemainingSec: Math.ceil(timeLeft),
         scores: { ...scores },
-        teamScore: teamTotal,
-        objectiveLabel: `協力救援 ${teamRescued} 隻`,
-        statusTag: statusMsg ?? '抱起小動物送回中央帳篷（金色 +4）',
+        teamScore: teamMode ? undefined : teamTotal,
+        objectiveLabel: objectiveLabel(),
+        statusTag: statusMsg ?? defaultStatus,
       });
     }
 
@@ -734,9 +837,9 @@ const spawnCoords: [number, number, number][] = [
       callbacks.onHudUpdate({
         timeRemainingSec: MATCH_DURATION,
         scores: { ...scores },
-        teamScore: 0,
-        objectiveLabel: '協力救援 0 隻',
-        statusTag: '抱起小動物送回中央帳篷（金色 +4）',
+        teamScore: teamMode ? undefined : 0,
+        objectiveLabel: objectiveLabel(),
+        statusTag: defaultStatus,
       });
     },
     resumeAfterHandoff: () => {},

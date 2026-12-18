@@ -7,6 +7,12 @@ export interface ActiveTurnEffects {
   dicePlus: number;
   luckyClover: boolean;
   starDiscount: boolean;
+  /** 糖果盾牌：跨回合保留，抵銷一次被偷/被吸/陷阱/負面格扣金幣後消失。 */
+  shield: boolean;
+  /** 精準骰：本回合指定步數 1-5（0 = 未生效）。 */
+  precisionSteps: number;
+  /** 雙倍金幣符：本回合金幣格收益雙倍。 */
+  doubleCoinTile: boolean;
 }
 
 export interface SpecialTileVisitRecord {
@@ -122,6 +128,20 @@ export function createEmptyActiveEffects(): ActiveTurnEffects {
     dicePlus: 0,
     luckyClover: false,
     starDiscount: false,
+    shield: false,
+    precisionSteps: 0,
+    doubleCoinTile: false,
+  };
+}
+
+/**
+ * 回合結束/落點結算時清除「本回合限定」效果，但保留跨回合的糖果盾牌
+ * （盾牌直到抵銷一次扣金幣才消失）。舊存檔缺新欄位時以預設值補齊。
+ */
+export function clearTurnEffects(prev?: Partial<ActiveTurnEffects> | null): ActiveTurnEffects {
+  return {
+    ...createEmptyActiveEffects(),
+    shield: prev?.shield === true,
   };
 }
 
@@ -291,10 +311,15 @@ export class PlayerStateService {
     minigameId: MinigameId,
     entries: { playerId: string; score: number; rank: number; coinsAwarded: number }[],
     winnerIds: string[],
+    isTeamMode = false,
   ): T[] {
     const winnerSet = new Set(winnerIds);
     const entryMap = new Map(entries.map((e) => [e.playerId, e]));
     const lastRank = entries.length > 1 ? Math.max(...entries.map((e) => e.rank)) : -1;
+    const lastRankCount = entries.filter((e) => e.rank === lastRank).length;
+    // 團隊戰輸隊不算個人墊底（倒楣獎公平）；只有 1v3 王者獨自落敗才算。
+    const countsAsLastPlace = (rank: number, won: boolean) =>
+      rank === lastRank && !won && (!isTeamMode || lastRankCount === 1);
 
     return players.map((p) => {
       const entry = entryMap.get(p.config.id);
@@ -326,7 +351,7 @@ export class PlayerStateService {
           winsCount: p.minigameStats.winsCount + (won ? 1 : 0),
           lastPlaceCount:
             (p.minigameStats.lastPlaceCount ?? 0) +
-            (entry.rank === lastRank && !won ? 1 : 0),
+            (countsAsLastPlace(entry.rank, won) ? 1 : 0),
           totalScore: p.minigameStats.totalScore + entry.score,
           byMinigame: {
             ...p.minigameStats.byMinigame,

@@ -207,7 +207,26 @@ export class MatchSaveService {
           inventory: Array.isArray(p.inventory)
             ? p.inventory.filter((i): i is string => typeof i === 'string').slice(0, 3)
             : [],
-          activeEffects: { ...fresh.activeEffects, ...(isRecord(p.activeEffects) ? p.activeEffects : {}) },
+          activeEffects: (() => {
+            const raw: Record<string, unknown> = isRecord(p.activeEffects) ? p.activeEffects : {};
+            const merged = { ...fresh.activeEffects, ...raw };
+            return {
+              ...merged,
+              // 新道具欄位型別清洗（舊存檔缺欄位時用 fresh 預設）
+              shield: raw.shield === true,
+              precisionSteps: Math.min(
+                5,
+                Math.max(0, Math.round(finiteOr(raw.precisionSteps, 0))),
+              ),
+              doubleCoinTile: raw.doubleCoinTile === true,
+              dicePlus: Math.max(0, Math.round(finiteOr(merged.dicePlus, 0))),
+              luckyClover: merged.luckyClover === true,
+              starDiscount: merged.starDiscount === true,
+              diceMode: (merged.diceMode === 'double' || merged.diceMode === 'turbo-ten'
+                ? merged.diceMode
+                : 'normal') as 'normal' | 'double' | 'turbo-ten',
+            };
+          })(),
           boardStats: { ...fresh.boardStats, ...(isRecord(p.boardStats) ? p.boardStats : {}) },
           minigameStats: {
             ...fresh.minigameStats,
@@ -246,6 +265,17 @@ export class MatchSaveService {
         activeStarTileId: tileIds.has(saved.activeStarTileId)
           ? saved.activeStarTileId
           : base.activeStarTileId,
+        // 香蕉皮陷阱：舊存檔無此欄位 → 空陣列；只保留格子/主人合法的陷阱
+        bananaTraps: Array.isArray(saved.bananaTraps)
+          ? saved.bananaTraps.filter(
+              (t) =>
+                isRecord(t) &&
+                typeof t.tileId === 'string' &&
+                tileIds.has(t.tileId) &&
+                typeof t.ownerId === 'string' &&
+                configs.some((c) => c.id === t.ownerId),
+            )
+          : [],
         // 檢查點相位不應帶著進行中的暫態
         turnOrderSpinningIds: [],
         branchOptions: [],
@@ -253,6 +283,13 @@ export class MatchSaveService {
         battleDuel: null,
         activeEvent: null,
         pendingInteractiveEvent: null,
+        pendingMinigameTeamMode:
+          saved.pendingMinigameTeamMode === '2v2' || saved.pendingMinigameTeamMode === '1v3'
+            ? saved.pendingMinigameTeamMode
+            : null,
+        pendingMinigameTeams: isRecord(saved.pendingMinigameTeams)
+          ? (saved.pendingMinigameTeams as Record<string, 0 | 1>)
+          : null,
         ceremonyAwards: Array.isArray(saved.ceremonyAwards)
           ? saved.ceremonyAwards.filter(
               (a) =>

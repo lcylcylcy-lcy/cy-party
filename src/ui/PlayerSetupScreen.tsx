@@ -454,7 +454,9 @@ export function PlayerSetupScreen({
                         progression,
                       );
                       onPlaySfx('confirm');
-                      onUpdateRules({ boardId: picked });
+                      onUpdateRules(
+                        PartyModeManager.getBoardSelectionRuleUpdate(picked, rules.totalRounds),
+                      );
                     }}
                     className="min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[32px] px-3 [@media(orientation:landscape)_and_(max-height:500px)]:px-2 py-1 rounded-xl bg-amber-50 border border-amber-200 text-[13px] font-extrabold text-amber-900 flex items-center gap-1 cursor-pointer"
                   >
@@ -491,7 +493,9 @@ export function PlayerSetupScreen({
                       onClick={() => {
                         if (!unlock.unlocked) return;
                         onPlaySfx('tap');
-                        onUpdateRules({ boardId: board.id });
+                        onUpdateRules(
+                          PartyModeManager.getBoardSelectionRuleUpdate(board.id, rules.totalRounds),
+                        );
                       }}
                       className={`game-card-soft text-left p-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:p-1.5 rounded-2xl flex items-center justify-between gap-2 transition ${
                         selected
@@ -520,7 +524,9 @@ export function PlayerSetupScreen({
                             {selected && <CheckBadgeIcon3D className="w-3.5 h-3.5 shrink-0" />}
                           </div>
                           <div className="text-xs [@media(orientation:landscape)_and_(max-height:500px)]:text-[11px] font-bold text-slate-500 truncate tabular-nums">
-                            {unlock.unlocked ? `${board.tileCount} 格` : unlock.progressText}
+                            {unlock.unlocked
+                              ? `${board.tileCount} 格${board.recommendedRounds ? ` · 建議 ${board.recommendedRounds} 輪` : ''}`
+                              : unlock.progressText}
                           </div>
                         </div>
                       </div>
