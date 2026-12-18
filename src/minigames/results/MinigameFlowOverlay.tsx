@@ -443,13 +443,30 @@ export function MinigameFlowOverlay({
               </button>
             </div>
           ) : (
-            <button
-              type="button"
-              onClick={onContinueResult}
-              className="game-btn game-btn-sky mt-4 landscape:mt-2.5 w-full min-h-[48px] landscape:min-h-[44px] rounded-2xl font-display font-extrabold text-base cursor-pointer shrink-0"
-            >
-              {isLastRound ? '前往最終頒獎台' : `開始第 ${currentRound + 1} 輪`}
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={onContinueResult}
+                className="game-btn game-btn-sky mt-4 landscape:mt-2.5 w-full min-h-[48px] landscape:min-h-[44px] rounded-2xl font-display font-extrabold text-base cursor-pointer shrink-0"
+              >
+                {onlineReady
+                  ? onlineReady.myReady
+                    ? `已準備 ✓（${onlineReady.readyCount}/${onlineReady.total}）`
+                    : `我準備好了（${onlineReady.readyCount}/${onlineReady.total}）`
+                  : isLastRound
+                    ? '前往最終頒獎台'
+                    : `開始第 ${currentRound + 1} 輪`}
+              </button>
+              {onlineReady?.isHost && onForceStart && (
+                <button
+                  type="button"
+                  onClick={onForceStart}
+                  className="mt-2 w-full min-h-[40px] rounded-2xl bg-white/80 text-[#172554] text-[13px] font-extrabold cursor-pointer shrink-0"
+                >
+                  房主直接繼續（不等其他人）
+                </button>
+              )}
+            </>
           )}
         </div>
       </div>
