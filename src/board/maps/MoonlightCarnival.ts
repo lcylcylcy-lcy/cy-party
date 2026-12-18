@@ -9,8 +9,7 @@ import type { BoardDefinition, BoardTileDefinition } from '../types';
  * - Exclusive mechanics: carousel-spin （旋轉木馬推進） and
  *   fireworks-jackpot （煙火獎池， grows with the round), plus the
  *   roaming 月光小丑 monster (see MapMonsterMechanics).
- * - Recommended for long matches (15 rounds); see BoardConfig
- *   `recommendedRounds`.
+ * - Fixed long match: 15 rounds (see BoardConfig `fixedRounds`).
  */
 export const MOONLIGHT_CARNIVAL: BoardDefinition = {
   id: 'moonlight-carnival',
