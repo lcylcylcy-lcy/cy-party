@@ -404,6 +404,56 @@ export function createItemUsageRitual(
       }
       baseRingMat.opacity = (1 - t) * 0.82;
     };
+  } else if (itemId === 'position-swap') {
+    // Twin mirrors orbiting the actor, trading places.
+    const pinkMat = bucket.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: '#EC4899',
+        emissive: '#BE185D',
+        emissiveIntensity: 0.4,
+        roughness: 0.22,
+        metalness: 0.55,
+      }),
+    );
+    const glassMat = bucket.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: '#FCE7F3',
+        emissive: '#F9A8D4',
+        emissiveIntensity: 0.55,
+        roughness: 0.08,
+        metalness: 0.85,
+      }),
+    );
+    const mirrors: THREE.Group[] = [];
+    for (let i = 0; i < 2; i++) {
+      const g = new THREE.Group();
+      const frameGeo = bucket.trackGeo(new THREE.TorusGeometry(0.3, 0.045, 10, 26));
+      const frame = new THREE.Mesh(frameGeo, pinkMat);
+      frame.scale.y = 1.3;
+      const glassGeo = bucket.trackGeo(new THREE.CircleGeometry(0.28, 26));
+      const glass = new THREE.Mesh(glassGeo, glassMat);
+      glass.scale.y = 1.3;
+      const handleGeo = bucket.trackGeo(new THREE.CylinderGeometry(0.035, 0.035, 0.3, 10));
+      const handle = new THREE.Mesh(handleGeo, goldMat);
+      handle.position.y = -0.52;
+      g.add(frame, glass, handle);
+      mirrors.push(g);
+      bucket.root.add(g);
+    }
+    updateFn = (t) => {
+      const sc = t < 0.15 ? t / 0.15 : t > 0.85 ? (1 - t) / 0.15 : 1;
+      mirrors.forEach((g, i) => {
+        const ang = t * Math.PI * 4 + i * Math.PI;
+        g.position.set(
+          Math.cos(ang) * 0.72,
+          1.05 + Math.sin(t * Math.PI * 2 + i * Math.PI) * 0.22,
+          Math.sin(ang) * 0.72,
+        );
+        g.rotation.y = -ang + Math.PI / 2;
+        g.scale.setScalar(Math.max(0.01, sc));
+      });
+      baseRingMat.opacity = (1 - t) * 0.85;
+    };
   } else {
     // 'star-discount-ticket'
     const ticket = new THREE.Group();

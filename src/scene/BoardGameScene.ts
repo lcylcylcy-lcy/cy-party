@@ -857,6 +857,117 @@ export class BoardGameScene {
     }
   }
 
+  /**
+   * Position-swap item: both actors are claw-carried past each other to
+   * each other's tile at the same time. State already holds the swapped
+   * tiles; actor tile ids flip at the shared midpoint. Completion is
+   * guaranteed by the managed-ritual safety timeouts.
+   */
+  playPositionSwapRitual(
+    playerId: string,
+    opponentId: string,
+    onComplete?: () => void,
+  ): void {
+    const actor = this.actors.get(playerId);
+    const opponent = this.actors.get(opponentId);
+    if (!actor || !opponent || actor === opponent) {
+      onComplete?.();
+      return;
+    }
+    this.activeTileEffect?.finish(true);
+    this.activeTileEffect = null;
+    this.activeWarpCarry?.finish(true);
+    this.activeWarpCarry = null;
+    this.resetActorPose(actor);
+    this.resetActorPose(opponent);
+
+    const actorTileId = actor.currentTileId;
+    const opponentTileId = opponent.currentTileId;
+    const actorSrc = actor.model.joints.root.position.clone();
+    const opponentSrc = opponent.model.joints.root.position.clone();
+    const actorDest = this.getTilePositionVec(opponentTileId);
+    const opponentDest = this.getTilePositionVec(actorTileId);
+    this.setCameraMode('event-focus', playerId);
+    actor.isHopping = false;
+    opponent.isHopping = false;
+    this.particles.emit('teleport', { x: actorSrc.x, y: actorSrc.y + 0.9, z: actorSrc.z });
+    this.particles.emit('teleport', {
+      x: opponentSrc.x,
+      y: opponentSrc.y + 0.9,
+      z: opponentSrc.z,
+    });
+    this.cameraTransition.triggerShake(0.24, 0.22);
+
+    let midpointFired = false;
+    const fireMidpoint = () => {
+      if (midpointFired) return;
+      midpointFired = true;
+      actor.currentTileId = opponentTileId;
+      opponent.currentTileId = actorTileId;
+      this.syncTileOccupancyPositions(false);
+      this.island.triggerTilePulse(opponentTileId, '#EC4899');
+      this.island.triggerTilePulse(actorTileId, '#EC4899');
+    };
+
+    let remaining = 2;
+    const oneDone = () => {
+      remaining -= 1;
+      if (remaining > 0) return;
+      fireMidpoint();
+      this.activeWarpCarry = null;
+      this.resetActorPose(actor);
+      this.resetActorPose(opponent);
+      actor.currentTileId = opponentTileId;
+      opponent.currentTileId = actorTileId;
+      this.syncTileOccupancyPositions(true);
+      actor.desiredHeadingYaw = this.getOutgoingHeadingYaw(opponentTileId);
+      opponent.desiredHeadingYaw = this.getOutgoingHeadingYaw(actorTileId);
+      for (const a of [actor, opponent]) {
+        AnimationManager.triggerContextAnimation(a.animator, 'land', {
+          oneShot: true,
+          durationSec: 0.35,
+          returnTo: 'idle',
+        });
+      }
+      onComplete?.();
+    };
+
+    try {
+      const startedAt = performance.now();
+      const mkRitual = (
+        who: BoardActor,
+        src: THREE.Vector3,
+        dest: THREE.Vector3,
+      ) => {
+        const ctx = this.makeTileEffectContext(
+          who,
+          src,
+          who.desiredHeadingYaw,
+          { coinDeltaSign: 0, receivedItem: false, hint: null },
+          () => true,
+        );
+        return createWarpCarryRitual('claw', src, dest, ctx, startedAt, fireMidpoint, () => {});
+      };
+      const finishA = this.startManagedRitual(mkRitual(actor, actorSrc, actorDest), oneDone);
+      const finishB = this.startManagedRitual(
+        mkRitual(opponent, opponentSrc, opponentDest),
+        oneDone,
+      );
+      this.activeWarpCarry = {
+        finish: (fire: boolean) => {
+          finishA(fire);
+          finishB(fire);
+        },
+      };
+    } catch {
+      this.resetActorPose(actor);
+      this.resetActorPose(opponent);
+      fireMidpoint();
+      this.syncTileOccupancyPositions(true);
+      onComplete?.();
+    }
+  }
+
   startBattleDuelCeremony(challengerId: string, opponentId: string | null): void {
     this.detachTileEffectPose();
     this.endBattleDuelCeremony(false);
