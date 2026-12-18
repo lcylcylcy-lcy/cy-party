@@ -20,6 +20,11 @@ interface KartState {
   stunTimer: number;
   bonusScore: number;
   kartGroup: THREE.Group;
+  bodyMat: THREE.MeshStandardMaterial;
+  flames: THREE.Mesh[]; // exhaust cones: pilot flame while charged, big while boosting
+  denyTimer: number;
+  trailTimer: number;
+  chargeFxTimer: number;
   aiTargetLane: number;
   aiLaneTimer: number;
   startProgress: number;
@@ -274,6 +279,35 @@ export function createCandyKartRushScene(options: {
       w.position.set(wx, wy, wz);
       kartGroup.add(w);
     });
+
+    // Exhaust flames at the rear (-Z): small pilot flame once enough drift
+    // charge is banked, full blaze while boosting.
+    const flames: THREE.Mesh[] = [];
+    const flameSpecs: [number, number, string, number][] = [
+      [0.3, 1.05, '#FF7A1A', 0.75],
+      [0.19, 0.8, '#FFD21F', 0.9],
+    ];
+    for (const [radius, length, color, opacity] of flameSpecs) {
+      const flameGeo = arena.trackGeometry(new THREE.ConeGeometry(radius, length, 12));
+      flameGeo.rotateX(-Math.PI / 2); // tip points rearward (-Z)
+      const flame = new THREE.Mesh(
+        flameGeo,
+        arena.trackMaterial(
+          new THREE.MeshBasicMaterial({
+            color,
+            transparent: true,
+            opacity,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+          }),
+        ),
+      );
+      flame.position.set(0, -0.12, -0.6 - length / 2);
+      flame.userData.length = length;
+      flame.visible = false;
+      kartGroup.add(flame);
+      flames.push(flame);
+    }
     actor.group.add(kartGroup);
 
     kartStates.set(pid, {
@@ -285,6 +319,11 @@ export function createCandyKartRushScene(options: {
       stunTimer: 0,
       bonusScore: 0,
       kartGroup,
+      bodyMat,
+      flames,
+      denyTimer: 0,
+      trailTimer: 0,
+      chargeFxTimer: 0,
       aiTargetLane: lane,
       aiLaneTimer: 0.4 + idx * 0.13,
       startProgress: startAngle,
@@ -308,6 +347,15 @@ export function createCandyKartRushScene(options: {
   let lastHudEmit = 0;
   let statusTag: string | null = null;
   let statusTagTimer = 0;
+  // Human-only press feedback (denied boost / charge full). Kept separate
+  // from statusTag so AI lap/candy messages can't overwrite the answer to
+  // the player's own button press.
+  let hintTag: string | null = null;
+  let hintTagTimer = 0;
+  function showHint(tag: string, secs = 0.95): void {
+    hintTag = tag;
+    hintTagTimer = secs;
+  }
 
   arena.camera.position.set(0, 14.5, 13.8);
   arena.camera.lookAt(0, 0.3, 0);
@@ -357,6 +405,10 @@ export function createCandyKartRushScene(options: {
     if (statusTagTimer > 0) {
       statusTagTimer -= dt;
       if (statusTagTimer <= 0) statusTag = null;
+    }
+    if (hintTagTimer > 0) {
+      hintTagTimer -= dt;
+      if (hintTagTimer <= 0) hintTag = null;
     }
     // Race spread for mild rubber-banding (trailing karts get a small
     // catch-up, the leader a small drag) so one early cone doesn't end
@@ -432,41 +484,142 @@ export function createCandyKartRushScene(options: {
       // Drift charge builds while steering hard, decays when straight.
       // Boost must be earned: no charge, no free boost on button spam.
       const wasFull = ks.driftCharge >= 1.2;
-      if (Math.abs(steerEff) > 0.34 && ks.stunTimer <= 0 && ks.boostTimer <= 0) {
+      const charging = Math.abs(steerEff) > 0.34 && ks.stunTimer <= 0 && ks.boostTimer <= 0;
+      if (charging) {
         ks.driftCharge = Math.min(1.8, ks.driftCharge + dt * 0.95);
       } else {
         ks.driftCharge = Math.max(0, ks.driftCharge - dt * 0.55);
       }
-      if (!wasFull && ks.driftCharge >= 1.2 && actor.participant.controlType === 'human') {
-        statusTag = `${actor.participant.name} 漂移蓄滿，噴射！`;
-        statusTagTimer = 1.0;
-        arena.emitEffect('sparkle', actor.group.position.clone(), '#22D3EE');
+      const chargeRatio = Math.min(1, ks.driftCharge / 1.2);
+      const chargeFull = ks.driftCharge >= 1.2;
+      if (!wasFull && chargeFull && actor.participant.controlType === 'human') {
+        showHint('漂移蓄滿了，按噴射！', 1.1);
+        audioManager.play('combo');
+        arena.emitEffect('sparkle', actor.group.position.clone(), '#FFD21F');
+        arena.spawnBurst(
+          actor.group.position.clone().add(new THREE.Vector3(0, 0.35, 0)),
+          '#FFD21F',
+          10,
+        );
       }
-      actor.ringMesh.scale.setScalar(0.8 + Math.min(1, ks.driftCharge / 1.2) * 0.55);
-      ks.kartGroup.rotation.z = -steerEff * 0.22;
-      ks.kartGroup.rotation.y = steerEff * 0.3;
-
-      if (triggerBoost && ks.boostTimer <= 0 && ks.stunTimer <= 0) {
-        if (ks.driftCharge >= 0.35) {
-          ks.boostTimer = ks.driftCharge >= 1.2 ? 1.5 : ks.driftCharge >= 0.7 ? 1.1 : 0.75;
-          ks.driftCharge = 0;
-          statusTag = `${actor.participant.name} 噴射加速！`;
-          statusTagTimer = 0.9;
-          audioManager.play('jump');
-          arena.emitEffect('item-use', actor.group.position.clone(), '#22D3EE');
-          arena.spawnBurst(actor.group.position, '#22D3EE', 10);
-        } else if (actor.participant.controlType === 'human') {
-          statusTag = '先左右漂移蓄力再噴射！';
-          statusTagTimer = 0.9;
-          audioManager.play('tap');
+      // Charge visualisation: ring grows grey->cyan->gold, body glows,
+      // sparks gather at the rear wheels while actively drifting.
+      if (ks.denyTimer > 0) ks.denyTimer -= dt;
+      const ringMat = actor.ringMesh.material as THREE.MeshBasicMaterial;
+      if (ks.denyTimer > 0) {
+        ringMat.color.set('#94A3B8');
+        ringMat.opacity = 0.35 + 0.55 * Math.abs(Math.sin(elapsed * 28));
+        actor.ringMesh.scale.setScalar(0.85 + 0.12 * Math.sin(elapsed * 42));
+        actor.ringMesh.position.x = Math.sin(elapsed * 48) * 0.09;
+      } else {
+        ringMat.color.set(
+          ks.boostTimer > 0 ? '#FF7A1A' : chargeFull ? '#FFD21F' : ks.driftCharge >= 0.35 ? '#22D3EE' : actor.participant.colorHex,
+        );
+        ringMat.opacity = 0.45 + chargeRatio * 0.55;
+        actor.ringMesh.scale.setScalar(
+          0.8 + chargeRatio * 0.55 + (chargeFull ? 0.12 * Math.sin(elapsed * 10) : 0) +
+            (ks.boostTimer > 0 ? 0.25 : 0),
+        );
+        actor.ringMesh.position.x = 0;
+      }
+      ks.bodyMat.emissive.set(chargeFull ? '#F59E0B' : '#06B6D4');
+      ks.bodyMat.emissiveIntensity =
+        ks.boostTimer > 0 ? 0.55 : chargeRatio * (chargeFull ? 0.75 + 0.3 * Math.sin(elapsed * 12) : 0.45);
+      if (charging && ks.driftCharge > 0.1) {
+        ks.chargeFxTimer -= dt;
+        if (ks.chargeFxTimer <= 0) {
+          ks.chargeFxTimer = 0.07;
+          arena.spawnBurst(
+            actor.group.position.clone().add(new THREE.Vector3(0, 0.12, 0)),
+            chargeFull ? '#FFD21F' : '#67E8F9',
+            2,
+          );
         }
       }
-      if (ks.boostTimer > 0 && Math.random() < dt * 22) {
-        arena.spawnBurst(
-          actor.group.position.clone().add(new THREE.Vector3(0, 0.1, 0)),
-          '#67E8F9',
-          2,
-        );
+      ks.kartGroup.rotation.z = -steerEff * 0.22;
+      ks.kartGroup.rotation.y = steerEff * 0.3;
+      // Kart stretches while boosting; flames flicker with boost/charge.
+      ks.kartGroup.scale.set(1, 1, ks.boostTimer > 0 ? 1.14 : 1);
+      const flameScale =
+        ks.boostTimer > 0
+          ? 1.15 + 0.35 * Math.sin(elapsed * 46 + ks.progress * 8)
+          : ks.driftCharge >= 0.35
+            ? 0.32 + chargeRatio * 0.4 + 0.08 * Math.sin(elapsed * 30)
+            : 0;
+      for (const flame of ks.flames) {
+        flame.visible = flameScale > 0;
+        const s = Math.max(0.05, flameScale);
+        flame.scale.set(1, 1, s);
+        // Anchor the flame base to the exhaust as it grows/shrinks.
+        flame.position.z = -0.6 - ((flame.userData.length as number) * s) / 2;
+      }
+
+      if (triggerBoost) {
+        const isHuman = actor.participant.controlType === 'human';
+        if (ks.stunTimer > 0) {
+          if (isHuman && ks.denyTimer <= 0) {
+            ks.denyTimer = 0.38;
+            showHint('暈眩中，噴射不了！');
+            audioManager.play('back');
+          }
+        } else if (ks.boostTimer > 0) {
+          if (isHuman) {
+            showHint('已經在噴射中！', 0.7);
+            audioManager.play('tap');
+            arena.spawnBurst(
+              actor.group.position.clone().add(new THREE.Vector3(0, 0.2, 0)),
+              '#FF7A1A',
+              5,
+            );
+          }
+        } else if (ks.driftCharge >= 0.35) {
+          ks.boostTimer = ks.driftCharge >= 1.2 ? 1.5 : ks.driftCharge >= 0.7 ? 1.1 : 0.75;
+          ks.driftCharge = 0;
+          ks.trailTimer = 0;
+          statusTag = `${actor.participant.name} 噴射加速！`;
+          statusTagTimer = 0.9;
+          audioManager.play('boost');
+          arena.emitEffect('item-use', actor.group.position.clone(), '#FF7A1A');
+          arena.spawnBurst(actor.group.position.clone().add(new THREE.Vector3(0, 0.25, 0)), '#FF7A1A', 14);
+          arena.spawnBurst(actor.group.position.clone().add(new THREE.Vector3(0, 0.25, 0)), '#22D3EE', 8);
+        } else if (isHuman && ks.denyTimer <= 0) {
+          ks.denyTimer = 0.38;
+          showHint('蓄力不足！先左右漂移蓄力再噴射');
+          audioManager.play('back');
+          arena.spawnBurst(
+            actor.group.position.clone().add(new THREE.Vector3(0, 0.2, 0)),
+            '#94A3B8',
+            5,
+          );
+        }
+      }
+      // Fire + speed-line trail streaming behind a boosting kart.
+      if (ks.boostTimer > 0) {
+        ks.trailTimer -= dt;
+        if (ks.trailTimer <= 0) {
+          ks.trailTimer = 0.028;
+          const yaw = ovalTangentYaw(ks.progress);
+          const fx = Math.sin(yaw);
+          const fz = Math.cos(yaw);
+          const rear = new THREE.Vector3(
+            actor.group.position.x - fx * 0.85,
+            0.28,
+            actor.group.position.z - fz * 0.85,
+          );
+          arena.spawnBurst(rear, Math.sin(elapsed * 40) > 0 ? '#FF7A1A' : '#FFD21F', 3);
+          // Side speed lines.
+          for (const side of [-1, 1]) {
+            arena.spawnBurst(
+              new THREE.Vector3(
+                actor.group.position.x + fz * side * 0.55 - fx * 0.3,
+                0.3,
+                actor.group.position.z - fx * side * 0.55 - fz * 0.3,
+              ),
+              '#BAE6FD',
+              1,
+            );
+          }
+        }
       }
 
       const laneTargetVel = steerEff * 3.1 * (throttle > 1.05 ? 0.82 : 1);
@@ -569,7 +722,7 @@ export function createCandyKartRushScene(options: {
       callbacks.onHudUpdate({
         timeRemainingSec: Math.ceil(timeLeft),
         scores: { ...scores },
-        statusTag: statusTag ?? '左右漂移蓄力，按鍵噴射！',
+        statusTag: hintTag ?? statusTag ?? '左右漂移蓄力，按鍵噴射！',
       });
     }
 
