@@ -282,7 +282,13 @@ export function BoardModals({
                         }
                         className="w-5 h-5 shrink-0"
                       />
-                      <span>{isSpinning ? '轉動' : 'AI'}</span>
+                      <span>
+                        {isSpinning
+                          ? '轉動'
+                          : p.config.controlType === 'human'
+                            ? '等待對方'
+                            : 'AI'}
+                      </span>
                     </div>
                   )}
                 </div>
