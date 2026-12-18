@@ -248,7 +248,7 @@ export function TileTypeIcon({
   }
 }
 
-/** 9 Distinct, Cohesive 3D-Styled Item Illustrations */
+/** Distinct, Cohesive 3D-Styled Item Illustrations (15 items) */
 export function ItemArtIcon({
   itemId,
   className = 'w-7 h-7',
@@ -373,6 +373,59 @@ export function ItemArtIcon({
         <ellipse cx="16" cy="14" rx="9" ry="11" fill="#FCE7F3" stroke="#EC4899" strokeWidth="2.4" />
         <path d="M11 10.5h9l-2.6-2.6M21 17.5h-9l2.6 2.6" stroke="#DB2777" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
         <rect x="14.4" y="24.5" width="3.2" height="5" rx="1.4" fill="#B45309" />
+      </svg>
+    );
+  }
+  if (itemId === 'banana-peel') {
+    return (
+      <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
+        <path d="M16 8c-1 6-5 10-11 12 4.5 1.5 8.5.5 11-3 2.5 3.5 6.5 4.5 11 3C21 18 17 14 16 8z" fill="#FFD21F" stroke="#B45309" strokeWidth="1.5" strokeLinejoin="round" />
+        <path d="M16 8c.5 4.5 2 8 4.5 10.5M16 8c-.5 4.5-2 8-4.5 10.5" stroke="#F59F00" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+        <rect x="14.6" y="3.5" width="2.8" height="5" rx="1.3" fill="#65A30D" />
+        <path d="M7 25.5c3 1.8 6 2.6 9 2.6s6-.8 9-2.6" stroke="#B45309" strokeWidth="1.8" fill="none" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (itemId === 'candy-shield') {
+    return (
+      <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
+        <path d="M16 3l10 3.5V15c0 7-4.5 11.5-10 14C10.5 26.5 6 22 6 15V6.5z" fill="#38BDF8" stroke="#0369A1" strokeWidth="1.6" strokeLinejoin="round" />
+        <path d="M16 6.2l7 2.5V15c0 5.2-3.2 8.8-7 10.8C12.2 23.8 9 20.2 9 15V8.7z" fill="#E0F2FE" />
+        <path d="M16 10l1.7 3.5 3.8.5-2.8 2.7.7 3.8-3.4-1.8-3.4 1.8.7-3.8-2.8-2.7 3.8-.5z" fill="#FF2E54" />
+      </svg>
+    );
+  }
+  if (itemId === 'precision-dice') {
+    return (
+      <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
+        <circle cx="16" cy="16" r="12.5" fill="none" stroke="#FF2E54" strokeWidth="2.2" />
+        <circle cx="16" cy="16" r="8" fill="none" stroke="#FF8FA3" strokeWidth="1.8" />
+        <path d="M16 5.5l7 5.5-2.2 7.5H11.2L9 11z" fill="#FFF7ED" stroke="#FF6A1A" strokeWidth="1.5" strokeLinejoin="round" transform="translate(0 3)" />
+        <circle cx="16" cy="16" r="2.6" fill="#FF2E54" stroke="#FFFFFF" strokeWidth="1.2" />
+      </svg>
+    );
+  }
+  if (itemId === 'double-coin-charm') {
+    return (
+      <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
+        <circle cx="12" cy="13" r="8" fill="#FFD21F" stroke="#B45309" strokeWidth="1.6" />
+        <circle cx="12" cy="13" r="4.6" fill="#FFF7B2" stroke="#F59F00" strokeWidth="1.2" />
+        <circle cx="21" cy="20" r="8" fill="#FFB800" stroke="#92400E" strokeWidth="1.6" />
+        <text x="21" y="23.2" textAnchor="middle" fontSize="7.5" fontWeight="900" fill="#7C2D12">
+          x2
+        </text>
+      </svg>
+    );
+  }
+  if (itemId === 'coin-rain') {
+    return (
+      <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
+        <path d="M8 4v4M16 2.5V7M24 4v4" stroke="#F59F00" strokeWidth="2.4" strokeLinecap="round" />
+        <circle cx="8" cy="10.5" r="2.6" fill="#FFD21F" stroke="#B45309" strokeWidth="1.1" />
+        <circle cx="24" cy="10.5" r="2.6" fill="#FFD21F" stroke="#B45309" strokeWidth="1.1" />
+        <rect x="7" y="13" width="18" height="15" rx="3" fill="#E11D48" stroke="#881337" strokeWidth="1.5" />
+        <path d="M7 16.5l9 6 9-6" fill="none" stroke="#FECDD3" strokeWidth="1.8" strokeLinejoin="round" />
+        <circle cx="16" cy="21.5" r="3.6" fill="#FFD21F" stroke="#B45309" strokeWidth="1.2" />
       </svg>
     );
   }

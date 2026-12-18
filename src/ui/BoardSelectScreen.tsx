@@ -1,4 +1,4 @@
-import { Cloud, Cog, Compass, Lock, Shuffle, Sparkles, Unlock, Waves } from 'lucide-react';
+import { Cloud, Cog, Compass, Lock, Moon, Shuffle, Sparkles, Unlock, Waves } from 'lucide-react';
 import { BoardRegistry } from '../board/BoardRegistry';
 import type { BoardDifficulty, BoardFeatureTag } from '../board/types';
 import {
@@ -51,6 +51,8 @@ function renderFeatureIcon(icon: BoardFeatureTag['icon']) {
       return <Sparkles className="w-3.5 h-3.5 text-pink-500 shrink-0" />;
     case 'portal':
       return <Waves className="w-3.5 h-3.5 text-cyan-600 shrink-0" />;
+    case 'moon':
+      return <Moon className="w-3.5 h-3.5 text-violet-600 shrink-0" />;
     case 'bridge':
     default:
       return <Compass className="w-3.5 h-3.5 text-indigo-500 shrink-0" />;
@@ -148,7 +150,7 @@ export function BoardSelectScreen({
             </span>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
             {configs.map((cfg) => {
               const unlock = BoardProgressionService.getBoardUnlockStatus(
                 cfg.id,
@@ -236,6 +238,10 @@ export function BoardSelectScreen({
               {activeConfig.tileCount} 格
             </span>
           </div>
+
+          <p className="text-xs landscape:text-[11px] font-bold text-slate-500 leading-snug">
+            {activeConfig.mechanicSummary}
+          </p>
 
           {/* Feature Icons */}
           <div className="flex flex-wrap items-center gap-1.5">
