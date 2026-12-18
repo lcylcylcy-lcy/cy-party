@@ -22,14 +22,16 @@ import type {
   MinigameCategory,
   MinigameId,
   MinigameSessionResult,
+  MinigameTeamMode,
 } from '../minigames/core/types';
 import { MinigameSystem, type MinigameBonusResult } from '../minigames/MinigameSystem';
+import { assignTeams, rollTeamMode } from '../minigames/core/teamMode';
 import { MinigameRewardService } from '../minigames/rewards/MinigameRewardService';
 import { PartyModeManager } from '../party/PartyModeManager';
 import { AiController, type AiMatchContext } from '../players/AiController';
 import {
   PlayerStateService,
-  createEmptyActiveEffects,
+  clearTurnEffects,
   createInitialPlayerState,
   type ActiveTurnEffects,
   type PlayerRoundPerformance,
@@ -78,6 +80,11 @@ export interface RoundThemeMeta {
 export type { ActiveTurnEffects };
 
 export type MatchPlayerState = PlayerState;
+
+export interface BananaTrap {
+  tileId: string;
+  ownerId: string;
+}
 
 export interface BattleDuelState {
   challengerId: string;
@@ -139,8 +146,14 @@ export interface MatchState {
    */
   starBoughtThisTurn: boolean;
   battleDuel: BattleDuelState | null;
+  /** 香蕉皮陷阱（棋盤狀態）：對手經過該格時觸發，舊存檔缺欄位時預設空陣列。 */
+  bananaTraps: BananaTrap[];
   lastMinigameId: MinigameId | null;
   pendingMinigameId: MinigameId | null;
+  /** 4 人時抽中的團隊模式（2v2/1v3），null = 全員亂鬥。 */
+  pendingMinigameTeamMode: MinigameTeamMode | null;
+  /** playerId -> teamIndex（0 紅隊/王者，1 藍隊/挑戰者）。 */
+  pendingMinigameTeams: Record<string, 0 | 1> | null;
   playedMinigameIds: MinigameId[];
   minigameCategoryHistory: MinigameCategory[];
   awardedMinigameRounds: number[];
@@ -382,8 +395,11 @@ export class MatchEngine {
       resolvedStarThisStep: false,
       starBoughtThisTurn: false,
       battleDuel: null,
+      bananaTraps: [],
       lastMinigameId: null,
       pendingMinigameId: null,
+      pendingMinigameTeamMode: null,
+      pendingMinigameTeams: null,
       playedMinigameIds: [],
       minigameCategoryHistory: [],
       awardedMinigameRounds: [],
@@ -658,6 +674,10 @@ export class MatchEngine {
   }
 
   private static rollDiceValuesForPlayer(player: MatchPlayerState): number[] {
+    const precision = player.activeEffects.precisionSteps ?? 0;
+    if (precision >= 1 && precision <= 5) {
+      return [precision];
+    }
     if (player.activeEffects.diceMode === 'double') {
       return [MatchEngine.rollSingleDie(), MatchEngine.rollSingleDie()];
     }
@@ -675,6 +695,7 @@ export class MatchEngine {
     state: MatchState,
     itemId: string,
     targetPlayerId?: string,
+    precisionSteps?: number,
   ): {
     nextState: MatchState;
     teleportedToTileId?: string;
@@ -696,6 +717,12 @@ export class MatchEngine {
       hasLuckyClover: player.activeEffects.luckyClover,
       hasStarDiscount: player.activeEffects.starDiscount,
       opponentCount: Math.max(0, state.players.length - 1),
+      hasShield: player.activeEffects.shield === true,
+      hasPrecisionDice: (player.activeEffects.precisionSteps ?? 0) > 0,
+      hasDoubleCoinTile: player.activeEffects.doubleCoinTile === true,
+      currentTileHasTrap: (state.bananaTraps ?? []).some(
+        (t) => t.tileId === player.currentTileId,
+      ),
     });
 
     if (!check.allowed) {
@@ -729,6 +756,7 @@ export class MatchEngine {
     let teleportedToTileId: string | undefined;
     let swappedWithPlayerId: string | undefined;
     let swappedToTileId: string | undefined;
+    let workingTraps: BananaTrap[] = state.bananaTraps ?? [];
 
     if (itemId === 'double-dice') {
       nextEffects.diceMode = 'double';
@@ -802,7 +830,18 @@ export class MatchEngine {
     } else if (itemId === 'coin-magnet') {
       const opponents = workingPlayers.filter((p) => p.config.id !== player.config.id);
       const richest = [...opponents].sort((a, b) => b.coins - a.coins)[0];
-      if (richest && richest.coins > 0) {
+      if (richest && richest.coins > 0 && richest.activeEffects.shield) {
+        workingPlayers = workingPlayers.map((p) =>
+          p.config.id === richest.config.id
+            ? { ...p, activeEffects: { ...p.activeEffects, shield: false } }
+            : p,
+        );
+        notice = {
+          title: `使用道具：${itemDef.name}`,
+          description: `${richest.config.name} 的糖果盾牌擋下了吸金磁鐵！盾牌消失，你一枚金幣也沒吸到。`,
+          tone: 'info',
+        };
+      } else if (richest && richest.coins > 0) {
         const tx = EconomySystem.transferCoins(
           workingPlayers,
           richest.config.id,
@@ -881,6 +920,73 @@ export class MatchEngine {
           tone: 'info',
         };
       }
+    } else if (itemId === 'banana-peel') {
+      workingTraps = [
+        ...workingTraps.filter((t) => t.tileId !== player.currentTileId),
+        { tileId: player.currentTileId, ownerId: player.config.id },
+      ];
+      const tileName =
+        state.board.tiles.find((t) => t.id === player.currentTileId)?.name ?? '目前格子';
+      notice = {
+        title: `使用道具：${itemDef.name}`,
+        description: `在「${tileName}」悄悄放下香蕉皮！下一個經過的對手會滑倒掉 5 金幣給你。`,
+        tone: 'positive',
+      };
+    } else if (itemId === 'candy-shield') {
+      nextEffects.shield = true;
+      notice = {
+        title: `使用道具：${itemDef.name}`,
+        description: '裝備糖果盾牌！跨回合保留，抵銷一次被偷/被吸/陷阱/負面格扣錢。',
+        tone: 'positive',
+      };
+    } else if (itemId === 'precision-dice') {
+      const steps = Math.min(5, Math.max(1, Math.round(precisionSteps ?? 3)));
+      nextEffects.precisionSteps = steps;
+      notice = {
+        title: `使用道具：${itemDef.name}`,
+        description: `精準骰鎖定 ${steps} 步！本回合就走 ${steps} 步，不多不少。`,
+        tone: 'positive',
+      };
+    } else if (itemId === 'double-coin-charm') {
+      nextEffects.doubleCoinTile = true;
+      notice = {
+        title: `使用道具：${itemDef.name}`,
+        description: '雙倍金幣符啟動！本回合若停在金幣格，領到的金幣直接雙倍！',
+        tone: 'positive',
+      };
+    } else if (itemId === 'coin-rain') {
+      const selfRes = EconomySystem.applyCoinDelta(
+        workingPlayers,
+        player.config.id,
+        12,
+        state.currentRound,
+        `道具：${itemDef.name}`,
+        workingLedger,
+      );
+      workingPlayers = selfRes.players;
+      workingLedger = selfRes.ledger;
+      let opponentTotal = 0;
+      for (const opp of workingPlayers.filter((p) => p.config.id !== player.config.id)) {
+        const res = EconomySystem.applyCoinDelta(
+          workingPlayers,
+          opp.config.id,
+          4,
+          state.currentRound,
+          `道具：${itemDef.name}（紅包分享）`,
+          workingLedger,
+        );
+        workingPlayers = res.players;
+        workingLedger = res.ledger;
+        opponentTotal += res.actualDelta;
+      }
+      notice = {
+        title: `使用道具：${itemDef.name}`,
+        description:
+          opponentTotal > 0
+            ? `金幣雨紅包灑下！你 +${selfRes.actualDelta} 金幣，對手們也各分到 +4 金幣。`
+            : `金幣雨紅包灑下！你獨得 +${selfRes.actualDelta} 金幣！`,
+        tone: 'star',
+      };
     } else {
       notice = {
         title: `使用道具：${itemDef.name}`,
@@ -911,6 +1017,7 @@ export class MatchEngine {
       players: updatedPlayers,
       usedItemThisTurn: true,
       ledger: workingLedger,
+      bananaTraps: workingTraps,
       lastNotice: notice,
       logs: MatchEngine.appendLog(state, `${player.config.name} 使用了「${itemDef.name}」`),
     };
@@ -1113,6 +1220,57 @@ export class MatchEngine {
         : p,
     );
     let workingLedger = state.ledger;
+    let workingTraps: BananaTrap[] = state.bananaTraps ?? [];
+
+    // 香蕉皮陷阱：對手經過（或停在）該格時觸發一次；主人自己經過沒事。
+    const trap = workingTraps.find(
+      (t) => t.tileId === arrivedTileId && t.ownerId !== player.config.id,
+    );
+    if (trap) {
+      workingTraps = workingTraps.filter((t) => t !== trap);
+      const owner = workingPlayers.find((p) => p.config.id === trap.ownerId);
+      const mover = workingPlayers[state.currentPlayerIndex];
+      if (mover?.activeEffects.shield) {
+        workingPlayers = workingPlayers.map((p, i) =>
+          i === state.currentPlayerIndex
+            ? { ...p, activeEffects: { ...p.activeEffects, shield: false } }
+            : p,
+        );
+        notice = {
+          title: '糖果盾牌擋下香蕉皮！',
+          description: `${player.config.name} 踩到 ${owner?.config.name ?? '對手'} 的香蕉皮，盾牌抵銷了滑倒，盾牌消失。`,
+          tone: 'positive',
+        };
+        logs = MatchEngine.appendLog(
+          state,
+          `${player.config.name} 的糖果盾牌抵銷了香蕉皮陷阱`,
+        );
+      } else if (owner) {
+        const tx = EconomySystem.transferCoins(
+          workingPlayers,
+          player.config.id,
+          owner.config.id,
+          5,
+          state.currentRound,
+          '道具：香蕉皮陷阱',
+          workingLedger,
+        );
+        workingPlayers = tx.players;
+        workingLedger = tx.ledger;
+        notice = {
+          title: '踩到香蕉皮滑倒了！',
+          description:
+            tx.transferred > 0
+              ? `${player.config.name} 踩到 ${owner.config.name} 放的香蕉皮，滑倒掉 ${tx.transferred} 金幣給 ${owner.config.name}！`
+              : `${player.config.name} 踩到 ${owner.config.name} 放的香蕉皮滑倒，但身上沒有金幣可掉。`,
+          tone: 'negative',
+        };
+        logs = MatchEngine.appendLog(
+          state,
+          `${player.config.name} 踩中香蕉皮，掉 ${tx.transferred} 金幣給 ${owner.config.name}`,
+        );
+      }
+    }
 
     if (arrivedTileId === state.board.startTileId) {
       const passRes = EconomySystem.applyCoinDelta(
@@ -1125,12 +1283,20 @@ export class MatchEngine {
       );
       workingPlayers = passRes.players;
       workingLedger = passRes.ledger;
-      notice = {
-        title: '經過派對起點！',
-        description: `${player.config.name} 獲得補給 +${PASS_START_BONUS} 金幣！`,
-        tone: 'positive',
-      };
-      logs = MatchEngine.appendLog(state, `${player.config.name} 經過起點獲得 +${PASS_START_BONUS} 金幣`);
+      if (trap) {
+        // 香蕉皮通知優先，起點紅利併入說明，避免滑倒訊息被蓋掉
+        notice = notice
+          ? { ...notice, description: `${notice.description}（經過起點另得 +${PASS_START_BONUS} 金幣）` }
+          : notice;
+        logs = [`${player.config.name} 經過起點獲得 +${PASS_START_BONUS} 金幣`, ...logs].slice(0, 16);
+      } else {
+        notice = {
+          title: '經過派對起點！',
+          description: `${player.config.name} 獲得補給 +${PASS_START_BONUS} 金幣！`,
+          tone: 'positive',
+        };
+        logs = MatchEngine.appendLog(state, `${player.config.name} 經過起點獲得 +${PASS_START_BONUS} 金幣`);
+      }
     }
 
     const updatedPlayer = workingPlayers[state.currentPlayerIndex];
@@ -1143,6 +1309,7 @@ export class MatchEngine {
         ...state,
         players: workingPlayers,
         ledger: workingLedger,
+        bananaTraps: workingTraps,
         remainingSteps: nextRemaining,
         branchOptions: [],
         branchPreviews: [],
@@ -1164,6 +1331,7 @@ export class MatchEngine {
       ...state,
       players: workingPlayers,
       ledger: workingLedger,
+      bananaTraps: workingTraps,
       remainingSteps: nextRemaining,
       branchOptions: [],
       branchPreviews: [],
@@ -1423,7 +1591,7 @@ export class MatchEngine {
           ? mechRes.players
           : mechRes.players.map((p, idx) =>
               idx === state.currentPlayerIndex
-                ? { ...p, activeEffects: createEmptyActiveEffects() }
+                ? { ...p, activeEffects: clearTurnEffects(p.activeEffects) }
                 : p,
             );
       const coinDiff =
@@ -1492,7 +1660,7 @@ export class MatchEngine {
       );
       const cleanedPlayers = coinRes.players.map((p, idx) =>
         idx === state.currentPlayerIndex
-          ? { ...p, activeEffects: createEmptyActiveEffects() }
+          ? { ...p, activeEffects: clearTurnEffects(p.activeEffects) }
           : p,
       );
       const nextMatchData = MatchRecorder.recordBoardEvent(state.matchData, {
@@ -1547,7 +1715,7 @@ export class MatchEngine {
 
       let cleanedPlayers = eventRes.players.map((p, idx) =>
         idx === state.currentPlayerIndex
-          ? { ...p, activeEffects: createEmptyActiveEffects() }
+          ? { ...p, activeEffects: clearTurnEffects(p.activeEffects) }
           : p,
       );
       for (const p of cleanedPlayers) {
@@ -1668,7 +1836,8 @@ export class MatchEngine {
         const base = tile.coinDelta ?? 5;
         const roundBonus = state.roundThemeMeta.coinBonus;
         const cloverBonus = player.activeEffects.luckyClover ? 5 : 0;
-        const total = base + roundBonus + cloverBonus;
+        const doubleCoin = player.activeEffects.doubleCoinTile === true;
+        const total = (base + roundBonus + cloverBonus) * (doubleCoin ? 2 : 1);
         const res = EconomySystem.applyCoinDelta(
           workingPlayers,
           player.config.id,
@@ -1683,8 +1852,8 @@ export class MatchEngine {
         notice = {
           title: `${tile.name}！`,
           description:
-            roundBonus > 0 || cloverBonus > 0
-              ? `基礎 +${base} 金幣${roundBonus > 0 ? `、${state.roundThemeMeta.label} +${roundBonus}` : ''}${cloverBonus > 0 ? `、幸運四葉草 +${cloverBonus}` : ''}，共領取 +${res.actualDelta} 金幣！`
+            roundBonus > 0 || cloverBonus > 0 || doubleCoin
+              ? `基礎 +${base} 金幣${roundBonus > 0 ? `、${state.roundThemeMeta.label} +${roundBonus}` : ''}${cloverBonus > 0 ? `、幸運四葉草 +${cloverBonus}` : ''}${doubleCoin ? '、雙倍金幣符 ×2' : ''}，共領取 +${res.actualDelta} 金幣！`
               : `獲得 +${res.actualDelta} 枚閃亮金幣！`,
           tone: 'positive',
         };
@@ -1717,6 +1886,18 @@ export class MatchEngine {
           notice = {
             title: '幸運四葉草守護成功！',
             description: `抵銷了「${tile.name}」的負面扣錢效果！`,
+            tone: 'positive',
+          };
+        } else if (player.activeEffects.shield) {
+          workingPlayers = workingPlayers.map((p, i) =>
+            i === state.currentPlayerIndex
+              ? { ...p, activeEffects: { ...p.activeEffects, shield: false } }
+              : p,
+          );
+          animationHint = 'celebrate';
+          notice = {
+            title: '糖果盾牌守護成功！',
+            description: `盾牌抵銷了「${tile.name}」的扣錢，盾牌消失。`,
             tone: 'positive',
           };
         } else {
@@ -1771,7 +1952,7 @@ export class MatchEngine {
         break;
       }
       case 'item-boost': {
-        const highTierPool = ['turbo-ten-dice', 'star-discount-ticket', 'warp-feather', 'double-dice', 'position-swap'];
+        const highTierPool = ['turbo-ten-dice', 'star-discount-ticket', 'warp-feather', 'double-dice', 'position-swap', 'coin-rain'];
         if (player.inventory.length < MAX_INVENTORY) {
           const pickedId = highTierPool[Math.floor(Math.random() * highTierPool.length)];
           const picked = ItemSystem.getById(pickedId) ?? ItemSystem.pickRandomItem();
@@ -2132,7 +2313,7 @@ export class MatchEngine {
         ...p,
         currentTileId: nextTileId,
         inventory: newItemId ? [...p.inventory, newItemId] : p.inventory,
-        activeEffects: createEmptyActiveEffects(),
+        activeEffects: clearTurnEffects(p.activeEffects),
       };
     });
 
@@ -2395,7 +2576,18 @@ export class MatchEngine {
     let stoleStar = false;
     let notice: MatchOutcomeNotice;
 
-    if (action === 'coins') {
+    if (action === 'coins' && target.activeEffects.shield) {
+      workingPlayers = workingPlayers.map((p) =>
+        p.config.id === target.config.id
+          ? { ...p, activeEffects: { ...p.activeEffects, shield: false } }
+          : p,
+      );
+      notice = {
+        title: '糖果盾牌擋下偷竊！',
+        description: `${target.config.name} 的糖果盾牌擋下了 ${player.config.name} 的黑市偷竊，盾牌消失，金幣一枚不少。`,
+        tone: 'info',
+      };
+    } else if (action === 'coins') {
       const amount =
         THIEF_COIN_MIN +
         Math.floor(Math.random() * (THIEF_COIN_MAX - THIEF_COIN_MIN + 1));
@@ -2586,7 +2778,7 @@ export class MatchEngine {
     // Ensure current player's turn-only effects cannot leak
     let workingPlayers = state.players.map((p, idx) =>
       idx === state.currentPlayerIndex
-        ? { ...p, activeEffects: createEmptyActiveEffects() }
+        ? { ...p, activeEffects: clearTurnEffects(p.activeEffects) }
         : p,
     );
     let workingLedger = state.ledger;
@@ -2651,6 +2843,14 @@ export class MatchEngine {
       round: state.currentRound,
     });
 
+    // 4 人時有機會打團隊版：2v2 依排名 1+4 vs 2+3 平衡分隊，
+    // 1v3 由領先者當王者（反逆平衡，王者在場景內有實質優勢）。
+    const teamMode = rollTeamMode(pickedMinigame, workingPlayers.length);
+    const rankedIds = [...workingPlayers]
+      .sort((a, b) => b.stars - a.stars || b.coins - a.coins)
+      .map((p) => p.config.id);
+    const pendingTeams = teamMode ? assignTeams(teamMode, rankedIds) : null;
+
     return {
       ...state,
       players: workingPlayers,
@@ -2659,11 +2859,13 @@ export class MatchEngine {
       usedItemThisTurn: false,
       activeEvent: null,
       pendingMinigameId: pickedMinigame.id,
+      pendingMinigameTeamMode: teamMode,
+      pendingMinigameTeams: pendingTeams,
       minigameSessionResult: null,
       minigameBonuses: [],
       lastNotice: {
         title: `第 ${state.currentRound} 輪結束！派對小遊戲`,
-        description: `即將進入「${pickedMinigame.name}」！`,
+        description: `即將進入「${pickedMinigame.name}」${teamMode ? `（${teamMode} 團隊戰）` : ''}！`,
         tone: 'info',
       },
       logs: MatchEngine.appendLog(
@@ -2699,6 +2901,7 @@ export class MatchEngine {
       sessionResult.minigameId,
       sessionResult.entries,
       sessionResult.winnerIds,
+      Boolean(sessionResult.teamMode),
     );
 
     const winnerSet = new Set(sessionResult.winnerIds);
@@ -2739,9 +2942,11 @@ export class MatchEngine {
       minigameBonuses: bonuses,
       matchData: nextMatchData,
       lastNotice: {
-        title: sessionResult.isCooperative
-          ? `${mgDef.name} 合作通關 · 總分 ${sessionResult.teamScore ?? 0}`
-          : `${mgDef.name} 冠軍：${winnerNames || '派對之星'}`,
+        title: sessionResult.teamMode
+          ? `${mgDef.name}（${sessionResult.teamMode}）${winnerNames || '派對之星'} 獲勝`
+          : sessionResult.isCooperative
+            ? `${mgDef.name} 合作通關 · 總分 ${sessionResult.teamScore ?? 0}`
+            : `${mgDef.name} 冠軍：${winnerNames || '派對之星'}`,
         description: `第 ${state.currentRound} 輪小遊戲金幣已發放！`,
         tone: 'positive',
       },
@@ -2806,6 +3011,8 @@ export class MatchEngine {
       players: updatedPlayers,
       phase: 'round-results',
       pendingMinigameId: null,
+      pendingMinigameTeamMode: null,
+      pendingMinigameTeams: null,
       minigameSessionResult: null,
       minigameBonuses: [],
       latestRankingSnapshot: snapshot,
@@ -2952,6 +3159,8 @@ export class MatchEngine {
       starBoughtThisTurn: false,
       battleDuel: null,
       pendingMinigameId: null,
+      pendingMinigameTeamMode: null,
+      pendingMinigameTeams: null,
       minigameSessionResult: null,
       minigameBonuses: [],
       roundStartPlayerCoins: coinBaseline,
@@ -3166,8 +3375,10 @@ export class MatchEngine {
       inventory: player.inventory,
       difficulty: player.config.aiDifficulty,
       remainingSteps: state.remainingSteps,
+      currentRound: state.currentRound,
       hasLuckyClover: player.activeEffects.luckyClover,
       starDiscountActive: player.activeEffects.starDiscount,
+      hasShield: player.activeEffects.shield === true,
       usedItemThisTurn: state.usedItemThisTurn,
       leaderStars,
       richestOpponentCoins,
@@ -3178,6 +3389,7 @@ export class MatchEngine {
         id: o.config.id,
         stars: o.stars,
         coins: o.coins,
+        currentTileId: o.currentTileId,
         distToStar: BoardSystem.getDistanceBetweenTiles(
           state.board,
           o.currentTileId,
