@@ -64,11 +64,11 @@ const CHALLENGER_GRAVITY = 19;
 
 const SQUASH_RADIUS = 1.4;
 const SQUASH_POINTS = 4;
-const WAVE_MAX_RADIUS = 3.5;
+const WAVE_MAX_RADIUS = 3.8;
 const WAVE_SPEED = 7.6;
 const WAVE_POINTS = 3;
 const WAVE_STUN = 1.15;
-const WAVE_SAFE_HEIGHT = 0.38; // feet above this = jumped the ring
+const WAVE_SAFE_HEIGHT = 0.5; // feet above this = jumped the ring
 
 const STAR_POINTS = 2;
 const GOLDEN_STAR_POINTS = 4;
@@ -445,6 +445,12 @@ export function createKingStompScene(options: {
   const aiStarTarget = new Map<string, number>();
   const aiRetargetTimers = new Map<string, number>();
   const aiReactionJitter = new Map<string, number>();
+  // Per-stomp AI dodge plan: rolled when the king jumps. Previously every
+  // AI challenger jumped at a fixed reaction time that always cleared the
+  // ring (height ~1.5 at wave arrival vs 0.38 safe height), so a human
+  // king could literally never score. Now dodge success is probabilistic
+  // by difficulty; failures jump too late or not at all.
+  const aiDodgePlans = new Map<string, { willDodge: boolean; jumpAt: number | null }>();
 
   let kingRecoveryTimer = 0;
   let kingStunImmuneTimer = 0;
@@ -587,6 +593,8 @@ export function createKingStompScene(options: {
     stompHits[kingParticipant.playerId] += 1;
     arena.spawnBurst(actor.group.position.clone().add(new THREE.Vector3(0, 0.8, 0)), '#F59E0B', 13);
     arena.emitEffect('mg-score', actor.group.position.clone().add(new THREE.Vector3(0, 1.0, 0)), SOLO_COLOR);
+    feedback.success(kingActor);
+    audioManager.play(direct ? 'celebrate' : 'coin');
     if (actor.participant.controlType === 'human') audioManager.play('fall');
     setStatus(
       direct
@@ -778,7 +786,7 @@ export function createKingStompScene(options: {
     // Keep out of stomp range; flee the landing point while he is airborne.
     if (!kingStunned && kingDist < 3.9) {
       const away = dirTo(kingPos.x, kingPos.z, pos.x, pos.z);
-      let fleeWeight = Math.max(0, (3.9 - kingDist) / 3.9) * (diff === 'easy' ? 1.4 : 2.0);
+      let fleeWeight = Math.max(0, (3.9 - kingDist) / 3.9) * (diff === 'easy' ? 1.0 : 1.35);
       if (!kingActor.grounded) fleeWeight += 0.9;
       if (iAmPadRunner && myPadDist < PAD_RADIUS && padCharge > PAD_CHARGE_TIME * 0.55) {
         fleeWeight *= 0.3; // almost charged: brave it out
@@ -804,19 +812,19 @@ export function createKingStompScene(options: {
     // Jump decisions: dodge the shockwave ring / squash, or crown-bounce.
     let wantJump = false;
     if (actor.grounded && actor.stunTimer <= 0) {
-      const reaction =
-        (diff === 'hard' ? 0.34 : diff === 'normal' ? 0.27 : 0.19) +
-        (aiReactionJitter.get(pid) ?? 0);
+      const reaction = 0.3;
+      const plan = aiDodgePlans.get(pid);
       for (const wave of waves) {
         if (!wave.active || wave.hitIds.has(pid)) continue;
         const d = Math.hypot(pos.x - wave.x, pos.z - wave.z);
         if (d > wave.radius && d < WAVE_MAX_RADIUS + 0.3) {
           const timeToHit = (d - wave.radius) / WAVE_SPEED;
-          if (timeToHit < reaction) wantJump = true;
+          if (plan?.jumpAt != null && timeToHit < plan.jumpAt) wantJump = true;
         }
       }
       // King falling right on top of me: jump away from the squash disc.
       if (
+        plan?.willDodge &&
         !kingActor.grounded && kingActor.vy < -2.5 &&
         kingDist < SQUASH_RADIUS + 0.55 &&
         timeToLand(kingActor.yOffset, kingActor.vy, KING_GRAVITY) < reaction + 0.08
@@ -1029,6 +1037,22 @@ export function createKingStompScene(options: {
         if (jumpBuffers[pid] > 0 && jumpReady) {
           jumpBuffers[pid] = 0;
           actor.vy = king ? KING_JUMP_VY : CHALLENGER_JUMP_VY;
+          if (king) {
+            for (const a of challengerActors) {
+              if (a.participant.controlType === 'human') continue;
+              const d = a.participant.aiDifficulty;
+              const dodgeChance = d === 'hard' ? 0.8 : d === 'normal' ? 0.55 : 0.35;
+              const willDodge = Math.random() < dodgeChance;
+              aiDodgePlans.set(a.participant.playerId, {
+                willDodge,
+                jumpAt: willDodge
+                  ? 0.2 + Math.random() * 0.1
+                  : Math.random() < 0.5
+                    ? null
+                    : 0.01 + Math.random() * 0.03,
+              });
+            }
+          }
           actor.grounded = false;
           feedback.success(actor);
           arena.setActorAnimation(actor, 'jump');
@@ -1090,7 +1114,7 @@ export function createKingStompScene(options: {
         const pid = actor.participant.playerId;
         if (wave.hitIds.has(pid) || waveInvuln[pid] > 0) continue;
         const d = Math.hypot(actor.group.position.x - wave.x, actor.group.position.z - wave.z);
-        if (d > wave.prevRadius - 0.1 && d <= wave.radius + 0.1 && d <= WAVE_MAX_RADIUS) {
+        if (d > wave.prevRadius - 0.3 && d <= wave.radius + 0.3 && d <= WAVE_MAX_RADIUS) {
           wave.hitIds.add(pid);
           if (actor.yOffset < WAVE_SAFE_HEIGHT) {
             hitChallengerByStomp(actor, WAVE_POINTS, wave.x, wave.z, false);
