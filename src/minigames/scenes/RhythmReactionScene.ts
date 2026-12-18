@@ -293,6 +293,14 @@ export function createRhythmReactionScene(options: {
   participants.forEach((p) => {
     missLockTimers[p.playerId] = 0;
   });
+  // Per-player ring pulse after a pad tap: player colour on hit, grey on
+  // a tap that did nothing, so the press is always answered on screen.
+  const ringPulseTimers: Record<string, number> = {};
+  const ringPulseColors: Record<string, string> = {};
+  participants.forEach((p) => {
+    ringPulseTimers[p.playerId] = 0;
+    ringPulseColors[p.playerId] = p.colorHex;
+  });
   let statusTagTimer = 0;
   let lastHudEmit = 0;
 
@@ -347,19 +355,29 @@ export function createRhythmReactionScene(options: {
 
   function handleHumanPadTap(playerId: string, lane: RhythmLane): void {
     if (!running || finished) return;
-    laneFlashTimers[lane] = 0.22;
-    // Mashing every pad cannot farm hits: a wrong tap locks this player
-    // out briefly, so timing still matters.
-    if ((missLockTimers[playerId] ?? 0) > 0) return;
-
+    laneFlashTimers[lane] = 0.3;
     const targetActor = actors.find((a) => a.participant.playerId === playerId);
     if (!targetActor) return;
+    // Mashing every pad cannot farm hits: a wrong tap locks this player
+    // out briefly, so timing still matters. Taps during the lock still
+    // get a dull sound + grey ring so they don't feel swallowed.
+    if ((missLockTimers[playerId] ?? 0) > 0) {
+      ringPulseTimers[playerId] = 0.3;
+      ringPulseColors[playerId] = '#94A3B8';
+      audioManager.play('back');
+      arena.spawnBurst(new THREE.Vector3(LANE_META[lane].x, 0.3, HIT_Z), '#94A3B8', 3);
+      return;
+    }
 
-    // Re-tapping a note this player already hit is ignored, not punished.
+    // Re-tapping a note this player already hit is ignored, not punished,
+    // but still acknowledged with a soft tap sound.
     const alreadyHit = notes.some(
       (n) => n.lane === lane && n.hitByPlayer[playerId] && Math.abs(n.z - HIT_Z) <= GOOD_DIST,
     );
-    if (alreadyHit) return;
+    if (alreadyHit) {
+      audioManager.play('tap');
+      return;
+    }
 
     let bestNote: BeatNote | null = null;
     let bestDist = 999;
@@ -392,18 +410,27 @@ export function createRhythmReactionScene(options: {
           : `${judgement} +${pts}${comboText}`,
       );
       audioManager.play(judgement === 'PERFECT' ? 'star' : 'confirm');
+      if (combo >= 4 && combo % 4 === 0) audioManager.play('combo');
+      ringPulseTimers[playerId] = 0.35;
+      ringPulseColors[playerId] = LANE_META[lane].color;
       arena.setActorAnimation(targetActor, combo % 2 === 0 ? 'celebrate' : 'jump');
       arena.spawnBurst(
         new THREE.Vector3(LANE_META[lane].x, 0.45, HIT_Z),
         multiHumanMode ? targetActor.participant.colorHex : LANE_META[lane].color,
-        judgement === 'PERFECT' ? 12 : judgement === 'GREAT' ? 8 : 5,
+        judgement === 'PERFECT' ? 16 : judgement === 'GREAT' ? 11 : 7,
       );
+      if (judgement === 'PERFECT') {
+        arena.emitEffect('sparkle', new THREE.Vector3(LANE_META[lane].x, 0.5, HIT_Z), LANE_META[lane].color);
+      }
     } else {
       comboByPlayer[playerId] = 0;
       missLockTimers[playerId] = 0.28;
       laneMissTimers[lane] = 0.28;
+      ringPulseTimers[playerId] = 0.35;
+      ringPulseColors[playerId] = '#EF4444';
       setStatus(multiHumanMode ? `${targetActor.participant.name} MISS` : 'MISS');
       audioManager.play('fall');
+      arena.spawnBurst(new THREE.Vector3(LANE_META[lane].x, 0.3, HIT_Z), '#EF4444', 5);
       arena.setActorAnimation(targetActor, 'fall');
     }
   }
@@ -434,13 +461,30 @@ export function createRhythmReactionScene(options: {
       const flash = laneFlashTimers[lane] > 0 ? 1.0 : 0.0;
       const pulse = 0.72 + Math.sin(elapsed * 6 + LANE_META[lane].x) * 0.16 + flash * 0.45;
       laneTowerMeshes[lane].scale.y = pulse;
-      lanePadMeshes[lane].scale.setScalar(1 + flash * 0.18);
+      // Pad squash-pop on tap: wider + flatter, decays with the flash timer.
+      const pop = laneFlashTimers[lane] > 0 ? laneFlashTimers[lane] / 0.3 : 0;
+      lanePadMeshes[lane].scale.set(1 + pop * 0.3, 1 - pop * 0.35, 1 + pop * 0.3);
       const padMat = lanePadMeshes[lane].material as THREE.MeshStandardMaterial;
       padMat.emissive.set(laneMissTimers[lane] > 0 ? '#EF4444' : LANE_META[lane].color);
-      padMat.emissiveIntensity = laneMissTimers[lane] > 0 ? 0.85 : 0.28 + flash * 0.5;
+      padMat.emissiveIntensity = laneMissTimers[lane] > 0 ? 0.95 : 0.28 + flash * 0.75;
     }
     for (const pid of Object.keys(missLockTimers)) {
       if (missLockTimers[pid] > 0) missLockTimers[pid] -= dt;
+    }
+    for (const actor of actors) {
+      const pid = actor.participant.playerId;
+      const ringMat = actor.ringMesh.material as THREE.MeshBasicMaterial;
+      if (ringPulseTimers[pid] > 0) {
+        ringPulseTimers[pid] -= dt;
+        const k = Math.max(0, ringPulseTimers[pid] / 0.35);
+        ringMat.color.set(ringPulseColors[pid]);
+        ringMat.opacity = 0.55 + 0.45 * k;
+        actor.ringMesh.scale.setScalar(1 + k * 0.85);
+      } else {
+        ringMat.color.set(actor.participant.colorHex);
+        ringMat.opacity = 0.92;
+        actor.ringMesh.scale.setScalar(1);
+      }
     }
 
     if (!running) {
@@ -505,17 +549,26 @@ export function createRhythmReactionScene(options: {
       }
 
       if (n.z > HIT_Z + GOOD_DIST) {
+        let anyHumanMissed = false;
         for (const hp of humanParticipants) {
           if (!n.hitByPlayer[hp.playerId] && !n.missedByPlayer[hp.playerId]) {
             n.missedByPlayer[hp.playerId] = true;
+            anyHumanMissed = true;
             comboByPlayer[hp.playerId] = 0;
             laneMissTimers[n.lane] = 0.3;
+            ringPulseTimers[hp.playerId] = 0.35;
+            ringPulseColors[hp.playerId] = '#EF4444';
             const missedActor = actors.find((a) => a.participant.playerId === hp.playerId);
             if (missedActor) arena.setActorAnimation(missedActor, 'fall');
             if (!multiHumanMode || statusTagTimer <= 0) {
               setStatus(multiHumanMode ? `${hp.name} MISS` : 'MISS');
             }
           }
+        }
+        if (anyHumanMissed) {
+          // A note slipping past unhit used to be silent.
+          audioManager.play('fall');
+          arena.spawnBurst(new THREE.Vector3(LANE_META[n.lane].x, 0.3, HIT_Z), '#EF4444', 5);
         }
       }
 

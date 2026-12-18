@@ -8,6 +8,7 @@ import type {
   MinigameSceneHandle,
   MinigameScoreEntry,
 } from '../core/types';
+import { ActionFeedback, jumpReadiness, timeToLand } from './ActionFeedback';
 import { MinigameArenaBase, type MinigameActor } from './MinigameArenaBase';
 import { box, cloudRing, cone, cyl, ringTrim, sphere, torus } from './DecorKit';
 
@@ -209,6 +210,7 @@ export function createObstacleDodgeScene(options: {
     [2.8, 0.06, -2.8],
   ];
   const actors = arena.spawnActors(participants, spawnCoords, 0.92);
+  const feedback = new ActionFeedback(actors);
 
   const logGeo = arena.trackGeometry(new THREE.CylinderGeometry(0.35, 0.35, 2.1, 16));
   logGeo.rotateZ(Math.PI / 2);
@@ -525,6 +527,7 @@ export function createObstacleDodgeScene(options: {
       if (invulnTimers[pid] > 0) invulnTimers[pid] -= dt;
 
       if (actor.eliminated) {
+        feedback.update(actor, dt, 1);
         actor.yOffset -= 13 * dt;
         actor.group.position.y = Math.max(-2.6, 0.06 + actor.yOffset);
         actor.ringMesh.visible = false;
@@ -534,10 +537,6 @@ export function createObstacleDodgeScene(options: {
       aliveCount += 1;
       survivalSeconds[pid] = (survivalSeconds[pid] ?? 0) + dt;
       scores[pid] = Math.round((survivalSeconds[pid] ?? 0) * 10);
-      // Invulnerability reads clearly: ring pulses while protected.
-      actor.ringMesh.scale.setScalar(
-        invulnTimers[pid] > 0 ? 1.25 + Math.sin(elapsed * 22) * 0.22 : 1,
-      );
 
       const isHuman = actor.participant.controlType === 'human';
       let mx = 0;
@@ -549,6 +548,20 @@ export function createObstacleDodgeScene(options: {
         const prevAct = lastActionCounts.get(pid) ?? 0;
         wantJump = input.actionTriggerCount > prevAct;
         lastActionCounts.set(pid, input.actionTriggerCount);
+        if (wantJump) {
+          // Too early for the jump buffer to save it: respond, don't eat it.
+          const tooEarly =
+            (!actor.grounded && timeToLand(actor.yOffset, actor.vy, 18.8) > 0.16) ||
+            actor.stunTimer > 0.16;
+          if (tooEarly) {
+            if (feedback.denied(actor)) audioManager.play('back');
+            statusTag =
+              actor.stunTimer > 0.16
+                ? `${actor.participant.name} 被撞暈了，稍等一下！`
+                : '還在空中，落地才能再跳！';
+            statusTagTimer = 0.75;
+          }
+        }
         mx = input.moveX;
         mz = input.moveY;
       } else {
@@ -634,7 +647,14 @@ export function createObstacleDodgeScene(options: {
         jumpBuffers[pid] = 0;
         actor.vy = 7.6;
         actor.grounded = false;
+        feedback.success(actor);
         if (isHuman) audioManager.play('jump');
+        arena.spawnBurst(
+          actor.group.position.clone().add(new THREE.Vector3(0, 0.12, 0)),
+          actor.participant.colorHex,
+          11,
+        );
+        arena.spawnBurst(actor.group.position.clone().add(new THREE.Vector3(0, 0.3, 0)), '#FFFFFF', 6);
         arena.setActorAnimation(actor, 'jump');
       }
 
@@ -648,6 +668,12 @@ export function createObstacleDodgeScene(options: {
           actor.yOffset = 0;
           actor.vy = 0;
           actor.grounded = true;
+          feedback.land(actor);
+          arena.spawnBurst(
+            actor.group.position.clone().add(new THREE.Vector3(0, 0.1, 0)),
+            '#FFFFFF',
+            5,
+          );
         }
       }
       actor.group.position.y = 0.06 + actor.yOffset;
@@ -702,6 +728,14 @@ export function createObstacleDodgeScene(options: {
         const spd = Math.hypot(actor.vx, actor.vz);
         arena.setActorAnimation(actor, spd > 3.2 ? 'run' : spd > 0.4 ? 'walk' : 'idle');
       }
+      // Foot ring doubles as jump-readiness meter (shrinks/dims airborne,
+      // refills on landing); invulnerability pulse stays as base scale.
+      feedback.update(
+        actor,
+        dt,
+        jumpReadiness(actor.grounded, actor.yOffset, actor.vy, 18.8),
+        invulnTimers[pid] > 0 ? 1.25 + Math.sin(elapsed * 22) * 0.22 : 1,
+      );
     }
 
     if (elapsed - lastHudEmit > 0.1 || timeLeft <= 0) {
