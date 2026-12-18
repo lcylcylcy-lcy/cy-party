@@ -272,6 +272,89 @@ const spawnCoords: [number, number, number][] = [
     arena.scene.add(shell);
   });
 
+
+  // --- Action-button feedback: ring pulse / squash on success, grey-red
+  // ring shake on a failed press (human only), proximity & cooldown ring ---
+  interface ActionFx { pulse: number; squash: number; deny: number; denySoundCd: number; baseColor: THREE.Color }
+  const actionFx = new Map<string, ActionFx>();
+  actors.forEach((a) => actionFx.set(a.participant.playerId, {
+    pulse: 0, squash: 0, deny: 0, denySoundCd: 0,
+    baseColor: new THREE.Color(a.participant.colorHex),
+  }));
+  const FX_GREY = new THREE.Color('#94A3B8');
+  const FX_WHITE = new THREE.Color('#FFFFFF');
+  const FX_RED = new THREE.Color('#EF4444');
+  type ActorT = (typeof actors)[number];
+  function fxSuccess(actor: ActorT, color: string, count = 12, height = 0.9): void {
+    const fx = actionFx.get(actor.participant.playerId);
+    if (fx) { fx.pulse = 0.38; fx.squash = 0.34; fx.deny = 0; }
+    arena.spawnBurst(actor.group.position.clone().add(new THREE.Vector3(0, height, 0)), color, count);
+    arena.spawnBurst(actor.group.position.clone().add(new THREE.Vector3(0, 0.18, 0)), '#FFFFFF', 5);
+  }
+  function fxShake(actor: ActorT): void {
+    const fx = actionFx.get(actor.participant.playerId);
+    if (fx) fx.deny = 0.42;
+  }
+  function fxDeny(actor: ActorT): void {
+    // Callers gate this to human players: AI never gets deny prompts/sounds.
+    const fx = actionFx.get(actor.participant.playerId);
+    if (!fx) return;
+    fx.deny = 0.42;
+    if (fx.denySoundCd <= 0) { fx.denySoundCd = 0.28; audioManager.play('back'); }
+    arena.spawnBurst(actor.group.position.clone().add(new THREE.Vector3(0, 0.35, 0)), '#94A3B8', 5);
+  }
+  function fxUpdate(
+    actor: ActorT, dt: number, elapsed: number,
+    opts: { baseScale?: number; readyFrac?: number; near?: boolean } = {},
+  ): void {
+    const fx = actionFx.get(actor.participant.playerId);
+    if (!fx) return;
+    fx.pulse = Math.max(0, fx.pulse - dt);
+    fx.squash = Math.max(0, fx.squash - dt);
+    fx.deny = Math.max(0, fx.deny - dt);
+    fx.denySoundCd = Math.max(0, fx.denySoundCd - dt);
+    const base = opts.baseScale ?? 1;
+    const ringMat = actor.ringMesh.material as THREE.MeshBasicMaterial;
+    let scale = base;
+    let opacity = 0.92;
+    ringMat.color.copy(fx.baseColor);
+    if (opts.readyFrac !== undefined && opts.readyFrac < 1) {
+      const f = THREE.MathUtils.clamp(opts.readyFrac, 0, 1);
+      scale = base * (0.55 + 0.45 * f);
+      opacity = 0.3 + 0.62 * f;
+      ringMat.color.copy(FX_GREY).lerp(fx.baseColor, f);
+    } else if (opts.near) {
+      const p = 0.5 + 0.5 * Math.sin(elapsed * 7);
+      scale = base * (1.22 + p * 0.14);
+      opacity = 1;
+      ringMat.color.copy(fx.baseColor).lerp(FX_WHITE, 0.35 + p * 0.3);
+    }
+    if (fx.pulse > 0) {
+      const k = fx.pulse / 0.38;
+      scale = base * (1 + k * 0.95);
+      opacity = 1;
+      ringMat.color.copy(fx.baseColor).lerp(FX_WHITE, k * 0.55);
+    }
+    actor.ringMesh.position.x = 0;
+    if (fx.deny > 0) {
+      const k = fx.deny / 0.42;
+      scale = base * (0.92 + Math.sin(elapsed * 55) * 0.08 * k);
+      opacity = 0.45 + 0.5 * Math.abs(Math.sin(elapsed * 28));
+      ringMat.color.copy(Math.sin(elapsed * 28) > 0 ? FX_RED : FX_GREY);
+      actor.ringMesh.position.x = Math.sin(elapsed * 70) * 0.09 * k;
+    }
+    actor.ringMesh.scale.setScalar(scale);
+    ringMat.opacity = opacity;
+    const root = actor.model.joints.root;
+    if (fx.squash > 0) {
+      const s = Math.sin((1 - fx.squash / 0.34) * Math.PI);
+      root.scale.set(1 - 0.13 * s, 1 + 0.24 * s, 1 - 0.13 * s);
+    } else {
+      root.scale.set(1, 1, 1);
+    }
+    root.position.x = fx.deny > 0 ? Math.sin(elapsed * 70) * 0.05 * (fx.deny / 0.42) : 0;
+  }
+
   let running = false;
   let finished = false;
   let timeLeft = MATCH_DURATION;
@@ -302,8 +385,18 @@ const spawnCoords: [number, number, number][] = [
 
     for (const m of mounds) {
       if (m.active) {
-        if (m.mesh.scale.x < 1) {
+        // Highlight the mound a human can dig right now (scale pulse only,
+        // so plain mounds never leak coin-vs-crab through a beacon colour).
+        const nearHuman = running && actors.some(
+          (a) => a.participant.controlType === 'human' &&
+            Math.hypot(m.x - a.group.position.x, m.z - a.group.position.z) < 1.2,
+        );
+        if (nearHuman) {
+          m.mesh.scale.setScalar(1.18 + Math.sin(elapsed * 8 + m.x) * 0.07);
+        } else if (m.mesh.scale.x < 1) {
           m.mesh.scale.setScalar(Math.min(1, m.mesh.scale.x + dt * 2.6));
+        } else if (m.mesh.scale.x > 1) {
+          m.mesh.scale.setScalar(1);
         }
         if (m.beaconRing.visible) {
           m.beaconRing.scale.setScalar(1 + Math.sin(elapsed * 5 + m.x) * 0.14);
@@ -399,7 +492,7 @@ const spawnCoords: [number, number, number][] = [
       if (stunned) {
         mx = 0;
         mz = 0;
-        wantDig = false;
+        // wantDig stays set so a human press while stunned gets feedback.
       }
       const spd = 5.35;
       const rawLen = Math.hypot(mx, mz);
@@ -423,7 +516,17 @@ const spawnCoords: [number, number, number][] = [
         actor.group.position.z *= (ISLAND_R - 0.55) / rad;
       }
 
-      if (wantDig && !stunned && cooldown <= 0) {
+      if (wantDig && stunned) {
+        if (actor.participant.controlType === 'human') {
+          fxDeny(actor);
+          setStatus('被螃蟹夾暈了，等一下再挖', 0.9);
+        }
+      } else if (wantDig && cooldown > 0) {
+        if (actor.participant.controlType === 'human') {
+          fxDeny(actor);
+          setStatus('挖掘冷卻中，等光圈恢復再挖', 0.7);
+        }
+      } else if (wantDig) {
         digCooldown.set(pid, 0.38);
         // Nearest mound in reach, not first in list order.
         let target: DigMound | null = null;
@@ -455,25 +558,39 @@ const spawnCoords: [number, number, number][] = [
             actor.vx = (dx / d) * 3.4;
             actor.vz = (dz / d) * 3.4;
             audioManager.play('fall');
-            arena.spawnBurst(target.mesh.position.clone().add(new THREE.Vector3(0, 0.4, 0)), '#EF4444', 10);
+            fxShake(actor);
+            arena.spawnBurst(target.mesh.position.clone().add(new THREE.Vector3(0, 0.4, 0)), '#EF4444', 14);
+            arena.spawnBurst(actor.group.position.clone().add(new THREE.Vector3(0, 0.5, 0)), '#F97316', 8);
             setStatus(`${actor.participant.name} 挖到螃蟹${lost ? ' -1' : ''}！`);
           } else {
             scores[pid] = (scores[pid] ?? 0) + target.points;
-            audioManager.play(target.kind === 'chest' ? 'celebrate' : 'coin');
+            audioManager.play(target.kind === 'chest' ? 'celebrate' : target.kind === 'gem' ? 'pearl' : 'coin');
+            fxSuccess(
+              actor,
+              target.kind === 'chest' ? '#FFD21F' : target.kind === 'gem' ? '#38BDF8' : '#FDE68A',
+              target.kind === 'chest' ? 16 : target.kind === 'gem' ? 13 : 10,
+              0.7,
+            );
             arena.spawnBurst(
               target.mesh.position.clone().add(new THREE.Vector3(0, 0.45, 0)),
               target.kind === 'chest' ? '#FFD21F' : target.kind === 'gem' ? '#38BDF8' : '#FDE68A',
-              target.kind === 'chest' ? 16 : target.kind === 'gem' ? 12 : 8,
+              target.kind === 'chest' ? 18 : target.kind === 'gem' ? 14 : 10,
+            );
+            arena.emitEffect(
+              target.kind === 'chest' ? 'star-gain' : 'sparkle',
+              target.mesh.position.clone().add(new THREE.Vector3(0, 0.7, 0)),
+              target.kind === 'chest' ? '#FFD21F' : '#38BDF8',
             );
             const label = target.kind === 'chest' ? '寶箱' : target.kind === 'gem' ? '寶石' : '金幣';
             setStatus(`${actor.participant.name} 挖到${label} +${target.points}！`);
           }
         } else if (actor.participant.controlType === 'human') {
-          // Whiff feedback: dirt puff where they dug, so a miss reads clearly.
+          // Whiff feedback: ring shake + deny sound + dirt puff + reason.
+          fxDeny(actor);
           arena.spawnBurst(
             actor.group.position.clone().add(new THREE.Vector3(0, 0.25, 0)),
             '#D97706',
-            5,
+            9,
           );
           setStatus('這裡沒有土堆，靠近土堆再挖', 0.85);
         }
@@ -489,6 +606,12 @@ const spawnCoords: [number, number, number][] = [
         }
       }
       actor.group.position.y = 0.05 + actor.yOffset;
+      fxUpdate(actor, dt, elapsed, {
+        readyFrac: 1 - (digCooldown.get(pid) ?? 0) / 0.38,
+        near: actor.participant.controlType === 'human' && (digCooldown.get(pid) ?? 0) <= 0 &&
+          mounds.some((m) => m.active &&
+            Math.hypot(m.x - actor.group.position.x, m.z - actor.group.position.z) < 1.2),
+      });
       const speedNow = Math.hypot(actor.vx, actor.vz);
       arena.setActorAnimation(
         actor,
