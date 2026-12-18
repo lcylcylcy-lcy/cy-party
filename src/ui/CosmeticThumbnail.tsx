@@ -188,46 +188,38 @@ export function CosmeticThumbnail({
         </>);
       case 'oyster-baby-hood':
         return wrap(<>
-          <path d="M7 23a17 13 0 0 1 34 0l-4.5 3.5a13.5 9.5 0 0 0-25 0z" fill="#E8D8C8" stroke="#C9AE94" strokeWidth="1.8" />
-          <path d="M12 19a12.5 8.5 0 0 1 24 0M16 15.5a8.5 5.5 0 0 1 16 0" fill="none" stroke="#C9AE94" strokeWidth="1.5" />
-          <path d="M9 31a15 12 0 0 0 30 0l-3.5-4.5a11.5 8.5 0 0 1-23 0z" fill="#FFD9E8" stroke="#E8D8C8" strokeWidth="1.8" />
-          <Face cy={27} r={8} />
-          <circle cx="10" cy="24" r="2.1" fill="#FFF6FB" stroke="#F9A8D4" />
-          <circle cx="38" cy="24" r="2.1" fill="#FFF6FB" stroke="#F9A8D4" />
-          <circle cx="13" cy="35" r="2.1" fill="#FFF6FB" stroke="#F9A8D4" />
-          <circle cx="35" cy="35" r="2.1" fill="#FFF6FB" stroke="#F9A8D4" />
-          <Bow x={10} y={14} s={0.8} fill="#FFB3C7" gem="#FFF6FB" />
-          <Gem x={24} y={13} s={2.8} fill="#9333EA" />
-          <circle cx="24" cy="41" r="4.2" fill="#FFF6FB" stroke="#F9A8D4" strokeWidth="1.4" />
-          <Spark x={22.6} y={39.4} r={2} fill="#FFFFFF" />
+          <ellipse cx="24" cy="24" rx="17" ry="16" fill="#FFF3E0" stroke="#8A6D5C" strokeWidth="3" />
+          <ellipse cx="24" cy="31" rx="13" ry="8" fill="#F3DFC8" />
+          <circle cx="17" cy="20" r="2" fill="#2B2430" />
+          <circle cx="31" cy="20" r="2" fill="#2B2430" />
+          <ellipse cx="12.5" cy="27" rx="3" ry="1.8" fill="#FF9EBB" />
+          <ellipse cx="35.5" cy="27" rx="3" ry="1.8" fill="#FF9EBB" />
+          <circle cx="24" cy="30" r="5.5" fill="none" stroke="#FFC93C" strokeWidth="3" />
+          <circle cx="24" cy="30" r="3.6" fill="#FFFFFF" />
+          <circle cx="24" cy="30" r="1.8" fill="#FFD968" />
         </>);
       case 'beyblade-hood':
         return wrap(<>
-          <circle cx="24" cy="24" r="15" fill="none" stroke="#2563EB" strokeWidth="7" />
-          <circle cx="24" cy="24" r="15" fill="none" stroke="#CBD5E1" strokeWidth="2" strokeDasharray="5 4" />
-          <circle cx="24" cy="24" r="10.5" fill="none" stroke="#D7DEE8" strokeWidth="1.6" />
-          <path d="M24 2l4.5 8.5h-9zM24 46l-4.5-8.5h9zM2 24l8.5-4.5v9zM46 24l-8.5 4.5v-9z" fill="#1E3A8A" />
-          <path d="M8 8l7.5 3-5.5 5.5zM40 40l-7.5-3 5.5-5.5zM40 8l-3 7.5L31.5 10zM8 40l3-7.5 5.5 5.5z" fill="#FFD21F" />
-          <circle cx="24" cy="24" r="7.5" fill="#FFFFFF" />
-          <Gem x={24} y={24} s={3.6} fill="#2563EB" />
-          <Spark x={10} y={34} r={3} fill="#22D3EE" />
-          <Spark x={38} y={14} r={3} fill="#22D3EE" />
+          <circle cx="24" cy="24" r="16" fill="#2563EB" />
+          <circle cx="24" cy="24" r="16" fill="none" stroke="#1E40AF" strokeWidth="5" />
+          <circle cx="24" cy="24" r="18.5" fill="none" stroke="#CBD5E1" strokeWidth="2.4" strokeDasharray="6 5" />
+          <circle cx="24" cy="13" r="3.4" fill="#FFC812" />
+          <circle cx="18" cy="23" r="2" fill="#2B2430" />
+          <circle cx="30" cy="23" r="2" fill="#2B2430" />
+          <path d="M19 29a6 6 0 0 0 10 0" fill="none" stroke="#2B2430" strokeWidth="1.8" strokeLinecap="round" />
+          <ellipse cx="13.5" cy="28" rx="2.8" ry="1.7" fill="#FF9EBB" />
+          <ellipse cx="34.5" cy="28" rx="2.8" ry="1.7" fill="#FF9EBB" />
         </>);
       case 'dumpling-hood':
         return wrap(<>
-          <ellipse cx="24" cy="26" rx="17" ry="16.5" fill="#E8A33D" />
-          <ellipse cx="24" cy="27" rx="11" ry="11.5" fill="#FFFFFF" />
-          <circle cx="8.5" cy="20" r="4.6" fill="#F6C453" /><circle cx="13.5" cy="11.5" r="4.6" fill="#F6C453" />
-          <circle cx="24" cy="8.5" r="4.6" fill="#F6C453" /><circle cx="34.5" cy="11.5" r="4.6" fill="#F6C453" />
-          <circle cx="39.5" cy="20" r="4.6" fill="#F6C453" /><circle cx="40" cy="31" r="4.6" fill="#E8A33D" />
-          <circle cx="8" cy="31" r="4.6" fill="#E8A33D" /><circle cx="14" cy="40.5" r="4.6" fill="#E8A33D" />
-          <circle cx="34" cy="40.5" r="4.6" fill="#E8A33D" />
-          <Stitch d="M13 27a11 11.5 0 0 1 22 0 11 11.5 0 0 1-22 0" stroke="#B97A1E" />
-          <path d="M17 8c1.5 2 1.5 4 0 6M24 6.5c1.5 2 1.5 4 0 6M31 8c1.5 2 1.5 4 0 6" fill="none" stroke="#B97A1E" strokeWidth="1.6" strokeLinecap="round" />
-          <ellipse cx="10" cy="26" rx="2" ry="1.1" fill="#FFF3D6" transform="rotate(-30 10 26)" />
-          <ellipse cx="38" cy="26" rx="2" ry="1.1" fill="#FFF3D6" transform="rotate(30 38 26)" />
-          <path d="M18 3.5c-1.5-2 1.5-3 0-5M29 3.5c-1.5-2 1.5-3 0-5" fill="none" stroke="#CBD5E1" strokeWidth="1.6" strokeLinecap="round" transform="translate(0 4)" />
-          <Bow x={38} y={40} s={0.75} fill="#F43F5E" gem="#FFC812" />
+          <ellipse cx="24" cy="25" rx="17" ry="16" fill="#E8A33D" />
+          <ellipse cx="24" cy="20" rx="15" ry="12" fill="#F6C453" />
+          <path d="M10 16a16 13 0 0 1 28 0" fill="none" stroke="#B97A1E" strokeWidth="3.4" strokeLinecap="round" />
+          <circle cx="18" cy="25" r="2" fill="#2B2430" />
+          <circle cx="30" cy="25" r="2" fill="#2B2430" />
+          <path d="M19 31a6 6 0 0 0 10 0" fill="none" stroke="#2B2430" strokeWidth="1.8" strokeLinecap="round" />
+          <ellipse cx="13" cy="30" rx="2.8" ry="1.7" fill="#FF9EBB" />
+          <ellipse cx="35" cy="30" rx="2.8" ry="1.7" fill="#FF9EBB" />
         </>);
       default: // wizard-hat
         return wrap(<>
