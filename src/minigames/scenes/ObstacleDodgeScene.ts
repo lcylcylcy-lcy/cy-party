@@ -8,7 +8,6 @@ import type {
   MinigameSceneHandle,
   MinigameScoreEntry,
 } from '../core/types';
-import { computeTeamTotals, detectTeamMode } from '../core/teamMode';
 import { ActionFeedback, jumpReadiness, timeToLand } from './ActionFeedback';
 import { MinigameArenaBase, type MinigameActor } from './MinigameArenaBase';
 import { box, cloudRing, cone, cyl, ringTrim, sphere, torus } from './DecorKit';
@@ -52,20 +51,6 @@ export function createObstacleDodgeScene(options: {
   const MATCH_DURATION = 24;
   const multiHumanMode = participants.filter((p) => p.controlType === 'human').length > 1;
 
-  // --- 1v3 王者模式（非 1v3 時以下倍率全為 1 / 不啟用，行為與亂鬥相同）---
-  // 王者實質優勢：速度 +25%、體型 1.2 倍（判定仍以中心距離計，不吃虧）、
-  // 跳躍同高度但滯空更短（vy 8.7 / 重力 24.4，滯空 0.81s→0.71s）+ 跳躍緩衝
-  // 0.14s→0.22s、被擊暈眩 0.35s→0.175s。
-  // 計分率 1.5：生存分是非競爭型（人人都能拿滿），只靠結算外層 ×2 時
-  // 全員存活王者 (240+55)×2=590 必輸挑戰者 3×295=885，優勢再大也追不回；
-  // 場景內 1.5 倍 × 外層 2 = 等效 ×3 與三人總和對等，勝負改由存活/失心決定。
-  const is1v3 = detectTeamMode(participants) === '1v3';
-  const isSoloP = (p: MinigameParticipant): boolean => is1v3 && !!p.isSolo;
-  const SOLO_SPEED_MULT = 1.25;
-  const SOLO_SCALE = 1.2;
-  const SOLO_SCORE_RATE = 1.5;
-  const SOLO_JUMP_VY = 8.7;
-  const SOLO_GRAVITY = 24.4;
 
   // Water & Floating Candy Disc Platform
   const waterGeo = arena.trackGeometry(new THREE.CylinderGeometry(28, 28, 0.4, 40));
@@ -226,10 +211,6 @@ export function createObstacleDodgeScene(options: {
     [2.8, 0.06, -2.8],
   ];
   const actors = arena.spawnActors(participants, spawnCoords, 0.92);
-  // 王者體型 1.2 倍只放大視覺（group），所有命中判定仍用中心距離，不因此吃虧。
-  actors.forEach((a) => {
-    if (isSoloP(a.participant)) a.group.scale.multiplyScalar(SOLO_SCALE);
-  });
   const feedback = new ActionFeedback(actors);
 
   const logGeo = arena.trackGeometry(new THREE.CylinderGeometry(0.35, 0.35, 2.1, 16));
@@ -283,11 +264,6 @@ export function createObstacleDodgeScene(options: {
       lastActionCounts.set(p.playerId, 0);
     }
   });
-
-  const teamScoreLabel = (): string => {
-    const [king, challengers] = computeTeamTotals(participants, scores);
-    return `👑王者 ${king} vs 挑戰者 ${challengers}`;
-  };
 
   actors.forEach((actor, idx) => {
     const sp = spawnCoords[idx] ?? [0, 0.06, 0];
@@ -399,7 +375,7 @@ export function createObstacleDodgeScene(options: {
     actor.vz += knockZ;
     actor.vy = 4.2;
     actor.grounded = false;
-    actor.stunTimer = isSoloP(actor.participant) ? 0.175 : 0.35; // 王者暈眩減半
+    actor.stunTimer = 0.35;
     arena.setActorAnimation(actor, 'fall');
     arena.spawnBurst(
       actor.group.position.clone().add(new THREE.Vector3(0, 0.6, 0)),
@@ -408,7 +384,7 @@ export function createObstacleDodgeScene(options: {
     );
     arena.emitEffect('coin-loss', actor.group.position.clone().add(new THREE.Vector3(0, 0.7, 0)), '#FF3B6B');
     if (actor.participant.controlType === 'human') audioManager.play('fall');
-    const who = isSoloP(actor.participant) ? `👑王者 ${actor.participant.name}` : actor.participant.name;
+    const who = actor.participant.name;
     statusTag = hearts[pid] > 0 ? `${who} 剩 ${hearts[pid]} 心` : `${who} 出局！`;
     statusTagTimer = 1.2;
 
@@ -426,16 +402,13 @@ export function createObstacleDodgeScene(options: {
     actors.forEach((a) => {
       const pid = a.participant.playerId;
       const survivorBonus = a.eliminated ? 0 : 40 + (hearts[pid] ?? 0) * 5;
-      scores[pid] =
-        Math.round((survivalSeconds[pid] ?? 0) * 10) +
-        (isSoloP(a.participant) ? Math.round(survivorBonus * SOLO_SCORE_RATE) : survivorBonus);
+      scores[pid] = Math.round((survivalSeconds[pid] ?? 0) * 10) + survivorBonus;
     });
     callbacks.onHudUpdate({
       timeRemainingSec: Math.max(0, Math.ceil(timeLeft)),
       scores: { ...scores },
       eliminatedIds: actors.filter((a) => a.eliminated).map((a) => a.participant.playerId),
       statusTag: '比賽結束！',
-      ...(is1v3 ? { objectiveLabel: teamScoreLabel() } : {}),
     });
     const results: MinigameScoreEntry[] = participants.map((p) => ({
       playerId: p.playerId,
@@ -549,9 +522,7 @@ export function createObstacleDodgeScene(options: {
 
     for (const actor of actors) {
       const pid = actor.participant.playerId;
-      const soloActor = isSoloP(actor.participant);
-      const challengerActor = is1v3 && !soloActor;
-      const gravity = soloActor ? SOLO_GRAVITY : 18.8;
+      const gravity = 18.8;
       if (invulnTimers[pid] > 0) invulnTimers[pid] -= dt;
 
       if (actor.eliminated) {
@@ -563,7 +534,7 @@ export function createObstacleDodgeScene(options: {
       }
 
       aliveCount += 1;
-      survivalSeconds[pid] = (survivalSeconds[pid] ?? 0) + dt * (soloActor ? SOLO_SCORE_RATE : 1);
+      survivalSeconds[pid] = (survivalSeconds[pid] ?? 0) + dt;
       scores[pid] = Math.round((survivalSeconds[pid] ?? 0) * 10);
 
       const isHuman = actor.participant.controlType === 'human';
@@ -602,8 +573,7 @@ export function createObstacleDodgeScene(options: {
         // perfectly tracking every hazard every frame.
         aiReaction[pid] -= dt;
         const reacting = aiReaction[pid] <= 0;
-        // 王者 AI 反應更快（間隔 ×0.7），配合速度優勢閃避。
-        if (reacting) aiReaction[pid] = (diff === 'hard' ? 0.14 : diff === 'normal' ? 0.24 : 0.4) * (soloActor ? 0.7 : 1);
+        if (reacting) aiReaction[pid] = diff === 'hard' ? 0.14 : diff === 'normal' ? 0.24 : 0.4;
         mx =
           (-pz / radial) * 0.4 +
           (radial > 4.4 ? (-px / radial) * 0.7 : radial < 2.1 ? (px / radial) * 0.6 : 0);
@@ -616,7 +586,7 @@ export function createObstacleDodgeScene(options: {
             if (m.phase !== 'telegraph') continue;
             const md = Math.hypot(px - m.x, pz - m.z);
             if (md < 1.9) {
-              const avoid = 1.15 * skill * (soloActor ? 1.15 : 1);
+              const avoid = 1.15 * skill;
               mx += ((px - m.x) / Math.max(0.2, md)) * avoid;
               mz += ((pz - m.z) / Math.max(0.2, md)) * avoid;
             }
@@ -631,12 +601,10 @@ export function createObstacleDodgeScene(options: {
             const lateral = Math.abs(relX * (log.vz / logSpd) - relZ * (log.vx / logSpd));
             if (along > 0 && along < 4.2 && lateral < 1.15) {
               const side = relX * (log.vz / logSpd) - relZ * (log.vx / logSpd) >= 0 ? 1 : -1;
-              // 挑戰者 AI 略收側閃（×0.85）留在滾木車道附近搶近身跳躍獎勵；
-              // 王者 AI 側閃更果斷（×1.15）。
-              const urgency = (1 - along / 4.2) * skill * (soloActor ? 1.15 : challengerActor ? 0.85 : 1);
+              const urgency = (1 - along / 4.2) * skill;
               mx += (log.vz / logSpd) * side * 1.25 * urgency;
               mz += (-log.vx / logSpd) * side * 1.25 * urgency;
-              if (along < (challengerActor ? 1.45 : 1.15) && lateral < (challengerActor ? 0.95 : 0.8) && actor.grounded && Math.random() < skill * (challengerActor ? 0.9 : 0.75)) {
+              if (along < 1.15 && lateral < 0.8 && actor.grounded && Math.random() < skill * 0.75) {
                 wantJump = true;
               }
             }
@@ -649,8 +617,8 @@ export function createObstacleDodgeScene(options: {
         // Jump timing scales with sweeper speed + difficulty reaction.
         const timeToBeam = perpDist / Math.max(1, radial * sweeperSpeed);
         if (
-          radial > 0.9 && actor.grounded && timeToBeam < (soloActor ? 0.38 : 0.34) &&
-          Math.random() < (0.35 + skill * 0.6) * (soloActor ? 1.15 : 1) * dt * 14
+          radial > 0.9 && actor.grounded && timeToBeam < 0.34 &&
+          Math.random() < (0.35 + skill * 0.6) * dt * 14
         ) {
           wantJump = true;
         }
@@ -665,20 +633,20 @@ export function createObstacleDodgeScene(options: {
         actor.vz *= decay;
       } else {
         const len = Math.hypot(mx, mz);
-        const topSpeed = 5.6 * (soloActor ? SOLO_SPEED_MULT : 1); // 王者 5.6→7.0
+        const topSpeed = 5.6;
         const targetVx = len > 0.08 ? (mx / Math.max(1, len)) * topSpeed * Math.min(1, len) : 0;
         const targetVz = len > 0.08 ? (mz / Math.max(1, len)) * topSpeed * Math.min(1, len) : 0;
-        const accel = (actor.grounded ? 14 : 6.5) * (soloActor ? SOLO_SPEED_MULT : 1);
+        const accel = actor.grounded ? 14 : 6.5;
         actor.vx = THREE.MathUtils.damp(actor.vx, targetVx, accel, dt);
         actor.vz = THREE.MathUtils.damp(actor.vz, targetVz, accel, dt);
         if (len > 0.12) actor.headingYaw = Math.atan2(targetVx, targetVz);
       }
 
-      if (wantJump) jumpBuffers[pid] = soloActor ? 0.22 : 0.14; // 王者落地恢復/緩衝更寬
+      if (wantJump) jumpBuffers[pid] = 0.14;
       else if (jumpBuffers[pid] > 0) jumpBuffers[pid] -= dt;
       if (jumpBuffers[pid] > 0 && actor.grounded && actor.stunTimer <= 0) {
         jumpBuffers[pid] = 0;
-        actor.vy = soloActor ? SOLO_JUMP_VY : 7.6;
+        actor.vy = 7.6;
         actor.grounded = false;
         feedback.success(actor);
         if (isHuman) audioManager.play('jump');
@@ -746,9 +714,8 @@ export function createObstacleDodgeScene(options: {
           // Clean jump over a log: small score + clear feedback, once per log.
           log.nearMissedBy.add(pid);
           nearMissCounts[pid] = (nearMissCounts[pid] ?? 0) + 1;
-          scores[pid] = (scores[pid] ?? 0) + (soloActor ? 5 : 3);
-          survivalSeconds[pid] =
-            (survivalSeconds[pid] ?? 0) + 0.3 * (soloActor ? SOLO_SCORE_RATE : 1);
+          scores[pid] = (scores[pid] ?? 0) + 3;
+          survivalSeconds[pid] = (survivalSeconds[pid] ?? 0) + 0.3;
           if (isHuman) {
             statusTag = `${actor.participant.name} 跳過滾木 +3！`;
             statusTagTimer = 1.0;
@@ -778,23 +745,11 @@ export function createObstacleDodgeScene(options: {
         timeRemainingSec: Math.ceil(timeLeft),
         scores: { ...scores },
         eliminatedIds: actors.filter((a) => a.eliminated).map((a) => a.participant.playerId),
-        statusTag:
-          statusTag ??
-          (is1v3
-            ? '👑王者 1打3：更快、暈眩減半！'
-            : multiHumanMode
-              ? '全員即時生存對決！'
-              : '跳躍閃避障礙！'),
-        ...(is1v3 ? { objectiveLabel: teamScoreLabel() } : {}),
-      });
+        statusTag: statusTag ?? (multiHumanMode ? '全員即時生存對決！' : '跳躍閃避障礙！'),
+        });
     }
 
-    // 1v3：一隊全滅就結束（王者出局或挑戰者全出局），不讓存活方白刷生存分。
-    const teamWiped =
-      is1v3 &&
-      (actors.every((a) => a.participant.teamIndex !== 0 || a.eliminated) ||
-        actors.every((a) => a.participant.teamIndex !== 1 || a.eliminated));
-    if (timeLeft <= 0 || teamWiped || (!is1v3 && actors.length > 1 && aliveCount <= 1)) {
+    if (timeLeft <= 0 || (actors.length > 1 && aliveCount <= 1)) {
       finishMatch();
     }
   });
@@ -812,13 +767,8 @@ export function createObstacleDodgeScene(options: {
         timeRemainingSec: MATCH_DURATION,
         scores: { ...scores },
         eliminatedIds: [],
-        statusTag: is1v3
-          ? '👑王者 1打3：更快、暈眩減半！'
-          : multiHumanMode
-            ? '全員即時生存對決！'
-            : '跳躍閃避障礙！',
-        ...(is1v3 ? { objectiveLabel: teamScoreLabel() } : {}),
-      });
+        statusTag: multiHumanMode ? '全員即時生存對決！' : '跳躍閃避障礙！',
+        });
     },
     resumeAfterHandoff: () => {},
     setHumanInput: (playerId: string, input: MinigameControlInput) => {
