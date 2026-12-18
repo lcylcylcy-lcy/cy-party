@@ -167,6 +167,13 @@ const spawnCoords: [number, number, number][] = [
   const dashCooldowns: Record<string, number> = {};
   const dashActive: Record<string, number> = {};
   const lastAttacker: Record<string, string | null> = {};
+  const lastHitAt: Record<string, number> = {};
+  const survivalSeconds: Record<string, number> = {};
+  const edgeWarned: Record<string, boolean> = {};
+  // Per-pair collision cooldown so resting contact doesn't machine-gun
+  // impulses / stuns / sounds every frame.
+  const pairCooldowns = new Map<string, number>();
+  const aiMemory = new Map<string, { targetId: string | null; timer: number }>();
   const humanInputs = new Map<string, MinigameControlInput>();
   const lastActionCounts = new Map<string, number>();
 
@@ -176,6 +183,10 @@ const spawnCoords: [number, number, number][] = [
     dashCooldowns[p.playerId] = 0;
     dashActive[p.playerId] = 0;
     lastAttacker[p.playerId] = null;
+    lastHitAt[p.playerId] = -99;
+    survivalSeconds[p.playerId] = 0;
+    edgeWarned[p.playerId] = false;
+    aiMemory.set(p.playerId, { targetId: null, timer: Math.random() * 0.4 });
     if (p.controlType === 'human') {
       humanInputs.set(p.playerId, { moveX: 0, moveY: 0, actionTriggerCount: 0 });
       lastActionCounts.set(p.playerId, 0);
@@ -206,15 +217,26 @@ const spawnCoords: [number, number, number][] = [
     if (finished) return;
     finished = true;
     running = false;
+    // Final score is derived once from survival time + KOs (survivor bonus
+    // included), so an eliminated player's score can't keep ticking or be
+    // double-counted by the per-frame HUD score.
     actors.forEach((actor) => {
-      if (!actor.eliminated) {
-        const pid = actor.participant.playerId;
-        scores[pid] = (scores[pid] ?? 0) + 5;
-      }
+      const pid = actor.participant.playerId;
+      scores[pid] =
+        Math.floor(survivalSeconds[pid] ?? 0) +
+        (koCounts[pid] ?? 0) * 5 +
+        (actor.eliminated ? 0 : 5);
+    });
+    callbacks.onHudUpdate({
+      timeRemainingSec: Math.max(0, Math.ceil(timeLeft)),
+      scores: { ...scores },
+      eliminatedIds: actors.filter((a) => a.eliminated).map((a) => a.participant.playerId),
+      statusTag: '比賽結束！',
     });
     const results: MinigameScoreEntry[] = participants.map((p) => ({
       playerId: p.playerId,
       score: scores[p.playerId] ?? 0,
+      tieBreaker: (koCounts[p.playerId] ?? 0) * 100 + Math.round((survivalSeconds[p.playerId] ?? 0) * 10),
     }));
     callbacks.onFinish(results);
   }
@@ -238,6 +260,7 @@ const spawnCoords: [number, number, number][] = [
 
     if (!running) return;
 
+    dt = Math.min(dt, timeLeft);
     timeLeft = Math.max(0, timeLeft - dt);
     matchElapsed += dt;
     if (statusTagTimer > 0) {
@@ -261,6 +284,22 @@ const spawnCoords: [number, number, number][] = [
         continue;
       }
 
+      survivalSeconds[pid] = (survivalSeconds[pid] ?? 0) + dt;
+      const distNow = Math.hypot(actor.group.position.x, actor.group.position.z);
+      const nearEdge = distNow > PLATFORM_RADIUS - 1.25;
+      if (nearEdge && !edgeWarned[pid]) {
+        edgeWarned[pid] = true;
+        if (actor.participant.controlType === 'human') {
+          statusTag = `${actor.participant.name} 快掉下去了！`;
+          statusTagTimer = 0.9;
+        }
+        arena.spawnBurst(actor.group.position.clone().add(new THREE.Vector3(0, 0.25, 0)), '#FF2E54', 5);
+      } else if (!nearEdge) {
+        edgeWarned[pid] = false;
+      }
+      // Dash-cooldown ring: small while cooling, full when ready.
+      actor.ringMesh.scale.setScalar(dashCooldowns[pid] > 0 ? 0.72 : nearEdge ? 1.3 : 1);
+
       const isHuman = actor.participant.controlType === 'human';
       let mx = 0;
       let mz = 0;
@@ -276,34 +315,60 @@ const spawnCoords: [number, number, number][] = [
       } else {
         const px = actor.group.position.x;
         const pz = actor.group.position.z;
-        const distCenter = Math.hypot(px, pz);
-        if (distCenter > PLATFORM_RADIUS - 1.55) {
-          mx = -px / Math.max(0.2, distCenter);
-          mz = -pz / Math.max(0.2, distCenter);
+        const distCenter = Math.hypot(px, pz) || 1;
+        const diff = actor.participant.aiDifficulty;
+        const aggro = diff === 'hard' ? 0.96 : diff === 'normal' ? 0.8 : 0.62;
+        // Predictive edge recovery: react to where momentum is taking the
+        // AI, earlier on higher difficulties, instead of a fixed radius.
+        const outwardVel = (actor.vx * px + actor.vz * pz) / distCenter;
+        const dangerR = PLATFORM_RADIUS - (diff === 'hard' ? 2.0 : diff === 'normal' ? 1.75 : 1.45);
+        if (distCenter > dangerR || (distCenter > PLATFORM_RADIUS - 2.6 && outwardVel > 2.6)) {
+          mx = -px / distCenter;
+          mz = -pz / distCenter;
+          // Brake outward momentum tangentially too, don't just run centre.
+          mx -= (actor.vx / 6) * 0.45;
+          mz -= (actor.vz / 6) * 0.45;
         } else {
-          let target: MinigameActor | null = null;
-          let bestDist = 999;
-          for (const other of actors) {
-            if (other === actor || other.eliminated) continue;
-            const d = actor.group.position.distanceTo(other.group.position);
-            if (d < bestDist) {
-              bestDist = d;
-              target = other;
+          const mem = aiMemory.get(pid)!;
+          mem.timer -= dt;
+          let target = actors.find(
+            (o) => o.participant.playerId === mem.targetId && !o.eliminated && o !== actor,
+          );
+          if (!target || mem.timer <= 0) {
+            mem.timer = diff === 'hard' ? 0.5 : diff === 'normal' ? 0.8 : 1.2;
+            let bestVal = -Infinity;
+            for (const other of actors) {
+              if (other === actor || other.eliminated) continue;
+              const d = actor.group.position.distanceTo(other.group.position);
+              const otherR = Math.hypot(other.group.position.x, other.group.position.z);
+              // Prefer opponents near the edge (finishable) but not so much
+              // that every AI gangs up on the same victim.
+              const val = -d + (diff === 'easy' ? 0 : otherR * 0.55) + Math.random() * 0.9;
+              if (val > bestVal) {
+                bestVal = val;
+                target = other;
+              }
             }
+            mem.targetId = target?.participant.playerId ?? null;
           }
           if (target) {
             const dx = target.group.position.x - px;
             const dz = target.group.position.z - pz;
             const d = Math.hypot(dx, dz) || 1;
-            const aggro =
-              actor.participant.aiDifficulty === 'hard'
-                ? 0.96
-                : actor.participant.aiDifficulty === 'normal'
-                  ? 0.8
-                  : 0.62;
             mx = (dx / d) * aggro;
             mz = (dz / d) * aggro;
-            if (d < 2.2 && dashCooldowns[pid] <= 0 && Math.random() < aggro * 0.08) {
+            // Dash only when the target is roughly between the AI and the
+            // edge (a dash that can actually ring them out), with a
+            // difficulty-scaled decision rate instead of per-frame RNG.
+            const targetR = Math.hypot(target.group.position.x, target.group.position.z) || 1;
+            const align =
+              (dx / d) * (target.group.position.x / targetR) +
+              (dz / d) * (target.group.position.z / targetR);
+            const dashChancePerSec = diff === 'hard' ? 1.5 : diff === 'normal' ? 0.85 : 0.4;
+            if (
+              d > 1.1 && d < 2.6 && align > 0.35 && dashCooldowns[pid] <= 0 &&
+              Math.random() < dashChancePerSec * dt
+            ) {
               wantDash = true;
             }
           }
@@ -317,18 +382,25 @@ const spawnCoords: [number, number, number][] = [
         if (len > 0.08) {
           const nx = mx / Math.max(1, len);
           const nz = mz / Math.max(1, len);
-          actor.vx += nx * 22 * dt;
-          actor.vz += nz * 22 * dt;
+          // Counter-steering (input against momentum) bites harder, so
+          // recovering from a knockback feels responsive, not icy.
+          const against = actor.vx * nx + actor.vz * nz < 0 ? 1.65 : 1;
+          actor.vx += nx * 24 * against * dt;
+          actor.vz += nz * 24 * against * dt;
           actor.headingYaw = Math.atan2(nx, nz);
         }
-        actor.vx *= Math.exp(-4.6 * dt);
-        actor.vz *= Math.exp(-4.6 * dt);
+        const friction = dashActive[pid] > 0 ? 1.6 : 4.6;
+        actor.vx *= Math.exp(-friction * dt);
+        actor.vz *= Math.exp(-friction * dt);
 
         if (wantDash && dashCooldowns[pid] <= 0) {
           dashCooldowns[pid] = 1.05;
           dashActive[pid] = 0.28;
-          actor.vx = Math.sin(actor.headingYaw) * 10.2;
-          actor.vz = Math.cos(actor.headingYaw) * 10.2;
+          // Dash toward the stick if it's held, not the lagging model yaw.
+          const dashYaw = len > 0.25 ? Math.atan2(mx, mz) : actor.headingYaw;
+          actor.headingYaw = dashYaw;
+          actor.vx = Math.sin(dashYaw) * 10.2;
+          actor.vz = Math.cos(dashYaw) * 10.2;
           arena.spawnBurst(
             actor.group.position.clone().add(new THREE.Vector3(0, 0.45, 0)),
             '#FFE135',
@@ -353,49 +425,67 @@ const spawnCoords: [number, number, number][] = [
       }
     }
 
-    // 2. Elastic Character-to-Character Bump Collisions
+    // 2. Character-to-character bumps: impulse from closing speed along the
+    // contact normal (glancing / separating contact barely nudges), dash
+    // advantage, and a per-pair cooldown so one collision = one hit.
+    for (const [key, t] of pairCooldowns) {
+      if (t - dt <= 0) pairCooldowns.delete(key);
+      else pairCooldowns.set(key, t - dt);
+    }
     for (let i = 0; i < actors.length; i++) {
       const a = actors[i];
       if (a.eliminated) continue;
       for (let j = i + 1; j < actors.length; j++) {
         const b = actors[j];
         if (b.eliminated) continue;
-
         const dx = b.group.position.x - a.group.position.x;
         const dz = b.group.position.z - a.group.position.z;
         const d = Math.hypot(dx, dz);
         const minDist = 0.92;
-        if (d > 0.001 && d < minDist) {
-          const nx = dx / d;
-          const nz = dz / d;
-          const overlap = (minDist - d) * 0.5;
-          a.group.position.x -= nx * overlap;
-          a.group.position.z -= nz * overlap;
-          b.group.position.x += nx * overlap;
-          b.group.position.z += nz * overlap;
+        if (d <= 0.001 || d >= minDist) continue;
+        const nx = dx / d;
+        const nz = dz / d;
+        const overlap = (minDist - d) * 0.5;
+        a.group.position.x -= nx * overlap;
+        a.group.position.z -= nz * overlap;
+        b.group.position.x += nx * overlap;
+        b.group.position.z += nz * overlap;
 
-          const aDash = dashActive[a.participant.playerId] > 0 ? 1.75 : 1.0;
-          const bDash = dashActive[b.participant.playerId] > 0 ? 1.75 : 1.0;
-          const aPower = (Math.hypot(a.vx, a.vz) + 2.4) * aDash;
-          const bPower = (Math.hypot(b.vx, b.vz) + 2.4) * bDash;
+        const pairKey = `${a.participant.playerId}|${b.participant.playerId}`;
+        if (pairCooldowns.has(pairKey)) continue;
+        const closing = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz;
+        if (closing < 0.6) continue;
+        pairCooldowns.set(pairKey, 0.32);
 
-          b.vx += nx * aPower * 0.95;
-          b.vz += nz * aPower * 0.95;
-          a.vx -= nx * bPower * 0.95;
-          a.vz -= nz * bPower * 0.95;
+        const aDash = dashActive[a.participant.playerId] > 0;
+        const bDash = dashActive[b.participant.playerId] > 0;
+        // Each side's push scales with its own speed toward the other;
+        // a dashing player shrugs off most of the return push.
+        const aPush = Math.max(0, a.vx * nx + a.vz * nz) * (aDash ? 1.55 : 1) + (aDash ? 3.2 : 0.9);
+        const bPush = Math.max(0, -(b.vx * nx + b.vz * nz)) * (bDash ? 1.55 : 1) + (bDash ? 3.2 : 0.9);
+        b.vx += nx * aPush * (bDash ? 0.35 : 1);
+        b.vz += nz * aPush * (bDash ? 0.35 : 1);
+        a.vx -= nx * bPush * (aDash ? 0.35 : 1);
+        a.vz -= nz * bPush * (aDash ? 0.35 : 1);
 
-          b.stunTimer = 0.22;
-          a.stunTimer = 0.22;
-          lastAttacker[b.participant.playerId] = a.participant.playerId;
-          lastAttacker[a.participant.playerId] = b.participant.playerId;
-
+        const strong = closing > 4.2 || aDash || bDash;
+        if (strong) {
+          if (!aDash) a.stunTimer = Math.max(a.stunTimer, 0.2);
+          if (!bDash) b.stunTimer = Math.max(b.stunTimer, 0.2);
           shakeTime = 0.12;
           audioManager.play('confirm');
-          const mid = a.group.position
-            .clone()
-            .lerp(b.group.position, 0.5)
-            .add(new THREE.Vector3(0, 0.65, 0));
-          arena.spawnBurst(mid, '#FFFFFF', 8);
+          const mid = a.group.position.clone().lerp(b.group.position, 0.5).add(new THREE.Vector3(0, 0.65, 0));
+          arena.emitEffect('mg-score', mid, '#FFFFFF');
+          arena.spawnBurst(mid, '#FFFFFF', 9);
+        }
+        // KO credit only for a meaningful hit, and it expires (below).
+        if (aPush > 2.2) {
+          lastAttacker[b.participant.playerId] = a.participant.playerId;
+          lastHitAt[b.participant.playerId] = matchElapsed;
+        }
+        if (bPush > 2.2) {
+          lastAttacker[a.participant.playerId] = b.participant.playerId;
+          lastHitAt[a.participant.playerId] = matchElapsed;
         }
       }
     }
@@ -405,7 +495,10 @@ const spawnCoords: [number, number, number][] = [
 
     for (const actor of actors) {
       const pid = actor.participant.playerId;
-      if (actor.eliminated) continue;
+      if (actor.eliminated) {
+        scores[pid] = (koCounts[pid] ?? 0) * 5 + Math.floor(survivalSeconds[pid] ?? 0);
+        continue;
+      }
 
       const dist = Math.hypot(actor.group.position.x, actor.group.position.z);
       if (dist > PLATFORM_RADIUS - 0.1) {
@@ -415,7 +508,11 @@ const spawnCoords: [number, number, number][] = [
         arena.spawnBurst(actor.group.position.clone(), '#38BDF8', 14);
         audioManager.play('fall');
 
-        const koBy = lastAttacker[pid];
+        // Credit expires: walking off seconds after a light bump is a
+        // self-elimination, not someone's KO.
+        const koBy =
+          matchElapsed - (lastHitAt[pid] ?? -99) <= 2.6 ? lastAttacker[pid] : null;
+        arena.emitEffect('mg-eliminate', actor.group.position.clone(), actor.participant.colorHex);
         if (koBy && koBy !== pid) {
           koCounts[koBy] = (koCounts[koBy] ?? 0) + 1;
           const attacker = participants.find((p) => p.playerId === koBy);
@@ -427,7 +524,7 @@ const spawnCoords: [number, number, number][] = [
         }
       } else {
         aliveCount += 1;
-        scores[pid] = (koCounts[pid] ?? 0) * 5 + Math.floor(matchElapsed);
+        scores[pid] = (koCounts[pid] ?? 0) * 5 + Math.floor(survivalSeconds[pid] ?? 0);
       }
     }
 
@@ -441,14 +538,21 @@ const spawnCoords: [number, number, number][] = [
       });
     }
 
-    if (timeLeft <= 0 || aliveCount <= 1) {
+    // Solo play runs the full clock (aliveCount<=1 would end it instantly).
+    if (timeLeft <= 0 || (actors.length > 1 && aliveCount <= 1)) {
       finishMatch();
     }
   });
 
   return {
     startPlay: () => {
+      if (running || finished) return;
       running = true;
+      for (const [pid, inp] of humanInputs) lastActionCounts.set(pid, inp.actionTriggerCount);
+      actors.forEach((a) => {
+        a.vx = 0;
+        a.vz = 0;
+      });
       callbacks.onHudUpdate({
         timeRemainingSec: MATCH_DURATION,
         scores: { ...scores },

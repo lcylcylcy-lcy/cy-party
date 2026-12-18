@@ -210,6 +210,17 @@ export function createRhythmReactionScene(options: {
     down: 0,
     right: 0,
   };
+  const laneMissTimers: Record<RhythmLane, number> = {
+    left: 0,
+    up: 0,
+    down: 0,
+    right: 0,
+  };
+  // Judgement windows in track units (note speed 4.55/s):
+  // PERFECT ~±0.12s, GREAT ~±0.21s, GOOD ~±0.30s.
+  const PERFECT_DIST = 0.55;
+  const GREAT_DIST = 0.95;
+  const GOOD_DIST = 1.35;
 
   const padGeo = arena.trackGeometry(new THREE.CylinderGeometry(0.56, 0.62, 0.12, 24));
   const towerGeo = arena.trackGeometry(new THREE.BoxGeometry(0.85, 2.8, 0.55));
@@ -278,14 +289,43 @@ export function createRhythmReactionScene(options: {
   let timeLeft = MATCH_DURATION;
   let spawnTimer = 0.25;
   let statusTag: string | null = null;
+  const missLockTimers: Record<string, number> = {};
+  participants.forEach((p) => {
+    missLockTimers[p.playerId] = 0;
+  });
   let statusTagTimer = 0;
   let lastHudEmit = 0;
 
   arena.camera.position.set(0, 7.6, 10.6);
   arena.camera.lookAt(0, 0.85, 0.2);
 
+  // Balanced chart: lanes are drawn from a shuffled bag (each lane twice
+  // per bag) and never repeat more than twice in a row, so no lane starves
+  // and no long same-lane streak decides the match by luck.
+  let laneBag: RhythmLane[] = [];
+  let lastLane: RhythmLane | null = null;
+  let sameLaneStreak = 0;
+  function nextLane(): RhythmLane {
+    if (laneBag.length === 0) {
+      laneBag = [...LANES, ...LANES];
+      for (let i = laneBag.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [laneBag[i], laneBag[j]] = [laneBag[j], laneBag[i]];
+      }
+    }
+    let idx = 0;
+    if (lastLane && sameLaneStreak >= 2) {
+      const alt = laneBag.findIndex((l) => l !== lastLane);
+      if (alt > 0) idx = alt;
+    }
+    const [lane] = laneBag.splice(idx, 1);
+    sameLaneStreak = lane === lastLane ? sameLaneStreak + 1 : 1;
+    lastLane = lane;
+    return lane;
+  }
+
   function spawnBeatNote(): void {
-    const lane = LANES[Math.floor(Math.random() * LANES.length)];
+    const lane = nextLane();
     const mesh = new THREE.Mesh(noteGeo, noteMaterials[lane]);
     mesh.position.set(LANE_META[lane].x, 0.18, SPAWN_Z);
     mesh.castShadow = true;
@@ -308,11 +348,19 @@ export function createRhythmReactionScene(options: {
   function handleHumanPadTap(playerId: string, lane: RhythmLane): void {
     if (!running || finished) return;
     laneFlashTimers[lane] = 0.22;
+    // Mashing every pad cannot farm hits: a wrong tap locks this player
+    // out briefly, so timing still matters.
+    if ((missLockTimers[playerId] ?? 0) > 0) return;
 
     const targetActor = actors.find((a) => a.participant.playerId === playerId);
     if (!targetActor) return;
 
-    // Find closest note on this lane not yet hit by THIS player
+    // Re-tapping a note this player already hit is ignored, not punished.
+    const alreadyHit = notes.some(
+      (n) => n.lane === lane && n.hitByPlayer[playerId] && Math.abs(n.z - HIT_Z) <= GOOD_DIST,
+    );
+    if (alreadyHit) return;
+
     let bestNote: BeatNote | null = null;
     let bestDist = 999;
     for (const n of notes) {
@@ -324,37 +372,36 @@ export function createRhythmReactionScene(options: {
       }
     }
 
-    if (bestNote && bestDist <= 1.42) {
+    if (bestNote && bestDist <= GOOD_DIST) {
       bestNote.hitByPlayer[playerId] = true;
       comboByPlayer[playerId] = (comboByPlayer[playerId] ?? 0) + 1;
       const combo = comboByPlayer[playerId];
-      const isPerfect = bestDist <= 0.75;
-      const comboBonus = combo >= 4 ? 1 : 0;
-      const pts = (isPerfect ? 3 : 1) + comboBonus;
+      const judgement =
+        bestDist <= PERFECT_DIST ? 'PERFECT' : bestDist <= GREAT_DIST ? 'GREAT' : 'GOOD';
+      const basePts = judgement === 'PERFECT' ? 3 : judgement === 'GREAT' ? 2 : 1;
+      const pts = basePts + (combo >= 4 ? 1 : 0);
       scores[playerId] = (scores[playerId] ?? 0) + pts;
 
-      // Remove note immediately only if all human players have hit it
       const allHumansHit = humanParticipants.every((hp) => bestNote!.hitByPlayer[hp.playerId]);
-      if (allHumansHit) {
-        bestNote.mesh.visible = false;
-      }
+      if (allHumansHit) bestNote.mesh.visible = false;
 
+      const comboText = combo >= 4 ? ` 連擊x${combo}` : '';
       setStatus(
         multiHumanMode
-          ? `${targetActor.participant.name} ${isPerfect ? 'PERFECT' : 'GOOD'} +${pts}`
-          : isPerfect
-            ? `PERFECT +${pts}`
-            : `GOOD +${pts}`,
+          ? `${targetActor.participant.name} ${judgement} +${pts}${comboText}`
+          : `${judgement} +${pts}${comboText}`,
       );
-      audioManager.play(isPerfect ? 'star' : 'confirm');
+      audioManager.play(judgement === 'PERFECT' ? 'star' : 'confirm');
       arena.setActorAnimation(targetActor, combo % 2 === 0 ? 'celebrate' : 'jump');
       arena.spawnBurst(
         new THREE.Vector3(LANE_META[lane].x, 0.45, HIT_Z),
         multiHumanMode ? targetActor.participant.colorHex : LANE_META[lane].color,
-        isPerfect ? 10 : 6,
+        judgement === 'PERFECT' ? 12 : judgement === 'GREAT' ? 8 : 5,
       );
     } else {
       comboByPlayer[playerId] = 0;
+      missLockTimers[playerId] = 0.28;
+      laneMissTimers[lane] = 0.28;
       setStatus(multiHumanMode ? `${targetActor.participant.name} MISS` : 'MISS');
       audioManager.play('fall');
       arena.setActorAnimation(targetActor, 'fall');
@@ -365,6 +412,12 @@ export function createRhythmReactionScene(options: {
     if (finished) return;
     finished = true;
     running = false;
+    callbacks.onHudUpdate({
+      timeRemainingSec: 0,
+      scores: { ...scores },
+      comboByPlayer: { ...comboByPlayer },
+      statusTag: '時間到！',
+    });
     const results: MinigameScoreEntry[] = participants.map((p) => ({
       playerId: p.playerId,
       score: scores[p.playerId] ?? 0,
@@ -377,10 +430,17 @@ export function createRhythmReactionScene(options: {
 
     for (const lane of LANES) {
       if (laneFlashTimers[lane] > 0) laneFlashTimers[lane] -= dt;
+      if (laneMissTimers[lane] > 0) laneMissTimers[lane] -= dt;
       const flash = laneFlashTimers[lane] > 0 ? 1.0 : 0.0;
       const pulse = 0.72 + Math.sin(elapsed * 6 + LANE_META[lane].x) * 0.16 + flash * 0.45;
       laneTowerMeshes[lane].scale.y = pulse;
       lanePadMeshes[lane].scale.setScalar(1 + flash * 0.18);
+      const padMat = lanePadMeshes[lane].material as THREE.MeshStandardMaterial;
+      padMat.emissive.set(laneMissTimers[lane] > 0 ? '#EF4444' : LANE_META[lane].color);
+      padMat.emissiveIntensity = laneMissTimers[lane] > 0 ? 0.85 : 0.28 + flash * 0.5;
+    }
+    for (const pid of Object.keys(missLockTimers)) {
+      if (missLockTimers[pid] > 0) missLockTimers[pid] -= dt;
     }
 
     if (!running) {
@@ -397,50 +457,71 @@ export function createRhythmReactionScene(options: {
     }
 
     spawnTimer -= dt;
-    if (spawnTimer <= 0 && timeLeft > 1.3) {
+    if (spawnTimer <= 0 && timeLeft > 2.15) {
       spawnBeatNote();
       const progress = 1 - timeLeft / MATCH_DURATION;
-      spawnTimer = 0.72 - progress * 0.18;
+      spawnTimer = 0.74 - progress * 0.18;
     }
 
     for (let i = notes.length - 1; i >= 0; i--) {
       const n = notes[i];
+      const prevZ = n.z;
       n.z += NOTE_SPEED * dt;
       n.mesh.position.z = n.z;
+      // Notes swell as they enter the judgement zone.
+      const distToHit = Math.abs(n.z - HIT_Z);
+      n.mesh.scale.setScalar(1 + Math.max(0, 1 - distToHit / 2.2) * 0.2);
 
-      if (Math.abs(n.z - HIT_Z) < 0.35) {
+      // AI judges exactly when the note crosses the hit line, with the
+      // same combo bonus rule as humans.
+      if (prevZ < HIT_Z && n.z >= HIT_Z) {
         for (const actor of actors) {
           if (actor.participant.controlType !== 'ai') continue;
           const pid = actor.participant.playerId;
           if (n.aiScored[pid]) continue;
           n.aiScored[pid] = true;
-
-          const acc =
-            actor.participant.aiDifficulty === 'hard'
-              ? 0.92
-              : actor.participant.aiDifficulty === 'normal'
-                ? 0.78
-                : 0.6;
+          const diff = actor.participant.aiDifficulty;
+          const acc = diff === 'hard' ? 0.88 : diff === 'normal' ? 0.74 : 0.56;
           if (Math.random() < acc) {
-            const perfect = Math.random() < acc * 0.65;
-            scores[pid] = (scores[pid] ?? 0) + (perfect ? 3 : 1);
-            arena.setActorAnimation(actor, perfect ? 'celebrate' : 'jump');
+            comboByPlayer[pid] = (comboByPlayer[pid] ?? 0) + 1;
+            const perfectChance = diff === 'hard' ? 0.55 : diff === 'normal' ? 0.42 : 0.3;
+            const roll = Math.random();
+            const basePts = roll < perfectChance ? 3 : roll < perfectChance + 0.35 ? 2 : 1;
+            scores[pid] =
+              (scores[pid] ?? 0) + basePts + (comboByPlayer[pid] >= 4 ? 1 : 0);
+            arena.setActorAnimation(actor, basePts === 3 ? 'celebrate' : 'jump');
+            if (basePts === 3) {
+              arena.spawnBurst(
+                new THREE.Vector3(LANE_META[n.lane].x, 0.45, HIT_Z),
+                actor.participant.colorHex,
+                6,
+              );
+            }
           } else {
+            comboByPlayer[pid] = 0;
             arena.setActorAnimation(actor, 'wave');
           }
         }
       }
 
-      if (n.z > HIT_Z + 1.4) {
+      if (n.z > HIT_Z + GOOD_DIST) {
         for (const hp of humanParticipants) {
           if (!n.hitByPlayer[hp.playerId] && !n.missedByPlayer[hp.playerId]) {
             n.missedByPlayer[hp.playerId] = true;
             comboByPlayer[hp.playerId] = 0;
+            laneMissTimers[n.lane] = 0.3;
+            const missedActor = actors.find((a) => a.participant.playerId === hp.playerId);
+            if (missedActor) arena.setActorAnimation(missedActor, 'fall');
+            if (!multiHumanMode || statusTagTimer <= 0) {
+              setStatus(multiHumanMode ? `${hp.name} MISS` : 'MISS');
+            }
           }
         }
       }
 
-      const allHumansDone = humanParticipants.every((hp) => n.hitByPlayer[hp.playerId]);
+      const allHumansDone = humanParticipants.every(
+        (hp) => n.hitByPlayer[hp.playerId] || n.missedByPlayer[hp.playerId],
+      );
       if (n.z > HIT_Z + 2.4 || allHumansDone) {
         arena.scene.remove(n.mesh);
         notes.splice(i, 1);

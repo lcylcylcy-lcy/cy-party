@@ -48,6 +48,7 @@ const GRID_ROWS = 5;
 const PAIR_COUNT = CARD_SYMBOLS.length;
 const MEMORIZE_SECONDS = 5;
 const GAME_SECONDS = 75;
+const TURN_SECONDS = 12; // per-turn limit: nobody can stall the clock
 
 /** Fisher-Yates shuffle: every arrangement equally likely, pairs stay intact. */
 function shuffledDeck(): SymbolMeta[] {
@@ -66,6 +67,7 @@ interface Card3D {
   hitMesh: THREE.Mesh;
   faceUp: boolean;
   matched: boolean;
+  ringMat: THREE.MeshBasicMaterial;
   targetFlipRad: number;
   currentFlipRad: number;
 }
@@ -379,6 +381,13 @@ export function createMemoryFlipScene(options: {
   }
 
   const cardGeo = arena.trackGeometry(new THREE.BoxGeometry(1.42, 0.1, 1.74));
+  // Oversized invisible hit box: phone taps near a card edge still count.
+  const hitGeo = arena.trackGeometry(new THREE.BoxGeometry(1.84, 0.4, 1.9));
+  const hitMat = arena.trackMaterial(
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, colorWrite: false, depthWrite: false }),
+  );
+  const cardRingGeo = arena.trackGeometry(new THREE.RingGeometry(0.86, 1.02, 28));
+  cardRingGeo.rotateX(-Math.PI / 2);
   const cards: Card3D[] = [];
   const raycastTargets: THREE.Mesh[] = [];
 
@@ -410,16 +419,29 @@ export function createMemoryFlipScene(options: {
     mesh.receiveShadow = true;
     mesh.userData.cardIndex = i;
     pivot.add(mesh);
+    const hitMesh = new THREE.Mesh(hitGeo, hitMat);
+    hitMesh.position.y = 0.08;
+    hitMesh.userData.cardIndex = i;
+    pivot.add(hitMesh);
     arena.scene.add(pivot);
+    // Flat state ring on the table (does not flip with the card).
+    const ringMat = arena.trackMaterial(
+      new THREE.MeshBasicMaterial({ color: '#FFD21F', transparent: true, opacity: 0, side: THREE.DoubleSide }),
+    );
+    const ring = new THREE.Mesh(cardRingGeo, ringMat);
+    ring.position.set(x, 0.075, z);
+    ring.scale.set(1, 1, 1.18);
+    arena.scene.add(ring);
 
-    raycastTargets.push(mesh);
+    raycastTargets.push(hitMesh);
     cards.push({
       index: i,
       symbol: sym,
       pivot,
-      hitMesh: mesh,
+      hitMesh,
       faceUp: true,
       matched: false,
+      ringMat,
       targetFlipRad: 0,
       currentFlipRad: 0,
     });
@@ -433,7 +455,37 @@ export function createMemoryFlipScene(options: {
     scores[p.playerId] = 0;
   });
 
-  const aiMemory = new Map<number, CardSymbolId>();
+  // Each AI has its own memory with a difficulty-based capacity; publicly
+  // flipped cards are encoded imperfectly, like a human watching the table.
+  const aiMemories = new Map<string, Map<number, CardSymbolId>>();
+  for (const participant of participants) {
+    if (participant.controlType === 'ai') aiMemories.set(participant.playerId, new Map());
+  }
+  function aiCapacity(diff: string | undefined): number {
+    return diff === 'hard' ? 20 : diff === 'normal' ? 12 : 7;
+  }
+  function aiEncode(playerId: string, diff: string | undefined, card: Card3D): void {
+    const memory = aiMemories.get(playerId);
+    if (!memory) return;
+    memory.delete(card.index); // refresh recency
+    memory.set(card.index, card.symbol.id);
+    while (memory.size > aiCapacity(diff)) {
+      const oldest = memory.keys().next().value as number;
+      memory.delete(oldest);
+    }
+  }
+  // During the memorise phase each AI takes in only part of the board.
+  for (const participant of participants) {
+    if (participant.controlType !== 'ai') continue;
+    const take =
+      participant.aiDifficulty === 'hard' ? 14 : participant.aiDifficulty === 'normal' ? 8 : 4;
+    const order = cards.map((c) => c.index);
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+    order.slice(0, take).forEach((idx) => aiEncode(participant.playerId, participant.aiDifficulty, cards[idx]));
+  }
 
   let running = false;
   let finished = false;
@@ -447,19 +499,28 @@ export function createMemoryFlipScene(options: {
   let secondPick: Card3D | null = null;
   let resolveWaitTimer = 0;
   let aiThinkTimer = 0.85;
+  let turnTimer = TURN_SECONDS;
   let matchedPairs = 0;
   let lastHudEmit = 0;
   let statusTag: string | null = '記住牌面位置！';
 
   function pickNextLuckyTarget(): void {
     const remaining = cards.filter((c) => !c.matched);
-    if (remaining.length > 0) {
-      luckyTarget = remaining[Math.floor(Math.random() * remaining.length)].symbol;
-    }
+    if (remaining.length === 0) return;
+    const fresh = remaining.filter((c) => c.symbol.id !== luckyTarget.id);
+    const pool = fresh.length > 0 ? fresh : remaining;
+    luckyTarget = pool[Math.floor(Math.random() * pool.length)].symbol;
   }
 
   function rememberCard(card: Card3D): void {
-    aiMemory.set(card.index, card.symbol.id);
+    for (const participant of participants) {
+      if (participant.controlType !== 'ai') continue;
+      const encodeChance =
+        participant.aiDifficulty === 'hard' ? 1 : participant.aiDifficulty === 'normal' ? 0.85 : 0.6;
+      if (Math.random() < encodeChance) {
+        aiEncode(participant.playerId, participant.aiDifficulty, card);
+      }
+    }
   }
 
   function flipCardUp(card: Card3D): void {
@@ -477,6 +538,7 @@ export function createMemoryFlipScene(options: {
     activeTurnIdx = (activeTurnIdx + 1) % participants.length;
     pickNextLuckyTarget();
     aiThinkTimer = 0.85;
+    turnTimer = TURN_SECONDS;
   }
 
   function handleSelectCard(card: Card3D): void {
@@ -528,19 +590,20 @@ export function createMemoryFlipScene(options: {
     const hidden = cards.filter((c) => !c.matched && !c.faceUp);
     if (hidden.length === 0) return;
 
+    const memory = aiMemories.get(currentP.playerId) ?? new Map<number, CardSymbolId>();
     const memChance =
       currentP.aiDifficulty === 'hard'
-        ? 0.9
+        ? 0.95
         : currentP.aiDifficulty === 'normal'
-          ? 0.62
-          : 0.35;
+          ? 0.8
+          : 0.55;
 
     if (!firstPick) {
       // Check if AI remembers any matching pair
       if (Math.random() < memChance) {
         const seenBySym = new Map<CardSymbolId, Card3D[]>();
         for (const c of hidden) {
-          const rem = aiMemory.get(c.index);
+          const rem = memory.get(c.index);
           if (rem) {
             const list = seenBySym.get(rem) ?? [];
             list.push(c);
@@ -559,7 +622,7 @@ export function createMemoryFlipScene(options: {
     } else if (!secondPick) {
       if (Math.random() < memChance) {
         const matchCandidate = hidden.find(
-          (c) => c.index !== firstPick!.index && aiMemory.get(c.index) === firstPick!.symbol.id,
+          (c) => c.index !== firstPick!.index && memory.get(c.index) === firstPick!.symbol.id,
         );
         if (matchCandidate) {
           handleSelectCard(matchCandidate);
@@ -575,6 +638,13 @@ export function createMemoryFlipScene(options: {
     if (finished) return;
     finished = true;
     running = false;
+    callbacks.onHudUpdate({
+      timeRemainingSec: Math.ceil(Math.max(0, totalTimeLeft)),
+      scores: { ...scores },
+      activeTurnPlayerId: null,
+      memoryTargetIconId: null,
+      statusTag: matchedPairs >= PAIR_COUNT ? '全部配對完成！' : '時間到！',
+    });
     const results: MinigameScoreEntry[] = participants.map((p) => ({
       playerId: p.playerId,
       score: scores[p.playerId] ?? 0,
@@ -593,6 +663,30 @@ export function createMemoryFlipScene(options: {
       c.pivot.position.y = (c.matched ? 0.08 : 0.15) + lift;
     }
 
+    // State rings: gold = matched, player colour = current pick,
+    // red = mismatch being shown before flipping back.
+    const activeColor = participants[activeTurnIdx]?.colorHex ?? '#FFD21F';
+    for (const c of cards) {
+      if (c.matched) {
+        c.ringMat.color.set('#FFD21F');
+        c.ringMat.opacity = 0.55 + 0.3 * Math.sin(elapsed * 5 + c.index);
+      } else if (resolveWaitTimer > 0 && (c === firstPick || c === secondPick)) {
+        const isMatch = firstPick && secondPick && firstPick.symbol.id === secondPick.symbol.id;
+        c.ringMat.color.set(isMatch ? '#22C55E' : '#EF4444');
+        c.ringMat.opacity = 0.9;
+      } else if (c === firstPick) {
+        c.ringMat.color.set(activeColor);
+        c.ringMat.opacity = 0.85;
+      } else {
+        c.ringMat.opacity = 0;
+      }
+    }
+    // Active player bounces so whose turn it is reads without the HUD.
+    actors.forEach((a, i) => {
+      const isActive = running && !inMemorizePhase && i === activeTurnIdx;
+      a.group.position.y = isActive ? Math.abs(Math.sin(elapsed * 6)) * 0.14 : 0;
+    });
+
     if (!running) return;
 
     totalTimeLeft = Math.max(0, totalTimeLeft - dt);
@@ -602,6 +696,7 @@ export function createMemoryFlipScene(options: {
       statusTag = `記憶全部牌面 (${Math.ceil(memorizationTimer)}s)`;
       if (memorizationTimer <= 0) {
         inMemorizePhase = false;
+        turnTimer = TURN_SECONDS;
         cards.forEach((c) => flipCardDown(c));
         pickNextLuckyTarget();
         statusTag = `幸運圖案「${luckyTarget.label}」+3分`;
@@ -644,12 +739,22 @@ export function createMemoryFlipScene(options: {
       }
     } else {
       const currentP = participants[activeTurnIdx];
-      statusTag = `輪到 ${currentP.name} · 幸運「${luckyTarget.label}」+3`;
-      if (currentP.controlType === 'ai') {
-        aiThinkTimer -= dt;
-        if (aiThinkTimer <= 0) {
-          executeAiPick();
-          aiThinkTimer = 0.55;
+      turnTimer -= dt;
+      if (turnTimer <= 0 && totalTimeLeft > 0) {
+        if (firstPick) flipCardDown(firstPick);
+        firstPick = null;
+        secondPick = null;
+        statusTag = `${currentP.name} 超時，換下一位！`;
+        audioManager.play('fall');
+        advanceTurn();
+      } else {
+        statusTag = `輪到 ${currentP.name} · 幸運「${luckyTarget.label}」+3 · ${Math.ceil(Math.max(0, turnTimer))}s`;
+        if (currentP.controlType === 'ai') {
+          aiThinkTimer -= dt;
+          if (aiThinkTimer <= 0) {
+            executeAiPick();
+            aiThinkTimer = 0.55;
+          }
         }
       }
     }
@@ -665,7 +770,8 @@ export function createMemoryFlipScene(options: {
       });
     }
 
-    if (totalTimeLeft <= 0) {
+    // A pair flipped just before time-up still gets resolved and scored.
+    if (totalTimeLeft <= 0 && resolveWaitTimer <= 0 && !inMemorizePhase) {
       finishGame();
     }
   });
