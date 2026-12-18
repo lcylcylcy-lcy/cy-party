@@ -40,12 +40,14 @@ import {
  * ring, collect stars, charge the glowing pressure pad to drop an anvil
  * on the 王者, and can even bounce off his crown for points.
  *
- * Balance (40s, settlement = 王者 personal ×2 vs challenger sum):
- * 王者 stomp cycle ≈ 1.75s (airtime + recovery) → ~21 stomps, landing on
- * ~0.55 challengers on average at +3 (direct squash +4) → ~36 personal
- * → ~72 team. Challengers: star every 1.25s (+2, ~65% collected) ≈ 40,
- * golden stars ≈ +6, anvil pads ≈ 4 activations (avg +4.5) ≈ 18, crown
- * bounces ≈ +6 → ~70 team. Timing jumps vs aiming stomps decides it.
+ * Balance (40s, settlement = 王者 personal ×2 vs challenger sum),
+ * tuned by headless simulation (2026-12-18): the first tuning let
+ * challengers outscore the 王者 ~108:60 (stars spawned too fast), so
+ * star/pad income was slowed and the 王者 got a shorter recovery,
+ * bigger/faster shockwave and less-perfect AI dodging. All-AI normal
+ * now averages 王者 ~84 vs challengers ~79 over 30 matches; an
+ * imperfect human 王者 (reaction delay, early jumps) lands ~74–98
+ * team vs ~70–84, so either side can win.
  * 王者 advantages: 1.35× body, higher jump, huge shockwave radius,
  * slightly faster feet, crown/cape; challengers get the pads + stars.
  */
@@ -54,30 +56,30 @@ const MATCH_DURATION = 40;
 const PLAZA_RADIUS = 6.4;
 const BASE_SCALE = 0.92;
 
-const KING_SPEED = 6.05;
+const KING_SPEED = 6.35;
 const CHALLENGER_SPEED = 5.8;
 const KING_JUMP_VY = 9.4;
 const KING_GRAVITY = 21.5;
-const KING_RECOVERY = 0.85; // grounded pause before the next stomp jump
+const KING_RECOVERY = 0.62; // grounded pause before the next stomp jump
 const CHALLENGER_JUMP_VY = 8.4;
 const CHALLENGER_GRAVITY = 19;
 
-const SQUASH_RADIUS = 1.4;
+const SQUASH_RADIUS = 1.55;
 const SQUASH_POINTS = 4;
-const WAVE_MAX_RADIUS = 3.8;
-const WAVE_SPEED = 7.6;
+const WAVE_MAX_RADIUS = 4.2;
+const WAVE_SPEED = 8.4;
 const WAVE_POINTS = 3;
 const WAVE_STUN = 1.15;
 const WAVE_SAFE_HEIGHT = 0.5; // feet above this = jumped the ring
 
 const STAR_POINTS = 2;
 const GOLDEN_STAR_POINTS = 4;
-const STAR_SPAWN_INTERVAL = 1.25;
+const STAR_SPAWN_INTERVAL = 2.0;
 const STAR_MAX_ACTIVE = 5;
-const GOLDEN_STAR_INTERVAL = 12;
+const GOLDEN_STAR_INTERVAL = 16;
 const GOLDEN_STAR_LIFE = 8;
 
-const PAD_CHARGE_TIME = 1.4;
+const PAD_CHARGE_TIME = 1.9;
 const PAD_RADIUS = 1.05;
 const PAD_NEXT_DELAY = 2.2;
 const ANVIL_FALL_TIME = 0.55;
@@ -1041,7 +1043,7 @@ export function createKingStompScene(options: {
             for (const a of challengerActors) {
               if (a.participant.controlType === 'human') continue;
               const d = a.participant.aiDifficulty;
-              const dodgeChance = d === 'hard' ? 0.8 : d === 'normal' ? 0.55 : 0.35;
+              const dodgeChance = d === 'hard' ? 0.72 : d === 'normal' ? 0.48 : 0.28;
               const willDodge = Math.random() < dodgeChance;
               aiDodgePlans.set(a.participant.playerId, {
                 willDodge,
