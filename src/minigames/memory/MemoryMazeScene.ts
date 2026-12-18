@@ -154,11 +154,13 @@ export function createMemoryMazeScene(options: {
     visitedTopRow: boolean;
     reactionTimer: number;
     thinkTimer: number;
+    dashTimer: number;
+    dashCooldown: number;
   }
   const actorStates = new Map<string, MazeActorState>(
     participants.map((p) => [
       p.playerId,
-      { waypointIdx: 0, visitedTopRow: false, reactionTimer: 0, thinkTimer: 0 },
+      { waypointIdx: 0, visitedTopRow: false, reactionTimer: 0, thinkTimer: 0, dashTimer: 0, dashCooldown: 0 },
     ]),
   );
 
@@ -263,6 +265,8 @@ export function createMemoryMazeScene(options: {
         st.visitedTopRow = false;
         st.reactionTimer = 0;
         st.thinkTimer = 0;
+        st.dashTimer = 0;
+        st.dashCooldown = 0;
       }
       arena.setActorAnimation(a, 'idle');
     });
@@ -329,7 +333,7 @@ export function createMemoryMazeScene(options: {
               ? (diff === 'hard' ? 0.12 : diff === 'normal' ? 0.26 : 0.42) + i * 0.03
               : 0;
         });
-        // Discard action presses made while locked so nobody queues a jump.
+        // Discard action presses made while locked so nobody queues a dash.
         for (const [pid, inp] of humanInputs) lastActionCounts.set(pid, inp.actionTriggerCount);
       }
     }
@@ -403,7 +407,7 @@ export function createMemoryMazeScene(options: {
 
       let mx = 0;
       let mz = 0;
-      let wantJump = false;
+      let wantDash = false;
 
       if (actor.participant.controlType === 'human') {
         const inp = humanInputs.get(pid);
@@ -413,7 +417,7 @@ export function createMemoryMazeScene(options: {
           const prev = lastActionCounts.get(pid) ?? 0;
           if (inp.actionTriggerCount > prev) {
             lastActionCounts.set(pid, inp.actionTriggerCount);
-            wantJump = true;
+            wantDash = true;
           }
         }
       } else {
@@ -446,44 +450,50 @@ export function createMemoryMazeScene(options: {
           const d = Math.hypot(dx, dz) || 1;
           mx = (dx / d) * speedMul;
           mz = (dz / d) * speedMul;
+          // AI dashes on longer straight legs (same cooldown as humans);
+          // harder AI commits to it more often.
+          const dashRate = diff === 'hard' ? 0.9 : diff === 'normal' ? 0.55 : 0.3;
+          if (d > 1.6 && state.dashCooldown <= 0 && Math.random() < dashRate * dt) {
+            wantDash = true;
+          }
         }
       }
 
       if (actor.stunTimer > 0) {
         mx = 0;
         mz = 0;
-        wantJump = false;
+        wantDash = false;
       }
 
-      if (wantJump && actor.grounded && actor.stunTimer <= 0) {
-        actor.vy = 5.0;
-        actor.grounded = false;
-        audioManager.play('jump');
-      }
-      if (!actor.grounded || actor.yOffset > 0) {
-        actor.vy -= 18 * dt;
-        actor.yOffset += actor.vy * dt;
-        if (actor.yOffset <= 0) {
-          actor.yOffset = 0;
-          actor.vy = 0;
-          actor.grounded = true;
-        }
+      // Action button = dash. (It used to be a jump, but jumping could not
+      // clear traps and only slowed you in the air, so it did nothing.)
+      // The swept trap check below still applies at dash speed, so dashing
+      // over a trap tile still triggers it — speed, not a shortcut.
+      if (state.dashTimer > 0) state.dashTimer -= dt;
+      if (state.dashCooldown > 0) state.dashCooldown -= dt;
+      const inputLen = Math.hypot(mx, mz);
+      if (wantDash && actor.stunTimer <= 0 && state.dashCooldown <= 0 && inputLen > 0.12) {
+        state.dashTimer = 0.34;
+        state.dashCooldown = 1.7;
+        audioManager.play('boost');
+        arena.spawnBurst(
+          actor.group.position.clone().add(new THREE.Vector3(0, 0.25, 0)),
+          actor.participant.colorHex,
+          7,
+        );
       }
 
-      const spd = 4.9;
+      const spd = state.dashTimer > 0 ? 8.6 : 4.9;
       const rawLen = Math.hypot(mx, mz);
       const len = rawLen <= 0.12 ? 0 : Math.min(1, (rawLen - 0.12) / 0.88);
       let targetVx = 0;
       let targetVz = 0;
       if (len > 0) {
-        // Air steering is weak: a jump cannot be used to change lanes or
-        // sail over a trap row (the trap check below applies mid-air too).
-        const airCap = actor.grounded ? 1 : 0.45;
-        targetVx = (mx / rawLen) * spd * len * airCap;
-        targetVz = (mz / rawLen) * spd * len * airCap;
-        if (actor.grounded) actor.headingYaw = Math.atan2(targetVx, targetVz);
+        targetVx = (mx / rawLen) * spd * len;
+        targetVz = (mz / rawLen) * spd * len;
+        actor.headingYaw = Math.atan2(targetVx, targetVz);
       }
-      const blend = 1 - Math.exp(-(actor.grounded ? 12 : 2.5) * dt);
+      const blend = 1 - Math.exp(-(state.dashTimer > 0 ? 18 : 12) * dt);
       actor.vx += (targetVx - actor.vx) * blend;
       actor.vz += (targetVz - actor.vz) * blend;
 
@@ -499,7 +509,7 @@ export function createMemoryMazeScene(options: {
       const speedNow = Math.hypot(actor.vx, actor.vz);
       arena.setActorAnimation(
         actor,
-        actor.stunTimer > 0 ? 'fall' : !actor.grounded ? 'jump' : speedNow > 0.55 ? 'run' : 'idle',
+        actor.stunTimer > 0 ? 'fall' : speedNow > 0.55 ? 'run' : 'idle',
       );
 
       // Trap check swept along this frame's movement segment, using the
@@ -517,7 +527,7 @@ export function createMemoryMazeScene(options: {
         const cell = cells.find((c) => c.gx === gx && c.gz === gz);
         if (!cell) continue;
         if (cell.isSafe) {
-          if (gz === 0 && actor.grounded) state.visitedTopRow = true;
+          if (gz === 0) state.visitedTopRow = true;
           continue;
         }
         // Stepped (or flew) over a trap tile.
@@ -532,6 +542,7 @@ export function createMemoryMazeScene(options: {
         actor.group.position.set(spawnCoords[i][0], 0.04, spawnCoords[i][2]);
         state.waypointIdx = 0;
         state.visitedTopRow = false;
+        state.dashTimer = 0;
         audioManager.play('fall');
         arena.spawnBurst(new THREE.Vector3(cell.x, 0.35, cell.z), '#FB7185', 8);
         setStatus(`${actor.participant.name} 踩到陷阱，回到起點！`);
