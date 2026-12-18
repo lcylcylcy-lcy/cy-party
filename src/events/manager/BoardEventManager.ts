@@ -216,7 +216,9 @@ export class BoardEventManager {
               ? '黃金糖漿大豐收！'
               : boardId === 'undersea-pearl-kingdom'
                 ? '人魚夜光極光秀！'
-                : picked.title;
+                : boardId === 'moonlight-carnival'
+                  ? '月光嘉年華煙火秀！'
+                  : picked.title;
         return {
           ...baseMeta,
           recentEventIds: nextRecent,
