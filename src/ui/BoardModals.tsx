@@ -48,6 +48,7 @@ interface BoardModalsProps {
   onFinalizeMatch: () => void;
   onPlayAgain: () => void;
   onExitToMenu: () => void;
+  localSlot?: number | null;
 }
 
 export function BoardModals({
@@ -73,9 +74,12 @@ export function BoardModals({
   onFinalizeMatch,
   onPlayAgain,
   onExitToMenu,
+  localSlot = null,
 }: BoardModalsProps) {
   const currentPlayer = MatchEngine.getCurrentPlayer(match);
-  const isHuman = currentPlayer.config.controlType === 'human';
+  const isHuman =
+    currentPlayer.config.controlType === 'human' &&
+    (localSlot === null || currentPlayer.config.slotIndex === localSlot);
   const [focusedBranchId, setFocusedBranchId] = useState<string | null>(null);
   const [selectedBagIdx, setSelectedBagIdx] = useState<number>(0);
   const [selectedShopItemId, setSelectedShopItemId] = useState<string | null>(null);
@@ -212,7 +216,9 @@ export function BoardModals({
               const isRolled = typeof rolled === 'number';
               const isSpinning = match.turnOrderSpinningIds.includes(p.config.id);
               const isStopping = turnOrderStoppingIds.includes(p.config.id);
-              const isHumanSlot = p.config.controlType === 'human';
+              const isHumanSlot =
+                p.config.controlType === 'human' &&
+                (localSlot === null || p.config.slotIndex === localSlot);
               const rankNum = rankOrderMap.get(p.config.id);
 
               return (
