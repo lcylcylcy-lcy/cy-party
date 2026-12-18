@@ -48,7 +48,7 @@ interface MinigameFlowOverlayProps {
 
 function getActionLabel(minigameId: MinigameId): string {
   if (minigameId === 'bump-arena') return '衝刺撞';
-  if (minigameId === 'coin-rush') return '跳衝刺';
+  if (minigameId === 'coin-rush') return '衝刺';
   return '跳躍';
 }
 
