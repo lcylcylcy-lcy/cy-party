@@ -8,13 +8,6 @@ import type {
   MinigameSceneHandle,
   MinigameScoreEntry,
 } from '../core/types';
-import {
-  computeTeamTotals,
-  detectTeamMode,
-  isOpponent,
-  isTeammate,
-  teamColorHex,
-} from '../core/teamMode';
 import { ActionFeedback, jumpReadiness, timeToLand } from '../scenes/ActionFeedback';
 import { MinigameArenaBase } from '../scenes/MinigameArenaBase';
 import {
@@ -191,20 +184,8 @@ const spawnCoords: [number, number, number][] = [
   ];
   const actors = arena.spawnActors(participants, spawnCoords, 0.9);
   const feedback = new ActionFeedback(actors);
-  const teamMode = detectTeamMode(participants);
-  /** Effect colour: team colour in team mode, personal colour otherwise. */
-  const effectColorOf = (p: MinigameParticipant): string =>
-    teamMode ? (teamColorHex(p) ?? p.colorHex) : p.colorHex;
-  const teamPrefixOf = (p: MinigameParticipant): string =>
-    !teamMode
-      ? ''
-      : teamMode === '1v3'
-        ? p.isSolo
-          ? '👑王者 '
-          : '挑戰者 '
-        : p.teamIndex === 0
-          ? '🔴紅隊 '
-          : '🔵藍隊 ';
+  /** Effect colour: each player's personal colour. */
+  const effectColorOf = (p: MinigameParticipant): string => p.colorHex;
 
   // Spawn colourful balloons
   const balloons: SkyBalloon[] = [];
@@ -334,13 +315,6 @@ const spawnCoords: [number, number, number][] = [
   arena.camera.position.set(0, 11.4, 12.2);
   arena.camera.lookAt(0, 0.7, 0);
 
-  function teamObjectiveLabel(): string {
-    const totals = computeTeamTotals(participants, scores);
-    return teamMode === '1v3'
-      ? `👑 王者 ${totals[0]} 分 vs 挑戰者 ${totals[1]} 分`
-      : `🔴 紅隊 ${totals[0]} 分 vs 🔵 藍隊 ${totals[1]} 分`;
-  }
-
   function finishMatch(): void {
     if (finished) return;
     finished = true;
@@ -349,7 +323,6 @@ const spawnCoords: [number, number, number][] = [
       timeRemainingSec: 0,
       scores: { ...scores },
       statusTag: '時間到！',
-      ...(teamMode ? { objectiveLabel: teamObjectiveLabel() } : {}),
     });
     callbacks.onFinish(
       participants.map((p) => ({
@@ -424,66 +397,19 @@ const spawnCoords: [number, number, number][] = [
           mem.timer = diff === 'hard' ? 0.45 : diff === 'normal' ? 0.7 : 1.05;
           let bestTarget: SkyBalloon | null = null;
           let bestVal = -999;
-          // Team mode: a teammate's claimed balloon is off-limits while any
-          // unclaimed alternative exists, so teammates spread out instead
-          // of racing each other to the same balloon.
-          const claimedByTeammate = (b: SkyBalloon): boolean =>
-            !!teamMode &&
-            actors.some(
-              (o) =>
-                isTeammate(actor.participant, o.participant) &&
-                aiMemory.get(o.participant.playerId)?.target === b,
-            );
-          const hasUnclaimedAlternative =
-            !!teamMode &&
-            balloons.some(
-              (b) => b.active && b.kind !== 'bomb' && !claimedByTeammate(b),
-            );
           for (const b of balloons) {
             if (!b.active || b.kind === 'bomb') continue;
-            if (hasUnclaimedAlternative && claimedByTeammate(b)) continue;
             const dist = Math.hypot(b.x - actor.group.position.x, b.z - actor.group.position.z);
             // Easy AIs mostly chase what's near; hard AIs value stars but
             // still discount distance, and every AI has a little noise so
             // they don't all pile onto the same balloon in lockstep.
             const valueWeight = diff === 'hard' ? 1.55 : diff === 'normal' ? 1.05 : 0.55;
-            const claimedByOpponent =
-              !!teamMode &&
-              actors.some(
-                (o) =>
-                  isOpponent(actor.participant, o.participant) &&
-                  aiMemory.get(o.participant.playerId)?.target === b,
-              );
-            // Contesting an opponent's balloon is denial, so it is barely
-            // penalised; a teammate's (only reachable with no alternative)
-            // stays heavily penalised.
-            const claimed = claimedByTeammate(b)
-              ? 3.2
-              : claimedByOpponent
-                ? 0.3
-                : actors.some(
-                      (o) => o !== actor && aiMemory.get(o.participant.playerId)?.target === b,
-                    )
-                  ? 1.1
-                  : 0;
-            // Denial bonus: high-value balloons near an opponent are worth
-            // racing for before the other team pops them.
-            let denialBonus = 0;
-            if (teamMode) {
-              let nearestOpponent = Infinity;
-              for (const o of actors) {
-                if (!isOpponent(actor.participant, o.participant)) continue;
-                nearestOpponent = Math.min(
-                  nearestOpponent,
-                  Math.hypot(b.x - o.group.position.x, b.z - o.group.position.z),
-                );
-              }
-              if (nearestOpponent < 3.5) {
-                denialBonus = (3.5 - nearestOpponent) * (0.18 + b.points * 0.07);
-              }
-            }
-            const val =
-              b.points * valueWeight - dist * 0.5 - claimed + denialBonus + Math.random() * 0.7;
+            const claimed = actors.some(
+              (o) => o !== actor && aiMemory.get(o.participant.playerId)?.target === b,
+            )
+              ? 1.1
+              : 0;
+            const val = b.points * valueWeight - dist * 0.5 - claimed + Math.random() * 0.7;
             if (val > bestVal) {
               bestVal = val;
               bestTarget = b;
@@ -641,8 +567,8 @@ const spawnCoords: [number, number, number][] = [
         const combo = comboCount[pid];
         statusTag =
           combo >= 3
-            ? `${teamPrefixOf(winner.participant)}${winner.participant.name} ${combo} 連戳！+${b.points}`
-            : `${teamPrefixOf(winner.participant)}${winner.participant.name} +${b.points}`;
+            ? `${winner.participant.name} ${combo} 連戳！+${b.points}`
+            : `${winner.participant.name} +${b.points}`;
         statusTagTimer = 1.1;
         audioManager.play(b.points >= 3 ? 'confirm' : 'coin');
         arena.emitEffect(
@@ -655,10 +581,6 @@ const spawnCoords: [number, number, number][] = [
           b.kind === 'star' ? '#38BDF8' : b.kind === 'gold' ? '#FFB800' : '#EC4899',
           6 + b.points * 3,
         );
-        // Team-colour accent burst so pops read as red/blue at a glance.
-        if (teamMode) {
-          arena.spawnBurst(b.mesh.position, effectColorOf(winner.participant), 5);
-        }
       }
     }
 
@@ -668,13 +590,8 @@ const spawnCoords: [number, number, number][] = [
       callbacks.onHudUpdate({
         timeRemainingSec: Math.ceil(timeLeft),
         scores: { ...scores },
-        statusTag:
-          statusTag ??
-          (teamMode
-            ? '和隊友分工戳氣球，避開黑色炸彈！'
-            : '戳破氣球得分，避開黑色炸彈！'),
-        ...(teamMode ? { objectiveLabel: teamObjectiveLabel() } : {}),
-      });
+        statusTag: statusTag ?? '戳破氣球得分，避開黑色炸彈！',
+        });
     }
 
     if (timeLeft <= 0) finishMatch();
