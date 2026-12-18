@@ -194,6 +194,33 @@ export function createTileGraphicTexture(
       ctx.beginPath();
       ctx.roundRect(-12, 10, 24, 26, 4);
       ctx.fill();
+    } else if (type === 'thief-shop') {
+      // Dark stall + bandit mask
+      ctx.fillStyle = '#1E293B';
+      ctx.beginPath();
+      ctx.roundRect(-34, -6, 68, 42, 6);
+      ctx.fill();
+      ctx.fillStyle = '#EC4899';
+      ctx.beginPath();
+      ctx.moveTo(-42, -6);
+      ctx.lineTo(-28, -34);
+      ctx.lineTo(28, -34);
+      ctx.lineTo(42, -6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#0F172A';
+      ctx.beginPath();
+      ctx.roundRect(-26, 2, 52, 16, 8);
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.ellipse(-12, 10, 6, 4, 0, 0, Math.PI * 2);
+      ctx.ellipse(12, 10, 6, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FFD21F';
+      ctx.beginPath();
+      ctx.arc(0, 28, 6, 0, Math.PI * 2);
+      ctx.fill();
     } else if (type === 'star') {
       ctx.beginPath();
       for (let i = 0; i < 10; i++) {
@@ -853,6 +880,26 @@ export function createSharedTileVisualSuite(options: {
       signCoin.userData.baseY = 1.16;
       tg.add(stall, counter, roof, roofTrim, signCoin);
       rotatingProps.push(signCoin);
+    } else if (tile.type === 'thief-shop') {
+      const roofGeo = new THREE.ConeGeometry(0.52, 0.4, 4);
+      const stallGeo = new THREE.BoxGeometry(0.58, 0.46, 0.48);
+      const maskGeo = new THREE.BoxGeometry(0.62, 0.18, 0.05);
+      geometries.push(roofGeo, stallGeo, maskGeo);
+      const stall = new THREE.Mesh(stallGeo, hazardMat);
+      stall.position.set(0.8, 0.39, -0.68);
+      stall.castShadow = true;
+      const roof = new THREE.Mesh(roofGeo, berryRoofMat);
+      roof.position.set(0.8, 0.8, -0.68);
+      roof.rotation.y = Math.PI / 4;
+      roof.castShadow = true;
+      const mask = new THREE.Mesh(maskGeo, hazardMat);
+      mask.position.set(0.8, 0.52, -0.42);
+      const signStar = new THREE.Mesh(starGeo, goldTrimMat);
+      signStar.scale.setScalar(0.62);
+      signStar.position.set(0.8, 1.16, -0.68);
+      signStar.userData.baseY = 1.16;
+      tg.add(stall, roof, mask, signStar);
+      rotatingProps.push(signStar);
     } else if (tile.type === 'warp') {
       const portalRingGeo = new THREE.TorusGeometry(0.34, 0.055, 10, 22);
       const innerRingGeo = new THREE.TorusGeometry(0.21, 0.04, 8, 18);
