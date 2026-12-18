@@ -198,11 +198,41 @@ const spawnCoords: [number, number, number][] = [
   );
   const matBomb = arena.trackMaterial(new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.4 }));
 
-  function placeBalloon(b: SkyBalloon): void {
-    const r = 1.1 + Math.random() * (ARENA_R - 2.0);
-    const a = Math.random() * Math.PI * 2;
-    b.x = Math.cos(a) * r;
-    b.z = Math.sin(a) * r;
+  // Fair placement: initial balloons are stratified one quadrant at a time
+  // (kinds rotate through quadrants, so no spawn corner starts next to all
+  // the stars/bombs); respawns sample candidates and keep the one farthest
+  // from every actor and active balloon, so nothing pops / bombs a player
+  // the instant it appears.
+  function placeBalloon(b: SkyBalloon, quadrant?: number): void {
+    let bestX = 0;
+    let bestZ = 0;
+    let bestScore = -Infinity;
+    for (let attempt = 0; attempt < 14; attempt++) {
+      const r = 1.1 + Math.random() * (ARENA_R - 2.0);
+      const a =
+        quadrant === undefined
+          ? Math.random() * Math.PI * 2
+          : quadrant * (Math.PI / 2) + 0.35 + Math.random() * (Math.PI / 2 - 0.7);
+      const cx = Math.cos(a) * r;
+      const cz = Math.sin(a) * r;
+      let nearest = Infinity;
+      for (const actor of actors) {
+        nearest = Math.min(nearest, Math.hypot(cx - actor.group.position.x, cz - actor.group.position.z));
+      }
+      for (const other of balloons) {
+        if (other !== b && other.active) nearest = Math.min(nearest, Math.hypot(cx - other.x, cz - other.z) * 0.8);
+      }
+      // Bombs must never materialise on top of someone; stars stay contestable.
+      const score = nearest + (b.kind === 'bomb' ? Math.min(nearest, 2.4) : 0);
+      if (score > bestScore) {
+        bestScore = score;
+        bestX = cx;
+        bestZ = cz;
+      }
+      if (nearest > 2.2) break;
+    }
+    b.x = bestX;
+    b.z = bestZ;
     b.y = b.kind === 'star' ? 1.55 : b.kind === 'gold' ? 1.25 : 0.88;
     b.active = true;
     b.mesh.visible = true;
@@ -236,7 +266,7 @@ const spawnCoords: [number, number, number][] = [
       bobPhase: i * 0.9,
       mesh: g,
     };
-    placeBalloon(b);
+    placeBalloon(b, i % 4);
     balloons.push(b);
   }
 
@@ -256,6 +286,24 @@ const spawnCoords: [number, number, number][] = [
   let finished = false;
   let timeLeft = MATCH_DURATION;
   let lastHudEmit = 0;
+  let statusTag: string | null = null;
+  let statusTagTimer = 0;
+  const jumpBuffers: Record<string, number> = {};
+  const comboCount: Record<string, number> = {};
+  const comboTimers: Record<string, number> = {};
+  const popCounts: Record<string, number> = {};
+  const ringPulses: Record<string, number> = {};
+  // AI memory: sticky target + retarget clock, so AIs commit to a balloon
+  // (and can be beaten to it) instead of perfectly re-solving every frame.
+  const aiMemory = new Map<string, { target: SkyBalloon | null; timer: number; wobble: number }>();
+  participants.forEach((p) => {
+    jumpBuffers[p.playerId] = 0;
+    comboCount[p.playerId] = 0;
+    comboTimers[p.playerId] = 0;
+    popCounts[p.playerId] = 0;
+    ringPulses[p.playerId] = 0;
+    aiMemory.set(p.playerId, { target: null, timer: Math.random() * 0.3, wobble: Math.random() * Math.PI * 2 });
+  });
 
   arena.camera.position.set(0, 11.4, 12.2);
   arena.camera.lookAt(0, 0.7, 0);
@@ -264,10 +312,12 @@ const spawnCoords: [number, number, number][] = [
     if (finished) return;
     finished = true;
     running = false;
+    callbacks.onHudUpdate({ timeRemainingSec: 0, scores: { ...scores }, statusTag: '時間到！' });
     callbacks.onFinish(
       participants.map((p) => ({
         playerId: p.playerId,
         score: scores[p.playerId] ?? 0,
+        tieBreaker: popCounts[p.playerId] ?? 0,
       })),
     );
   }
@@ -278,14 +328,20 @@ const spawnCoords: [number, number, number][] = [
     for (const b of balloons) {
       if (b.active) {
         b.mesh.position.y = b.y + Math.sin(elapsed * 3.2 + b.bobPhase) * 0.16;
-      } else {
+      } else if (running) {
         b.respawnTimer -= dt;
         if (b.respawnTimer <= 0) placeBalloon(b);
       }
     }
 
     if (!running) return;
+    // Clamp the final frame so no pop can score after the clock hits zero.
+    dt = Math.min(dt, timeLeft);
     timeLeft = Math.max(0, timeLeft - dt);
+    if (statusTagTimer > 0) {
+      statusTagTimer -= dt;
+      if (statusTagTimer <= 0) statusTag = null;
+    }
 
     for (const actor of actors) {
       const pid = actor.participant.playerId;
@@ -308,34 +364,70 @@ const spawnCoords: [number, number, number][] = [
         }
       } else {
         const diff = actor.participant.aiDifficulty;
-        const speedMul = diff === 'hard' ? 1.0 : diff === 'normal' ? 0.85 : 0.65;
-        let bestTarget: SkyBalloon | null = null;
-        let bestVal = -999;
-        for (const b of balloons) {
-          if (!b.active || b.kind === 'bomb') continue;
-          const dist = Math.hypot(b.x - actor.group.position.x, b.z - actor.group.position.z);
-          const val = b.points * (diff === 'hard' ? 1.8 : 1.0) - dist * 0.45;
-          if (val > bestVal) {
-            bestVal = val;
-            bestTarget = b;
+        const speedMul = diff === 'hard' ? 0.97 : diff === 'normal' ? 0.84 : 0.66;
+        const mem = aiMemory.get(pid)!;
+        mem.timer -= dt;
+        mem.wobble += dt * 2.1;
+        const targetGone = !mem.target || !mem.target.active;
+        if (targetGone || mem.timer <= 0) {
+          mem.timer = diff === 'hard' ? 0.45 : diff === 'normal' ? 0.7 : 1.05;
+          let bestTarget: SkyBalloon | null = null;
+          let bestVal = -999;
+          for (const b of balloons) {
+            if (!b.active || b.kind === 'bomb') continue;
+            const dist = Math.hypot(b.x - actor.group.position.x, b.z - actor.group.position.z);
+            // Easy AIs mostly chase what's near; hard AIs value stars but
+            // still discount distance, and every AI has a little noise so
+            // they don't all pile onto the same balloon in lockstep.
+            const valueWeight = diff === 'hard' ? 1.55 : diff === 'normal' ? 1.05 : 0.55;
+            const claimed = actors.some(
+              (o) => o !== actor && aiMemory.get(o.participant.playerId)?.target === b,
+            )
+              ? 1.1
+              : 0;
+            const val = b.points * valueWeight - dist * 0.5 - claimed + Math.random() * 0.7;
+            if (val > bestVal) {
+              bestVal = val;
+              bestTarget = b;
+            }
           }
+          mem.target = bestTarget;
         }
-        if (bestTarget) {
+        const bestTarget = mem.target;
+        if (bestTarget && bestTarget.active) {
           const dx = bestTarget.x - actor.group.position.x;
           const dz = bestTarget.z - actor.group.position.z;
           const d = Math.hypot(dx, dz) || 1;
-          mx = (dx / d) * speedMul;
-          mz = (dz / d) * speedMul;
-          if (d < 1.2 && bestTarget.y > 1.1 && actor.grounded) {
+          // Slight steering wobble on lower difficulties = human-like lines.
+          const wob = diff === 'hard' ? 0 : Math.sin(mem.wobble) * (diff === 'easy' ? 0.35 : 0.16);
+          mx = ((dx / d) - (dz / d) * wob) * speedMul;
+          mz = ((dz / d) + (dx / d) * wob) * speedMul;
+          // Bomb avoidance: steer away from nearby bombs (easy reacts late).
+          const avoidR = diff === 'hard' ? 1.7 : diff === 'normal' ? 1.35 : 0.95;
+          for (const b of balloons) {
+            if (!b.active || b.kind !== 'bomb') continue;
+            const bd = Math.hypot(actor.group.position.x - b.x, actor.group.position.z - b.z);
+            if (bd > 0.01 && bd < avoidR) {
+              mx += ((actor.group.position.x - b.x) / bd) * (1 - bd / avoidR) * 1.3;
+              mz += ((actor.group.position.z - b.z) / bd) * (1 - bd / avoidR) * 1.3;
+            }
+          }
+          if (d < 1.05 && bestTarget.y > 1.1 && actor.grounded) {
             wantJump = true;
           }
         }
       }
 
-      if (wantJump && actor.grounded && actor.stunTimer <= 0) {
+      // Jump buffering: a press just before landing still jumps, instead of
+      // being eaten (the classic "I pressed it!" frustration).
+      if (wantJump) jumpBuffers[pid] = 0.14;
+      else if (jumpBuffers[pid] > 0) jumpBuffers[pid] -= dt;
+      if (jumpBuffers[pid] > 0 && actor.grounded && actor.stunTimer <= 0) {
+        jumpBuffers[pid] = 0;
         actor.vy = 7.8;
         actor.grounded = false;
         audioManager.play('jump');
+        arena.spawnBurst(actor.group.position.clone().add(new THREE.Vector3(0, 0.12, 0)), '#FFFFFF', 4);
       }
 
       if (!actor.grounded || actor.yOffset > 0) {
@@ -348,17 +440,29 @@ const spawnCoords: [number, number, number][] = [
         }
       }
 
-      const spd = actor.stunTimer > 0 ? 1.8 : 5.4;
       const len = Math.hypot(mx, mz);
-      if (len > 0.05) {
-        const scale = Math.min(1, len);
-        actor.vx = (mx / len) * spd * scale;
-        actor.vz = (mz / len) * spd * scale;
-        actor.headingYaw = Math.atan2(actor.vx, actor.vz);
+      if (actor.stunTimer > 0) {
+        // Bomb knockback carries; input is locked while stunned.
+        const decay = Math.exp(-3.2 * dt);
+        actor.vx *= decay;
+        actor.vz *= decay;
       } else {
-        actor.vx *= 0.8;
-        actor.vz *= 0.8;
+        const spd = 5.4;
+        const targetVx = len > 0.05 ? (mx / Math.max(1, len)) * spd * Math.min(1, len) : 0;
+        const targetVz = len > 0.05 ? (mz / Math.max(1, len)) * spd * Math.min(1, len) : 0;
+        // Frame-rate independent acceleration; snappier on ground, floatier
+        // in the air so jumps keep their arc.
+        const accel = actor.grounded ? 14 : 6.5;
+        actor.vx = THREE.MathUtils.damp(actor.vx, targetVx, accel, dt);
+        actor.vz = THREE.MathUtils.damp(actor.vz, targetVz, accel, dt);
+        if (len > 0.12) actor.headingYaw = Math.atan2(targetVx, targetVz);
       }
+      if (comboTimers[pid] > 0) {
+        comboTimers[pid] -= dt;
+        if (comboTimers[pid] <= 0) comboCount[pid] = 0;
+      }
+      if (ringPulses[pid] > 0) ringPulses[pid] -= dt;
+      actor.ringMesh.scale.setScalar(1 + Math.max(0, ringPulses[pid]) * 1.6);
 
       actor.group.position.x += actor.vx * dt;
       actor.group.position.z += actor.vz * dt;
@@ -374,28 +478,68 @@ const spawnCoords: [number, number, number][] = [
         actor.stunTimer > 0 ? 'fall' : !actor.grounded ? 'jump' : len > 0.15 ? 'run' : 'idle',
       );
 
-      // Balloon pop collision
-      const handY = actor.group.position.y + 0.85;
-      for (const b of balloons) {
-        if (!b.active) continue;
+    }
+
+    // Balloon pops resolve after everyone has moved: if two players reach a
+    // balloon on the same frame the closer one gets it, not whoever happens
+    // to be earlier in the participant list.
+    for (const b of balloons) {
+      if (!b.active) continue;
+      let winner: (typeof actors)[number] | null = null;
+      let winnerDist = Infinity;
+      for (const actor of actors) {
         const dx = actor.group.position.x - b.x;
         const dz = actor.group.position.z - b.z;
-        const dy = handY - b.mesh.position.y;
-        if (dx * dx + dz * dz < 0.82 * 0.82 && Math.abs(dy) < 0.92) {
-          b.active = false;
-          b.mesh.visible = false;
-          b.respawnTimer = 2.6;
-          if (b.kind === 'bomb') {
-            scores[pid] = Math.max(0, (scores[pid] ?? 0) - 2);
-            actor.stunTimer = 0.85;
-            audioManager.play('fall');
-            arena.spawnBurst(b.mesh.position, '#475569', 8);
-          } else {
-            scores[pid] = (scores[pid] ?? 0) + b.points;
-            audioManager.play(b.points >= 3 ? 'confirm' : 'coin');
-            arena.spawnBurst(b.mesh.position, b.kind === 'star' ? '#38BDF8' : '#FFB800', 10);
-          }
+        const dy = actor.group.position.y + 0.85 - b.mesh.position.y;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < 0.82 * 0.82 && Math.abs(dy) < 0.92 && d2 < winnerDist) {
+          winnerDist = d2;
+          winner = actor;
         }
+      }
+      if (!winner) continue;
+      const pid = winner.participant.playerId;
+      b.active = false;
+      b.mesh.visible = false;
+      b.respawnTimer = b.kind === 'star' ? 3.4 : b.kind === 'gold' ? 2.9 : 2.3;
+      ringPulses[pid] = 0.28;
+      if (b.kind === 'bomb') {
+        scores[pid] = Math.max(0, (scores[pid] ?? 0) - 2);
+        comboCount[pid] = 0;
+        comboTimers[pid] = 0;
+        winner.stunTimer = 0.85;
+        const kd = Math.hypot(winner.group.position.x - b.x, winner.group.position.z - b.z) || 1;
+        winner.vx = ((winner.group.position.x - b.x) / kd) * 5.2;
+        winner.vz = ((winner.group.position.z - b.z) / kd) * 5.2;
+        winner.vy = Math.max(winner.vy, 3.4);
+        winner.grounded = false;
+        statusTag = `${winner.participant.name} 踩到炸彈氣球 -2！`;
+        statusTagTimer = 1.3;
+        audioManager.play('fall');
+        arena.emitEffect('coin-loss', b.mesh.position.clone());
+        arena.spawnBurst(b.mesh.position, '#475569', 10);
+      } else {
+        scores[pid] = (scores[pid] ?? 0) + b.points;
+        popCounts[pid] = (popCounts[pid] ?? 0) + 1;
+        comboCount[pid] = (comboCount[pid] ?? 0) + 1;
+        comboTimers[pid] = 2.6;
+        const combo = comboCount[pid];
+        statusTag =
+          combo >= 3
+            ? `${winner.participant.name} ${combo} 連戳！+${b.points}`
+            : `${winner.participant.name} +${b.points}`;
+        statusTagTimer = 1.1;
+        audioManager.play(b.points >= 3 ? 'confirm' : 'coin');
+        arena.emitEffect(
+          b.kind === 'star' ? 'star-gain' : combo >= 3 ? 'mg-combo' : 'mg-score',
+          b.mesh.position.clone(),
+          winner.participant.colorHex,
+        );
+        arena.spawnBurst(
+          b.mesh.position,
+          b.kind === 'star' ? '#38BDF8' : b.kind === 'gold' ? '#FFB800' : '#EC4899',
+          6 + b.points * 3,
+        );
       }
     }
 
@@ -405,6 +549,7 @@ const spawnCoords: [number, number, number][] = [
       callbacks.onHudUpdate({
         timeRemainingSec: Math.ceil(timeLeft),
         scores: { ...scores },
+        statusTag: statusTag ?? '戳破氣球得分，避開黑色炸彈！',
       });
     }
 
@@ -413,13 +558,22 @@ const spawnCoords: [number, number, number][] = [
 
   return {
     startPlay: () => {
+      if (running || finished) return;
       running = true;
+      // Discard action presses queued during the countdown (no early jump).
+      for (const [pid, inp] of humanInputs) lastActionCounts.set(pid, inp.actionTriggerCount);
+      actors.forEach((a) => {
+        a.vx = 0;
+        a.vz = 0;
+      });
     },
     resumeAfterHandoff: () => {},
     setHumanInput: (playerId, input) => {
       humanInputs.set(playerId, input);
     },
     dispose: () => {
+      finished = true;
+      running = false;
       arena.dispose();
     },
   };
