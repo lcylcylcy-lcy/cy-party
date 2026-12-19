@@ -79,7 +79,7 @@ function CornerScoreBadge({
   const slot = Math.min(Math.max(participant.slotIndex, 0), 3);
   return (
     <div
-      className={`fixed z-20 pointer-events-none inline-flex items-center gap-1.5 px-2 py-0.5 rounded-xl bg-white/95 shadow-md text-[13px] font-extrabold text-[#172554] ${CORNER_BADGE_CLASS[slot]} ${
+      className={`fixed z-20 pointer-events-none inline-flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-full app-glass-chip text-[13px] font-extrabold text-[#172554] ${CORNER_BADGE_CLASS[slot]} ${
         info.eliminated ? 'opacity-50' : ''
       } ${info.active ? 'ring-2 ring-[#FFB800]' : ''}`}
       style={{
@@ -96,7 +96,7 @@ function CornerScoreBadge({
       <span className="truncate max-w-[68px]">P{participant.slotIndex + 1}</span>
       {participant.teamIndex !== undefined && (
         <span
-          className="px-1 rounded-md text-[11px] font-extrabold text-white"
+          className="app-chip text-white"
           style={{ backgroundColor: teamColorHex(participant) ?? undefined }}
         >
           {participant.isSolo ? '👑' : participant.teamIndex === 0 ? '紅' : '藍'}
@@ -147,23 +147,23 @@ export function MinigameFlowOverlay({
   // 1. Selecting Roulette Wheel
   if (phase === 'selecting') {
     return (
-      <div className="fixed inset-0 z-30 bg-slate-950/45 flex items-center justify-center px-safe pt-safe pb-safe pointer-events-auto">
-        <div className="game-panel animate-pop-in w-full max-w-md landscape:max-w-lg rounded-[28px] p-4 sm:p-5 landscape:p-3 text-center max-h-full overflow-y-auto">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-100 text-[#1689FF] text-[13px] font-extrabold">
+      <div className="fixed inset-0 z-30 bg-slate-950/30 flex items-end landscape:items-center justify-center px-safe pt-safe pb-safe pointer-events-auto">
+        <div className="game-panel animate-pop-in app-sheet w-full max-w-[400px] landscape:max-w-[560px] p-4 landscape:p-3 text-center max-h-full overflow-y-auto landscape:overflow-hidden">
+          <div className="inline-flex items-center gap-1.5 app-chip bg-sky-100 text-[#1471e6]">
             <SparkleMagicIcon3D className="w-4 h-4" />
             <span>第 {currentRound} 輪 · 派對小遊戲抽選中</span>
           </div>
 
-          <div className="mt-3 landscape:mt-2 grid grid-cols-5 gap-1 sm:gap-1.5">
+          <div className="mt-3 landscape:mt-2 grid grid-cols-5 landscape:grid-cols-6 gap-1 sm:gap-1.5">
             {allGames.map((g) => {
               const isActive = g.id === rouletteHighlightId;
               return (
                 <div
                   key={g.id}
-                  className={`rounded-xl p-1 sm:p-1.5 border-2 flex flex-col items-center gap-0.5 transition-transform duration-150 ${
+                  className={`rounded-[14px] p-1 sm:p-1.5 border-2 flex flex-col items-center gap-0.5 transition-transform duration-150 ${
                     isActive
                       ? 'bg-amber-100 border-[#FFB800] scale-110 shadow-md z-10'
-                      : 'bg-white border-slate-200 opacity-65 scale-95'
+                      : 'bg-white/80 border-[rgba(23,37,84,0.09)] opacity-65 scale-95'
                   }`}
                 >
                   <MinigameCoverArt minigameId={g.id} className="w-8 h-8 landscape:w-7 landscape:h-7" />
@@ -175,7 +175,7 @@ export function MinigameFlowOverlay({
             })}
           </div>
 
-          <div className="mt-4 landscape:mt-2 font-display text-lg landscape:text-base font-extrabold text-[#172554] truncate">
+          <div className="app-title mt-3 landscape:mt-2 text-lg landscape:text-base truncate">
             {MinigameRegistry.getDefinition(rouletteHighlightId).name}
           </div>
         </div>
@@ -203,17 +203,17 @@ export function MinigameFlowOverlay({
   if (phase === 'handoff' && handoffRequest) {
     const nextP = participants.find((p) => p.playerId === handoffRequest.nextPlayerId);
     return (
-      <div className="fixed inset-0 z-40 bg-slate-950/65 flex items-center justify-center px-safe pt-safe pb-safe pointer-events-auto">
-        <div className="game-panel animate-pop-in w-full max-w-xs rounded-[28px] p-5 landscape:p-4 text-center max-h-full overflow-y-auto">
+      <div className="fixed inset-0 z-40 bg-slate-950/40 flex items-end landscape:items-center justify-center px-safe pt-safe pb-safe pointer-events-auto">
+        <div className="game-panel animate-pop-in app-sheet w-full max-w-[300px] p-4 landscape:p-3.5 text-center max-h-full overflow-y-auto landscape:overflow-hidden">
           {nextP && (
-            <h3 className="font-display text-xl font-extrabold text-[#172554]">
+            <h3 className="app-title text-xl landscape:text-lg">
               輪到 {nextP.name}
             </h3>
           )}
           <button
             type="button"
             onClick={onConfirmHandoff}
-            className="game-btn game-btn-mint mt-4 w-full min-h-[48px] rounded-2xl font-display font-extrabold text-base cursor-pointer"
+            className="game-btn game-btn-mint app-pill-btn mt-3.5 landscape:mt-2.5 w-full min-h-[48px] landscape:min-h-[46px] font-display text-base cursor-pointer"
           >
             開始
           </button>
@@ -263,10 +263,10 @@ export function MinigameFlowOverlay({
         {/* Shared info only, small and centered: timer + objective/team score */}
         <div className="w-full px-safe pt-[max(0.25rem,env(safe-area-inset-top))] flex flex-col items-center gap-1">
           <div
-            className={`px-2.5 py-0.5 rounded-xl font-display text-sm font-extrabold tabular-nums shadow shrink-0 ${
+            className={`px-3 py-1 rounded-full font-display text-sm font-extrabold tabular-nums shrink-0 ${
               Math.max(0, Math.ceil(hudState.timeRemainingSec)) <= 5
-                ? 'bg-[#FF2E54] text-white animate-pulse'
-                : 'game-panel text-[#0f172a]'
+                ? 'bg-[#FF2E54] text-white shadow animate-pulse'
+                : 'app-glass-chip text-[#172554]'
             }`}
           >
             {Math.max(0, Math.ceil(hudState.timeRemainingSec))}s
@@ -274,12 +274,12 @@ export function MinigameFlowOverlay({
           {(hudState.objectiveLabel || hudState.statusTag || (hudState.comboCount ?? 0) >= 2) && (
             <div className="flex flex-wrap items-center justify-center gap-1.5 max-w-[92vw]">
               {hudState.comboCount && hudState.comboCount >= 2 ? (
-                <span className="px-2.5 py-1 rounded-2xl bg-[#A855F7] text-white font-display text-[13px] font-extrabold shadow whitespace-nowrap">
+                <span className="px-3 py-1 rounded-full bg-[#A855F7] text-white font-display text-[13px] font-extrabold shadow whitespace-nowrap">
                   {hudState.comboCount} COMBO
                 </span>
               ) : null}
               {hudState.objectiveLabel && (
-                <span className="px-2.5 py-1 rounded-2xl bg-emerald-600 text-white text-[13px] font-extrabold shadow max-w-[min(58vw,calc(100vw-17.5rem))] truncate">
+                <span className="px-3 py-1 rounded-full bg-emerald-600/95 text-white text-[13px] font-extrabold shadow max-w-[min(58vw,calc(100vw-17.5rem))] truncate">
                   {hudState.objectiveLabel}
                   {typeof hudState.teamScore === 'number'
                     ? ` · ${Math.round(hudState.teamScore)}分`
@@ -287,7 +287,7 @@ export function MinigameFlowOverlay({
                 </span>
               )}
               {hudState.statusTag && (
-                <span className="px-2.5 py-1 rounded-2xl bg-[#0f172a] text-white text-[13px] font-extrabold shadow max-w-[min(58vw,calc(100vw-17.5rem))] truncate">
+                <span className="app-glass-dark px-3 py-1 rounded-full text-white text-[13px] font-extrabold max-w-[min(58vw,calc(100vw-17.5rem))] truncate">
                   {hudState.statusTag}
                 </span>
               )}
@@ -298,7 +298,7 @@ export function MinigameFlowOverlay({
         {/* Center Countdown Banner */}
         {phase === 'countdown' && (
           <div className="flex-1 flex items-center justify-center">
-            <div className="game-panel px-8 py-4 rounded-[32px] animate-pop-in text-center">
+            <div className="game-panel app-sheet px-8 py-4 landscape:px-7 landscape:py-3 animate-pop-in text-center">
               <div className="font-display text-5xl sm:text-6xl font-extrabold text-[#FF2E54] tabular-nums">
                 {countdownValue > 0 ? countdownValue : 'GO!'}
               </div>
@@ -326,7 +326,7 @@ export function MinigameFlowOverlay({
             )}
             {minigame.controlKind === 'card-tap' && hudState.activeTurnPlayerId && (
               <div className="pb-safe flex justify-center">
-                <span className="game-panel px-3.5 py-1.5 rounded-full text-[13px] font-extrabold text-[#0f172a]">
+                <span className="app-glass-chip px-3.5 py-1.5 rounded-full text-[13px] font-extrabold text-[#172554]">
                   {participants.find((p) => p.playerId === hudState.activeTurnPlayerId)?.name ?? ''}
                 </span>
               </div>
@@ -340,29 +340,29 @@ export function MinigameFlowOverlay({
   // 4. Result Podium Card
   if (phase === 'result' && result) {
     return (
-      <div className="fixed inset-0 z-30 bg-slate-950/50 flex items-center justify-center px-safe pt-safe pb-safe pointer-events-auto">
-        <div className="game-panel animate-pop-in w-full max-w-md landscape:max-w-lg rounded-[30px] p-4 sm:p-5 landscape:p-3.5 max-h-full flex flex-col overflow-hidden">
+      <div className="fixed inset-0 z-30 bg-slate-950/35 flex items-end justify-center px-safe pt-safe pb-safe pointer-events-auto">
+        <div className="game-panel animate-pop-in app-sheet w-full max-w-[400px] landscape:max-w-[440px] p-4 landscape:p-3.5 max-h-full flex flex-col overflow-hidden">
           <div className="flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-11 h-11 landscape:w-9 landscape:h-9 rounded-2xl bg-amber-50 flex items-center justify-center shrink-0">
+              <div className="w-11 h-11 landscape:w-9 landscape:h-9 rounded-[14px] bg-amber-50 flex items-center justify-center shrink-0">
                 <TrophyIcon3D className="w-7 h-7 landscape:w-6 landscape:h-6" />
               </div>
               <div>
-                <div className="text-[13px] font-extrabold text-[#1471e6] flex items-center gap-1.5">
+                <div className="app-section-label flex items-center gap-1.5">
                   <span>{minigame.name}</span>
                   {result.teamMode && (
-                    <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[11px]">
+                    <span className="app-chip bg-amber-100 text-amber-800 normal-case tracking-normal">
                       {result.teamMode} · {Math.round(result.teamScores?.[0] ?? 0)} :{' '}
                       {Math.round(result.teamScores?.[1] ?? 0)}
                     </span>
                   )}
                   {result.isCooperative && (
-                    <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[11px]">
+                    <span className="app-chip bg-emerald-100 text-emerald-700 normal-case tracking-normal">
                       總分 {Math.round(result.teamScore ?? 0)}
                     </span>
                   )}
                 </div>
-                <h3 className="font-display text-lg xl:text-xl font-extrabold text-[#0f172a] truncate">
+                <h3 className="app-title text-lg xl:text-xl truncate">
                   {practiceMode ? '小遊戲試玩成績' : `第 ${currentRound} 輪獎勵`}
                 </h3>
               </div>
@@ -370,16 +370,14 @@ export function MinigameFlowOverlay({
             <MinigameCoverArt minigameId={minigame.id} className="w-11 h-11 landscape:w-9 landscape:h-9 shrink-0" />
           </div>
 
-          <div className="mt-3.5 landscape:mt-2 space-y-2 landscape:space-y-1.5 flex-1 min-h-0 overflow-y-auto pr-0.5 -mr-0.5">
+          <div className="mt-3 landscape:mt-2 app-group flex-1 min-h-0 overflow-y-auto landscape:overflow-hidden" style={{ overflowY: 'auto' }}>
             {result.entries.map((entry) => {
               const p = participants.find((item) => item.playerId === entry.playerId);
               if (!p) return null;
               return (
                 <div
                   key={entry.playerId}
-                  className={`game-card-soft px-3 landscape:px-2.5 py-2 landscape:py-1.5 rounded-2xl flex items-center justify-between gap-2 ${
-                    entry.rank === 1 ? 'bg-amber-50/70' : ''
-                  }`}
+                  className={`app-row justify-between ${entry.rank === 1 ? 'bg-amber-50/80' : ''}`}
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <RankMedalIcon rank={entry.rank} className="w-7 h-7 landscape:w-6 landscape:h-6 shrink-0" />
@@ -391,31 +389,31 @@ export function MinigameFlowOverlay({
                     />
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
-                        <span className="font-display text-sm font-extrabold text-[#0f172a] truncate">
+                        <span className="app-title text-sm truncate">
                           {p.name}
                         </span>
                         {result.teamMode && p.teamIndex !== undefined && (
                           <span
-                            className="px-1.5 py-0.5 rounded-md text-white text-[11px] font-extrabold"
+                            className="app-chip text-white"
                             style={{ backgroundColor: teamColorHex(p) ?? undefined }}
                           >
                             {teamLabel(p, result.teamMode)}
                           </span>
                         )}
                         {entry.isTied && !result.teamMode && (
-                          <span className="px-1.5 py-0.5 rounded-md bg-sky-100 text-[#1471e6] text-[11px] font-extrabold">
+                          <span className="app-chip bg-sky-100 text-[#1471e6]">
                             並列
                           </span>
                         )}
                       </div>
-                      <div className="text-[13px] font-bold text-slate-500 tabular-nums leading-tight">
+                      <div className="app-subtitle tabular-nums leading-tight">
                         {Math.round(entry.score)} 分
                       </div>
                     </div>
                   </div>
 
                   {!practiceMode && (
-                    <span className="flex items-center gap-1 text-[13px] font-extrabold text-amber-800 bg-amber-100/90 px-2.5 py-1 rounded-xl tabular-nums shrink-0">
+                    <span className="flex items-center gap-1 text-[13px] font-extrabold text-amber-800 bg-amber-100/90 px-2.5 py-1 rounded-full tabular-nums shrink-0">
                       <CoinIcon3D className="w-4 h-4" />
                       <span>+{entry.coinsAwarded}</span>
                     </span>
@@ -426,28 +424,28 @@ export function MinigameFlowOverlay({
           </div>
 
           {practiceMode ? (
-            <div className="mt-4 landscape:mt-2.5 flex items-center gap-2.5 shrink-0">
+            <div className="app-footer-bar -mx-4 landscape:-mx-3.5 -mb-4 landscape:-mb-3.5 mt-3 landscape:mt-2.5 px-4 landscape:px-3.5 pt-2.5 pb-4 landscape:pb-3.5 rounded-b-[28px] flex items-center gap-2.5 shrink-0">
               <button
                 type="button"
                 onClick={onExitPractice}
-                className="game-btn game-btn-cream flex-1 min-h-[46px] landscape:min-h-[44px] rounded-2xl font-extrabold text-sm cursor-pointer"
+                className="game-btn game-btn-cream flex-1 min-h-[46px] landscape:min-h-[44px] rounded-[14px] font-extrabold text-sm cursor-pointer"
               >
                 返回圖鑑
               </button>
               <button
                 type="button"
                 onClick={onReplayPractice}
-                className="game-btn game-btn-coral flex-1 min-h-[46px] landscape:min-h-[44px] rounded-2xl font-extrabold text-sm cursor-pointer"
+                className="game-btn game-btn-coral flex-1 min-h-[46px] landscape:min-h-[44px] rounded-[14px] font-extrabold text-sm cursor-pointer"
               >
                 再玩一次
               </button>
             </div>
           ) : (
-            <>
+            <div className="app-footer-bar -mx-4 landscape:-mx-3.5 -mb-4 landscape:-mb-3.5 mt-3 landscape:mt-2.5 px-4 landscape:px-3.5 pt-2.5 pb-4 landscape:pb-3.5 rounded-b-[28px] shrink-0">
               <button
                 type="button"
                 onClick={onContinueResult}
-                className="game-btn game-btn-sky mt-4 landscape:mt-2.5 w-full min-h-[48px] landscape:min-h-[44px] rounded-2xl font-display font-extrabold text-base cursor-pointer shrink-0"
+                className="game-btn game-btn-sky app-pill-btn w-full min-h-[48px] landscape:min-h-[46px] font-display text-base cursor-pointer"
               >
                 {onlineReady
                   ? onlineReady.myReady
@@ -461,12 +459,12 @@ export function MinigameFlowOverlay({
                 <button
                   type="button"
                   onClick={onForceStart}
-                  className="mt-2 w-full min-h-[40px] rounded-2xl bg-white/80 text-[#172554] text-[13px] font-extrabold cursor-pointer shrink-0"
+                  className="game-btn game-btn-cream app-pill-btn mt-2 w-full min-h-[44px] text-[13px] cursor-pointer"
                 >
                   房主直接繼續（不等其他人）
                 </button>
               )}
-            </>
+            </div>
           )}
         </div>
       </div>
