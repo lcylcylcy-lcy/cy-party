@@ -79,9 +79,9 @@ export function OnlineLobbyScreen({
   const myReady = lobby ? lobby.mySlot === 0 || !!lobby.readySlots?.[lobby.mySlot] : false;
 
   return (
-    <div className="pointer-events-auto w-full max-w-md landscape:max-w-[400px] mx-auto game-panel app-sheet flex flex-col max-h-full overflow-hidden animate-pop-in">
+    <div className="pointer-events-auto w-full max-w-md landscape:max-w-[430px] mx-auto game-panel app-sheet flex flex-col max-h-full overflow-hidden animate-pop-in">
       {/* Header */}
-      <div className="flex items-center gap-2 px-4 pt-3 pb-2 landscape:pt-2.5 landscape:pb-1.5 shrink-0">
+      <div className="flex items-center gap-2 px-4 pt-3 pb-2 landscape:px-3 landscape:pt-2 landscape:pb-1 shrink-0">
         <h2 className="app-title text-[19px] landscape:text-[17px]">連線對戰</h2>
         {lobby ? (
           <span className={`app-chip ${lobby.status === 'disconnected' ? 'bg-[#FF2E54]/12 text-[#9F1239]' : 'bg-[#0AC470]/14 text-[#065F46]'}`}>
@@ -108,7 +108,7 @@ export function OnlineLobbyScreen({
       )}
 
       {/* Scrollable middle (fits one screen in landscape) */}
-      <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pb-3 landscape:pb-2 flex flex-col gap-2.5 landscape:gap-2">
+      <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pb-3 landscape:px-3 landscape:pb-1.5 landscape:overflow-hidden flex flex-col gap-2.5 landscape:gap-1.5">
         {!lobby && (
           <>
             <p className="app-subtitle px-1">
@@ -151,10 +151,10 @@ export function OnlineLobbyScreen({
           <>
             {/* Room code: one slim row */}
             <div className="app-group">
-              <div className="app-row !min-h-[48px] landscape:!min-h-[44px]">
+              <div className="app-row !min-h-[48px] landscape:!min-h-[38px] landscape:!py-1">
                 <div className="min-w-0">
                   <div className="text-[10px] font-extrabold tracking-[0.12em]" style={{ color: 'var(--ink-3)' }}>房間碼</div>
-                  <div className="font-display text-[22px] landscape:text-[20px] font-extrabold leading-none tracking-[0.28em] text-[#172554]">
+                  <div className="font-display text-[22px] landscape:text-[18px] font-extrabold leading-none tracking-[0.28em] text-[#172554]">
                     {lobby.roomCode}
                   </div>
                 </div>
@@ -173,13 +173,13 @@ export function OnlineLobbyScreen({
 
             {/* Seats: compact 2x2 */}
             <div>
-              <div className="app-section-label mb-1">玩家 {lobby.players.length}/4</div>
+              <div className="app-section-label mb-1 landscape:hidden">玩家 {lobby.players.length}/4</div>
               <div className="grid grid-cols-2 gap-1.5">
                 {[0, 1, 2, 3].map((idx) => {
                   const p = lobby.players[idx];
                   if (!p) {
                     return (
-                      <div key={idx} className="flex items-center gap-2 rounded-[16px] border-[1.5px] border-dashed border-[rgba(23,37,84,0.16)] px-2.5 min-h-[46px] landscape:min-h-[42px]">
+                      <div key={idx} className="flex items-center gap-2 rounded-[16px] border-[1.5px] border-dashed border-[rgba(23,37,84,0.16)] px-2.5 min-h-[46px] landscape:min-h-[36px]">
                         <span className="w-7 h-7 rounded-full bg-[rgba(23,37,84,0.06)] flex items-center justify-center text-[11px] font-extrabold" style={{ color: 'var(--ink-3)' }}>
                           P{idx + 1}
                         </span>
@@ -189,7 +189,7 @@ export function OnlineLobbyScreen({
                   }
                   const ready = idx === 0 || !!lobby.readySlots?.[idx];
                   return (
-                    <div key={p.id} className="app-card !rounded-[16px] flex items-center gap-2 px-2.5 min-h-[46px] landscape:min-h-[42px]">
+                    <div key={p.id} className="app-card !rounded-[16px] flex items-center gap-2 px-2.5 min-h-[46px] landscape:min-h-[36px]">
                       <PlayerBadgeAvatar colorHex={p.colorHex} hatId={p.cosmeticIds.hatId} slotNumber={idx + 1} className="w-8 h-8 shrink-0" />
                       <div className="flex-1 min-w-0">
                         <div className="text-[13.5px] font-extrabold text-[#172554] truncate leading-tight">
@@ -216,10 +216,10 @@ export function OnlineLobbyScreen({
 
             {/* My character */}
             <div>
-              <div className="app-section-label mb-1">我的角色</div>
-              <div className="app-group">
-                <div className="app-row !min-h-[44px] landscape:!min-h-[40px]">
-                  <span className="text-[12.5px] font-extrabold w-9 shrink-0" style={{ color: 'var(--ink-2)' }}>名字</span>
+              <div className="app-section-label mb-1 landscape:hidden">我的角色</div>
+              <div className="app-group landscape:flex landscape:items-center">
+                <div className="app-row !min-h-[44px] landscape:!min-h-[38px] landscape:flex-1 landscape:min-w-0 landscape:!py-1">
+                  <span className="text-[12.5px] font-extrabold w-9 shrink-0 landscape:hidden" style={{ color: 'var(--ink-2)' }}>名字</span>
                   <input
                     key={me?.name ?? ''}
                     defaultValue={me?.name ?? ''}
@@ -231,9 +231,9 @@ export function OnlineLobbyScreen({
                     className="app-input flex-1 min-w-0 min-h-[34px] px-2.5 text-[14px]"
                   />
                 </div>
-                <div className="app-row !min-h-[44px] landscape:!min-h-[40px]">
-                  <span className="text-[12.5px] font-extrabold w-9 shrink-0" style={{ color: 'var(--ink-2)' }}>顏色</span>
-                  <div className="flex items-center gap-1.5">
+                <div className="app-row !min-h-[44px] landscape:!min-h-[38px] landscape:!py-1 landscape:!border-t-0">
+                  <span className="text-[12.5px] font-extrabold w-9 shrink-0 landscape:hidden" style={{ color: 'var(--ink-2)' }}>顏色</span>
+                  <div className="flex items-center gap-1.5 landscape:gap-1">
                     {PLAYER_COLORS.map((c) => {
                       const mine = me?.colorId === c.id;
                       const taken = lobby.players.some((pl, idx) => idx !== lobby.mySlot && pl.colorId === c.id);
@@ -244,7 +244,7 @@ export function OnlineLobbyScreen({
                           disabled={taken}
                           title={taken ? `${c.name}（有人用了）` : c.name}
                           onClick={() => onUpdateMyConfig?.({ colorId: c.id })}
-                          className={`app-selectable w-8 h-8 landscape:w-7 landscape:h-7 rounded-full disabled:opacity-20 ${mine ? 'ring-[2.5px] ring-[#172554] ring-offset-2 ring-offset-white scale-110' : 'border-2 border-white shadow'}`}
+                          className={`app-selectable w-8 h-8 landscape:w-6 landscape:h-6 rounded-full disabled:opacity-20 ${mine ? 'ring-[2.5px] ring-[#172554] ring-offset-2 ring-offset-white scale-110' : 'border-2 border-white shadow'}`}
                           style={{ backgroundColor: c.hex }}
                         />
                       );
@@ -256,10 +256,10 @@ export function OnlineLobbyScreen({
 
             {/* Map */}
             <div>
-              <div className="app-section-label mb-1">
+              <div className="app-section-label mb-1 landscape:hidden">
                 地圖{lobby.role !== 'host' && <span className="normal-case tracking-normal">（房主選擇）</span>}
               </div>
-              <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-4 px-4">
+              <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-4 px-4 landscape:mx-0 landscape:px-0 landscape:overflow-visible landscape:gap-1">
                 {BoardRegistry.getAllBoards().map((board) => {
                   const selected = (lobby.boardId ?? 'sunny-candy-island') === board.id;
                   return (
@@ -268,7 +268,7 @@ export function OnlineLobbyScreen({
                       type="button"
                       disabled={lobby.role !== 'host'}
                       onClick={() => onSelectBoard?.(board.id)}
-                      className={`app-pill-btn shrink-0 min-h-[36px] landscape:min-h-[33px] px-3 text-[12.5px] ${selected ? 'bg-[#FF2E54] text-white shadow-[0_4px_14px_rgba(255,46,84,0.35)]' : 'bg-[rgba(255,255,255,0.85)] text-[#172554] border border-[rgba(23,37,84,0.1)] disabled:opacity-60'}`}
+                      className={`app-pill-btn shrink-0 min-h-[36px] landscape:min-h-[30px] px-3 landscape:px-1.5 text-[12.5px] landscape:text-[11px] landscape:flex-1 landscape:min-w-0 landscape:whitespace-nowrap ${selected ? 'bg-[#FF2E54] text-white shadow-[0_4px_14px_rgba(255,46,84,0.35)]' : 'bg-[rgba(255,255,255,0.85)] text-[#172554] border border-[rgba(23,37,84,0.1)] disabled:opacity-60'}`}
                     >
                       {board.name}
                     </button>
@@ -282,7 +282,7 @@ export function OnlineLobbyScreen({
 
       {/* Fixed footer CTA */}
       {lobby && (
-        <div className="app-footer-bar shrink-0 px-4 pt-2.5 pb-3 landscape:pt-2 landscape:pb-2.5" style={{ paddingBottom: 'max(0.625rem, env(safe-area-inset-bottom))' }}>
+        <div className="app-footer-bar shrink-0 px-4 pt-2.5 pb-3 landscape:pt-1.5 landscape:pb-2" style={{ paddingBottom: 'max(0.625rem, env(safe-area-inset-bottom))' }}>
           {lobby.role === 'host' ? (
             <div className="flex items-center gap-2.5">
               <button
@@ -303,7 +303,7 @@ export function OnlineLobbyScreen({
                 type="button"
                 disabled={lobby.players.length < 2 || lobby.status !== 'waiting'}
                 onClick={() => onStartGame(fillAi)}
-                className="game-btn game-btn-coral flex-1 min-h-[50px] landscape:min-h-[46px] rounded-[16px] font-display text-[17px] font-extrabold disabled:opacity-40"
+                className="game-btn game-btn-coral flex-1 min-h-[50px] landscape:min-h-[42px] rounded-[16px] font-display text-[17px] font-extrabold disabled:opacity-40"
               >
                 {lobby.players.length < 2 ? '至少要 2 人才能開始' : '開始遊戲'}
               </button>
@@ -312,7 +312,7 @@ export function OnlineLobbyScreen({
             <button
               type="button"
               onClick={onToggleReady}
-              className={`game-btn w-full min-h-[50px] landscape:min-h-[46px] rounded-[16px] font-display text-[17px] font-extrabold ${myReady ? 'game-btn-mint' : 'game-btn-cream'}`}
+              className={`game-btn w-full min-h-[50px] landscape:min-h-[42px] rounded-[16px] font-display text-[17px] font-extrabold ${myReady ? 'game-btn-mint' : 'game-btn-cream'}`}
             >
               {myReady ? '已準備 ✓ 等房主開始（點我取消）' : '我準備好了'}
             </button>
