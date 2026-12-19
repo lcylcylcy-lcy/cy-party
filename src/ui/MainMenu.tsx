@@ -85,7 +85,7 @@ export function MainMenu({
           lobby stays visible on the left. Safe-area insets come from the
           parent shell (px-safe / pt-safe / pb-safe). */}
       <div className="flex-1 min-h-0 p-1 flex flex-col gap-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:gap-2">
-        <div className="flex items-center justify-between gap-2 px-1 shrink-0"><div className="app-glass-chip flex items-center gap-2 pl-2 pr-3 py-1 rounded-full">
+        <div className="flex items-center justify-between gap-2 px-1 shrink-0"><div className="bg-white shadow-[0_4px_16px_rgba(15,23,42,0.16)] border border-white flex items-center gap-2 pl-2 pr-3 py-1 rounded-full">
           <div className="flex items-center gap-2 min-w-0">
             <StarIcon3D className="w-5 h-5 [@media(orientation:landscape)_and_(max-height:500px)]:w-4 [@media(orientation:landscape)_and_(max-height:500px)]:h-4 shrink-0" />
             <span className="app-title text-base [@media(orientation:landscape)_and_(max-height:500px)]:text-sm">
@@ -95,7 +95,7 @@ export function MainMenu({
           </div>
 
           {leadPlayer && (
-            <div className="app-glass-chip flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full min-w-0">
+            <div className="bg-white shadow-[0_4px_16px_rgba(15,23,42,0.16)] border border-white flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full min-w-0">
               <PlayerBadgeAvatar
                 colorHex={leadPlayer.colorHex}
                 hatId={leadPlayer.cosmeticIds.hatId}
@@ -110,7 +110,7 @@ export function MainMenu({
         </div>
 
         {/* Continue saved match (autosave checkpoint) */}
-        {savedMatch && onContinueSavedMatch && (
+        {!choosingMode && savedMatch && onContinueSavedMatch && (
           <div className="flex items-stretch gap-2 shrink-0">
             <button
               type="button"
@@ -120,7 +120,7 @@ export function MainMenu({
               }}
               className="game-btn game-btn-gold flex-1 min-w-0 min-h-[56px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[46px] rounded-[20px] px-3.5 py-2 [@media(orientation:landscape)_and_(max-height:500px)]:py-1.5 text-left flex items-center gap-3"
             >
-              <span className="w-10 h-10 [@media(orientation:landscape)_and_(max-height:500px)]:w-8 [@media(orientation:landscape)_and_(max-height:500px)]:h-8 rounded-[14px] bg-white/25 border border-white/40 flex items-center justify-center shrink-0">
+              <span className="w-10 h-10 [@media(orientation:landscape)_and_(max-height:500px)]:w-8 [@media(orientation:landscape)_and_(max-height:500px)]:h-8 rounded-[14px] bg-white border border-white shadow-sm flex items-center justify-center shrink-0">
                 <PlayBadgeIcon3D className="w-7 h-7 [@media(orientation:landscape)_and_(max-height:500px)]:w-6 [@media(orientation:landscape)_and_(max-height:500px)]:h-6" />
               </span>
               <span className="min-w-0">
@@ -150,66 +150,74 @@ export function MainMenu({
           </div>
         )}
 
-        {/* Hero Primary CTA */}
-        <button
-          type="button"
-          aria-expanded={choosingMode}
-          onClick={() => {
-            onPlaySfx('confirm');
-            setChoosingMode((v) => !v);
-          }}
-          className="game-btn game-btn-coral w-full shrink-0 min-h-[64px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[50px] rounded-[20px] px-3.5 py-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:py-2 text-left flex items-center justify-between gap-3"
-        >
-          <span className="flex items-center gap-3 min-w-0">
-            <span className="w-11 h-11 [@media(orientation:landscape)_and_(max-height:500px)]:w-9 [@media(orientation:landscape)_and_(max-height:500px)]:h-9 rounded-[14px] bg-white/20 border border-white/40 flex items-center justify-center shrink-0">
-              <PlayBadgeIcon3D className="w-8 h-8 [@media(orientation:landscape)_and_(max-height:500px)]:w-7 [@media(orientation:landscape)_and_(max-height:500px)]:h-7" />
-            </span>
-            <span className="min-w-0">
-              <span className="block font-display text-[21px] [@media(orientation:landscape)_and_(max-height:500px)]:text-lg font-extrabold leading-tight truncate">
-                開始派對遊戲
+        {/* Hero Primary CTA / mode choice */}
+        {!choosingMode ? (
+          <button
+            type="button"
+            aria-expanded={false}
+            onClick={() => { onPlaySfx('confirm'); setChoosingMode(true); }}
+            className="game-btn game-btn-coral w-full shrink-0 min-h-[64px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[50px] rounded-[20px] px-3.5 py-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:py-2 text-left flex items-center justify-between gap-3"
+          >
+            <span className="flex items-center gap-3 min-w-0">
+              <span className="w-11 h-11 [@media(orientation:landscape)_and_(max-height:500px)]:w-9 [@media(orientation:landscape)_and_(max-height:500px)]:h-9 rounded-[14px] bg-white border border-white shadow-sm flex items-center justify-center shrink-0">
+                <PlayBadgeIcon3D className="w-8 h-8 [@media(orientation:landscape)_and_(max-height:500px)]:w-7 [@media(orientation:landscape)_and_(max-height:500px)]:h-7" />
               </span>
-              <span className="block text-[11.5px] font-bold text-white/85 leading-tight truncate">
-                單機同屏或連線對戰
+              <span className="min-w-0">
+                <span className="block font-display text-[21px] [@media(orientation:landscape)_and_(max-height:500px)]:text-lg font-extrabold leading-tight truncate">開始派對遊戲</span>
+                <span className="block text-[11.5px] font-bold text-white/90 leading-tight truncate">單機同屏或連線對戰</span>
               </span>
             </span>
-          </span>
-          <span className="flex items-center gap-2 shrink-0">
-            <span className="flex -space-x-2">
+            <span className="flex -space-x-2 shrink-0">
               {players.slice(0, 4).map((p) => (
-                <span
-                  key={p.id}
-                  className="w-5 h-5 rounded-full border-2 border-white shadow-xs"
-                  style={{ backgroundColor: p.colorHex }}
-                />
+                <span key={p.id} className="w-5 h-5 rounded-full border-2 border-white shadow-xs" style={{ backgroundColor: p.colorHex }} />
               ))}
             </span>
-            <span
-              aria-hidden="true"
-              className={`text-white/90 text-sm font-black transition-transform duration-200 ${choosingMode ? 'rotate-180' : ''}`}
-            >
-              ▾
-            </span>
-          </span>
-        </button>
-
-        {choosingMode && (
-          <div className="grid grid-cols-2 gap-2 shrink-0 animate-pop-in">
+          </button>
+        ) : (
+          <div className="flex flex-col gap-2 shrink-0 animate-pop-in">
             <button
               type="button"
-              onClick={() => { onPlaySfx('confirm'); onNavigate('player-setup'); }}
-              className="game-btn game-btn-coral min-h-[54px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[48px] rounded-[20px] px-3 py-2 text-left min-w-0"
+              onClick={() => { onPlaySfx('tap'); setChoosingMode(false); }}
+              className="game-btn game-btn-cream self-start min-h-[40px] rounded-full px-4 font-display text-[15px] font-extrabold"
             >
-              <span className="block font-display text-[16px] font-extrabold leading-tight">單機同屏</span>
-              <span className="block text-[11px] font-bold opacity-85 leading-tight">朋友共用一支手機</span>
+              ← 返回
             </button>
-            <button
-              type="button"
-              onClick={() => { onPlaySfx('confirm'); onNavigate('online'); }}
-              className="game-btn game-btn-mint min-h-[54px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[48px] rounded-[20px] px-3 py-2 text-left min-w-0"
-            >
-              <span className="block font-display text-[16px] font-extrabold leading-tight">連線對戰</span>
-              <span className="block text-[11px] font-bold opacity-90 leading-tight">各自手機，房間碼加入</span>
-            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => { onPlaySfx('confirm'); onNavigate('player-setup'); }}
+                className="game-btn game-btn-coral min-h-[132px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[118px] rounded-[22px] px-3 py-3 text-left min-w-0 flex flex-col justify-between"
+              >
+                <svg viewBox="0 0 120 64" className="w-full h-14" aria-hidden="true">
+                  <rect x="18" y="8" width="84" height="48" rx="10" fill="#fff" />
+                  <rect x="25" y="15" width="70" height="34" rx="6" fill="#FFE3EA" />
+                  <circle cx="34" cy="24" r="6" fill="#FF2E54" /><circle cx="86" cy="24" r="6" fill="#1689FF" />
+                  <circle cx="34" cy="42" r="6" fill="#FFB800" /><circle cx="86" cy="42" r="6" fill="#0AC470" />
+                  <circle cx="60" cy="33" r="7" fill="#fff" stroke="#172554" strokeWidth="2" />
+                </svg>
+                <span>
+                  <span className="block font-display text-[18px] font-extrabold leading-tight">單機同屏</span>
+                  <span className="block text-[11.5px] font-bold text-white/90 leading-snug">一支手機，四人各拿一角</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { onPlaySfx('confirm'); onNavigate('online'); }}
+                className="game-btn game-btn-mint min-h-[132px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[118px] rounded-[22px] px-3 py-3 text-left min-w-0 flex flex-col justify-between"
+              >
+                <svg viewBox="0 0 120 64" className="w-full h-14" aria-hidden="true">
+                  <rect x="8" y="10" width="34" height="46" rx="8" fill="#fff" /><rect x="78" y="10" width="34" height="46" rx="8" fill="#fff" />
+                  <rect x="14" y="17" width="22" height="29" rx="4" fill="#D9FBEA" /><rect x="84" y="17" width="22" height="29" rx="4" fill="#D9FBEA" />
+                  <circle cx="25" cy="31" r="6" fill="#FF2E54" /><circle cx="95" cy="31" r="6" fill="#1689FF" />
+                  <path d="M46 25c8-9 20-9 28 0M49 36c7 7 15 7 22 0" fill="none" stroke="#fff" strokeWidth="5" strokeLinecap="round" />
+                  <circle cx="60" cy="31" r="4" fill="#fff" />
+                </svg>
+                <span>
+                  <span className="block font-display text-[18px] font-extrabold leading-tight">連線對戰</span>
+                  <span className="block text-[11.5px] font-bold text-white/95 leading-snug">各自手機，輸入房間碼加入</span>
+                </span>
+              </button>
+            </div>
           </div>
         )}
 
@@ -227,9 +235,9 @@ export function MainMenu({
                   onNavigate(item.id);
                 }}
                 className="game-btn min-h-[52px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[44px] rounded-[18px] px-3 py-2 flex items-center gap-2.5 text-left text-white min-w-0"
-                style={{ background: `linear-gradient(180deg, ${item.badgeBg} 0%, ${item.badgeBg}DD 100%)`, boxShadow: `0 4px 0 ${item.badgeBg}88, 0 10px 20px rgba(15,23,42,0.22), inset 0 1px 0 rgba(255,255,255,0.45)` }}
+                style={{ background: item.badgeBg, boxShadow: `0 4px 0 ${item.badgeBg}88, 0 10px 20px rgba(15,23,42,0.22), inset 0 1px 0 rgba(255,255,255,0.45)` }}
               >
-                <span className="w-9 h-9 [@media(orientation:landscape)_and_(max-height:500px)]:w-8 [@media(orientation:landscape)_and_(max-height:500px)]:h-8 rounded-[12px] bg-white/25 border border-white/40 flex items-center justify-center shrink-0">
+                <span className="w-9 h-9 [@media(orientation:landscape)_and_(max-height:500px)]:w-8 [@media(orientation:landscape)_and_(max-height:500px)]:h-8 rounded-[12px] bg-white border border-white shadow-sm flex items-center justify-center shrink-0">
                   {item.renderIcon()}
                 </span>
                 <span className="font-display text-[15px] [@media(orientation:landscape)_and_(max-height:500px)]:text-[13.5px] font-extrabold truncate min-w-0" style={{ textShadow: '0 1px 2px rgba(0,0,0,0.25)' }}>
