@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { PlayerConfig } from '../players/types';
-import { CHARACTER_PRESETS, PLAYER_COLORS } from '../players/PlayerManager';
+import { PLAYER_COLORS } from '../players/PlayerManager';
 import { BoardRegistry } from '../board/BoardRegistry';
 import { PlayerBadgeAvatar } from './GameIcons';
 
@@ -25,7 +25,7 @@ interface OnlineLobbyScreenProps {
   onJoinRoom: (code: string) => void;
   onStartGame: (fillAi: boolean) => void;
   onToggleReady?: () => void;
-  onUpdateMyConfig?: (patch: { name?: string; colorId?: string; characterId?: string }) => void;
+  onUpdateMyConfig?: (patch: { name?: string; colorId?: string }) => void;
   onSelectBoard?: (boardId: string) => void;
   onKick?: (slot: number) => void;
   onLeave: () => void;
@@ -212,7 +212,7 @@ export function OnlineLobbyScreen({
             )}
           </div>
 
-          {/* My appearance + map (host picks map, everyone picks own look) */}
+          {/* My name/color + map (host picks map) */}
           <div className="rounded-2xl bg-white/85 px-3 py-3 shadow-sm flex flex-col gap-2.5">
             <div className="text-[13px] font-extrabold text-[#172554]">我的角色</div>
             <div className="flex items-center gap-2">
@@ -250,28 +250,6 @@ export function OnlineLobbyScreen({
                       }`}
                       style={{ backgroundColor: c.hex }}
                     />
-                  );
-                })}
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-[12px] font-extrabold text-slate-500 w-10 shrink-0">造型</span>
-              <div className="flex flex-wrap gap-1.5">
-                {CHARACTER_PRESETS.map((preset) => {
-                  const mine = lobby.players[lobby.mySlot]?.characterId === preset.id;
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => onUpdateMyConfig?.({ characterId: preset.id })}
-                      className={`min-h-[36px] px-2.5 rounded-xl text-[12px] font-extrabold active:scale-[0.97] ${
-                        mine
-                          ? 'bg-[#172554] text-white'
-                          : 'bg-slate-100 text-[#172554]'
-                      }`}
-                    >
-                      {preset.name}
-                    </button>
                   );
                 })}
               </div>

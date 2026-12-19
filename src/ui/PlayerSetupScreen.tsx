@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Eye, Lock, Shuffle, Trash2 } from 'lucide-react';
+import { Eye, Lock, Shuffle, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { BoardRegistry } from '../board/BoardRegistry';
 import type { PartyGameRules } from '../match/MatchData';
@@ -7,12 +7,9 @@ import {
   PartyModeManager,
 } from '../party/PartyModeManager';
 import {
-  CHARACTER_PRESETS,
   MAX_PLAYERS,
   MIN_PLAYERS,
   PLAYER_COLORS,
-  getCharacterPreset,
-  getColorOption,
 } from '../players/PlayerManager';
 import type { AiDifficulty, PlayerConfig, PlayerControlType } from '../players/types';
 import {
@@ -49,7 +46,6 @@ interface PlayerSetupScreenProps {
   onAddPlayer: () => void;
   onRemovePlayer: (index: number) => void;
   onUpdatePlayerName: (index: number, name: string) => void;
-  onUpdatePlayerCharacter: (index: number, characterId: string) => void;
   onUpdatePlayerControl: (index: number, control: PlayerControlType) => void;
   onUpdatePlayerDifficulty: (index: number, difficulty: AiDifficulty) => void;
   onUpdatePlayerColor: (index: number, colorId: string) => void;
@@ -72,7 +68,6 @@ export function PlayerSetupScreen({
   onAddPlayer,
   onRemovePlayer,
   onUpdatePlayerName,
-  onUpdatePlayerCharacter,
   onUpdatePlayerControl,
   onUpdatePlayerDifficulty,
   onUpdatePlayerColor,
@@ -167,7 +162,7 @@ export function PlayerSetupScreen({
               className="game-btn game-btn-sky order-2 sm:order-none disabled:opacity-40 min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[36px] px-3 sm:px-3.5 [@media(orientation:landscape)_and_(max-height:500px)]:px-2.5 rounded-xl text-sm [@media(orientation:landscape)_and_(max-height:500px)]:text-[13px] font-extrabold flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed whitespace-nowrap"
             >
               <PlusBadgeIcon3D className="w-4 h-4 shrink-0" />
-              <span>新增角色</span>
+              <span>新增玩家</span>
             </button>
           ) : (
             <div className="order-2 sm:order-none px-3 py-1.5 [@media(orientation:landscape)_and_(max-height:500px)]:py-1 min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[36px] rounded-xl bg-amber-50/90 text-[13px] font-extrabold text-amber-900 flex items-center gap-1.5 whitespace-nowrap max-w-[46vw] sm:max-w-none">
@@ -183,21 +178,6 @@ export function PlayerSetupScreen({
             {players.map((p, idx) => {
               const isSelected = idx === selectedSlotIndex;
               const canRemove = players.length > MIN_PLAYERS;
-              const preset = getCharacterPreset(p.characterId);
-              const presetIdx = CHARACTER_PRESETS.findIndex((c) => c.id === preset.id);
-              const presetColor = getColorOption(preset.defaultColorId);
-
-              const cycleCharacter = (delta: number) => {
-                const nextPreset =
-                  CHARACTER_PRESETS[
-                    (presetIdx + delta + CHARACTER_PRESETS.length) %
-                      CHARACTER_PRESETS.length
-                  ];
-                onPlaySfx('tap');
-                onSelectSlot(idx);
-                onUpdatePlayerCharacter(idx, nextPreset.id);
-              };
-
               return (
                 <div
                   key={p.id}
@@ -252,39 +232,7 @@ export function PlayerSetupScreen({
                     )}
                   </div>
 
-                  {/* Row 2: Character Preset Selector */}
-                  <div
-                    className="flex items-center justify-between gap-1 bg-slate-50/90 rounded-xl px-1.5 [@media(orientation:landscape)_and_(max-height:500px)]:px-1 py-1 [@media(orientation:landscape)_and_(max-height:500px)]:py-0.5"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <button
-                      type="button"
-                      aria-label={`切換玩家 ${idx + 1} 上一個角色`}
-                      onClick={() => cycleCharacter(-1)}
-                      className="w-11 h-11 [@media(orientation:landscape)_and_(max-height:500px)]:w-7 [@media(orientation:landscape)_and_(max-height:500px)]:h-7 rounded-xl bg-white shadow-xs flex items-center justify-center text-slate-600 hover:text-[#0f172a] cursor-pointer shrink-0"
-                    >
-                      <ChevronLeft className="w-3.5 h-3.5" />
-                    </button>
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span
-                        className="w-2.5 h-2.5 rounded-full shrink-0"
-                        style={{ backgroundColor: presetColor.hex }}
-                      />
-                      <span className="text-sm [@media(orientation:landscape)_and_(max-height:500px)]:text-[13px] font-extrabold text-[#0f172a] truncate">
-                        {preset.name}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      aria-label={`切換玩家 ${idx + 1} 下一個角色`}
-                      onClick={() => cycleCharacter(1)}
-                      className="w-11 h-11 [@media(orientation:landscape)_and_(max-height:500px)]:w-7 [@media(orientation:landscape)_and_(max-height:500px)]:h-7 rounded-xl bg-white shadow-xs flex items-center justify-center text-slate-600 hover:text-[#0f172a] cursor-pointer shrink-0"
-                    >
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-
-                  {/* Row 3: Control Type & AI Difficulty */}
+                  {/* Row 2: Control Type & AI Difficulty */}
                   <div
                     className="flex flex-wrap items-center justify-between gap-1.5 [@media(orientation:landscape)_and_(max-height:500px)]:gap-1"
                     onClick={(e) => e.stopPropagation()}
@@ -353,7 +301,7 @@ export function PlayerSetupScreen({
                     )}
                   </div>
 
-                  {/* Row 4: Color Swatches + Wardrobe Shortcut */}
+                  {/* Row 3: Color Swatches + Wardrobe Shortcut */}
                   <div
                     className="flex flex-wrap items-center justify-between gap-1.5 [@media(orientation:landscape)_and_(max-height:500px)]:gap-1 pt-0.5 [@media(orientation:landscape)_and_(max-height:500px)]:pt-0"
                     onClick={(e) => e.stopPropagation()}
