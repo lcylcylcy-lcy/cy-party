@@ -3,12 +3,14 @@ import type { MinigameSceneFactory } from '../core/types';
 import type { MinigameActor } from '../scenes/MinigameArenaBase';
 import { box, cone, cyl, mat, sphere, star, torus } from '../scenes/DecorKit';
 import {
-  audioManager, createAdGame, makeLabelSprite, stationLayout, type AdContext,
+  audioManager, createAdGame, createProgressStrip, makeLabelSprite, ownViewLayout,
+  type AdContext,
 } from './shared';
 
 /**
- * 切水果 — 還原 Fruit Ninja 原版：每位玩家一個自己的切水果畫面，
- * 水果從下方拋上來，搖桿快速滑動就是揮刀，刀光劃過水果就切成兩半噴汁。
+ * 切水果 — 還原 Fruit Ninja 原版：只看自己的切水果畫面大畫面
+ * （其他人只在右側小列顯示切了幾顆），水果從下方拋上來，
+ * 手指快速滑動就是揮刀，刀光劃過水果就切成兩半噴汁。
  * 連切有連擊獎勵，黑色炸彈切到扣分暈眩。
  */
 
@@ -54,6 +56,8 @@ interface Lane {
   trailPts: THREE.Vector2[];
   combo: number;
   comboTimer: number;
+  slicedCount: number;
+  viewIndex: number;
   swipeSlices: number;
   swipeTimer: number;
   aiTarget: Fruit | null;
@@ -66,9 +70,13 @@ const LANE_BOTTOM = 0.55;
 
 export const createFruitSliceScene: MinigameSceneFactory = (options) => {
   const lanes = new Map<string, Lane>();
-  const layout = stationLayout(options.participants.length);
-  const laneX = new Map<string, number>();
-  options.participants.forEach((p, i) => laneX.set(p.playerId, layout.xs[i] ?? 0));
+  // 只看自己：自己的畫面大畫面，其他人進右側進度小列。
+  const { visibleIds, visibleSet, laneX, width: laneWidth } =
+    ownViewLayout(options, [7.4, 5.4, 4.4, 3.6]);
+  const strip = createProgressStrip(options.container, options.participants, visibleSet, (p) => {
+    const lane = lanes.get(p.playerId);
+    return `🍉 ${lane?.slicedCount ?? 0}顆`;
+  });
 
   function buildFruit(ctx: AdContext, kind: FruitKind): THREE.Group {
     const { arena } = ctx;
@@ -188,7 +196,9 @@ export const createFruitSliceScene: MinigameSceneFactory = (options) => {
       lane.swipeSlices = 0;
       ctx.addScore(actor, -2);
       ctx.stun(actor, 0.95);
-      ctx.setStatus(`💣 ${actor.participant.name} 切到炸彈！-2`, 1.6);
+      if (actor.participant.controlType === 'human') {
+        ctx.setStatus(`💣 ${actor.participant.name} 切到炸彈！-2`, 1.6);
+      }
       ctx.arena.spawnBurst(pos, '#3A4356', 22);
       ctx.arena.spawnBurst(pos, '#FF8A3D', 16);
       audioManager.play('hit');
@@ -197,6 +207,7 @@ export const createFruitSliceScene: MinigameSceneFactory = (options) => {
     spawnHalves(ctx, lane, fruit, bladeDir);
     lane.combo = lane.comboTimer > 0 ? lane.combo + 1 : 1;
     lane.comboTimer = 2.6;
+    lane.slicedCount += 1;
     lane.swipeSlices += 1;
     lane.swipeTimer = 0.4;
     const points = FRUIT_STYLE[fruit.kind].points;
@@ -209,12 +220,14 @@ export const createFruitSliceScene: MinigameSceneFactory = (options) => {
     }
     if (lane.combo >= 3) {
       ctx.addScore(actor, 2);
-      ctx.setStatus(`🔥 ${actor.participant.name} ${lane.combo} 連切！連擊獎勵 +2`, 1.6);
+      if (actor.participant.controlType === 'human') {
+        ctx.setStatus(`🔥 ${actor.participant.name} ${lane.combo} 連切！連擊獎勵 +2`, 1.6);
+      }
       lane.combo = 0;
       lane.comboTimer = 0;
       ctx.arena.emitEffect('mg-score', pos.clone().add(new THREE.Vector3(0, 0.5, 0)), actor.participant.colorHex);
       audioManager.play('score');
-    } else if (fruit.kind === 'gold') {
+    } else if (fruit.kind === 'gold' && actor.participant.controlType === 'human') {
       ctx.setStatus(`✨ ${actor.participant.name} 切到金水果 +3！`, 1.4);
     }
   }
@@ -260,19 +273,37 @@ export const createFruitSliceScene: MinigameSceneFactory = (options) => {
     fogColor: '#FED7AA',
     floorColor: '#FFF7E6',
     floorStripe: '#FFE8C2',
-    camera: { y: 5.4, z: 11.6, lookY: 3.15 },
+    camera: { y: 3.35, z: 7.0, lookY: 3.35 },
     stationaryActors: true,
     hideCornerPads: true,
     startTag: '🍉 水果從下面拋上來！手指滑動揮刀切，別切炸彈',
     objective: (ctx) => ctx.timeLeft <= 6
       ? '⏰ 最後水果！連切衝分'
-      : '🍉 手指滑動揮刀切水果 · 連切 3 次 +2 · 炸彈別切',
-    spawnFor: (p) => [(laneX.get(p.playerId) ?? 0) - layout.width / 2 + 0.55, 0],
+      : '🍉 只看自己的畫面 · 手指滑動揮刀 · 連切 3 次 +2',
+    spawnFor: (p) => [(laneX.get(p.playerId) ?? 0) - laneWidth / 2 + 0.55, 0],
+    onDispose: () => strip.dispose(),
+    // Own slicing screen fills the view (split per visible human), centered.
+    splitCameras: (ctx) => {
+      const count = visibleIds.length;
+      const canvas = ctx.arena.renderer.domElement;
+      const laneAspect = (Math.max(1, canvas.clientWidth) / count)
+        / Math.max(1, canvas.clientHeight);
+      const fov = 50;
+      const tanHalf = Math.tan(THREE.MathUtils.degToRad(fov / 2));
+      const dist = Math.max(3.25 / tanHalf, (laneWidth / 2 + 0.35) / (tanHalf * laneAspect));
+      return visibleIds.map((id, i) => ({
+        left: i / count,
+        width: 1 / count,
+        position: new THREE.Vector3(laneX.get(id) ?? 0, 3.35, dist),
+        lookAt: new THREE.Vector3(laneX.get(id) ?? 0, 3.35, 0),
+        fov,
+      }));
+    },
     setup: (ctx) => {
       const { arena } = ctx;
       for (const actor of ctx.actors) {
         const x = laneX.get(actor.participant.playerId) ?? 0;
-        const w = layout.width;
+        const w = laneWidth;
         const color = actor.participant.colorHex;
         // Own slicing screen: light back panel + player-colour frame.
         const back = new THREE.Mesh(
@@ -300,17 +331,21 @@ export const createFruitSliceScene: MinigameSceneFactory = (options) => {
           bladePos: new THREE.Vector2(x, 3),
           bladePrev: new THREE.Vector2(x, 3),
           trail: [], trailPts: [],
-          combo: 0, comboTimer: 0, swipeSlices: 0, swipeTimer: 0,
+          combo: 0, comboTimer: 0, slicedCount: 0,
+          viewIndex: visibleIds.indexOf(actor.participant.playerId),
+          swipeSlices: 0, swipeTimer: 0,
           aiTarget: null, aiRetarget: 0, slashCd: 0,
         };
         lanes.set(actor.participant.playerId, lane);
         buildBlade(ctx, lane);
+        actor.group.visible = visibleSet.has(actor.participant.playerId);
         actor.group.position.set(x - w / 2 + 0.55, LANE_BOTTOM + 0.05, 0.35);
         actor.headingYaw = 0;
       }
     },
     steerAi: () => ({ mx: 0, mz: 0 }),
     update: (ctx, dt) => {
+      strip.refresh();
       for (const actor of ctx.actors) {
         const pid = actor.participant.playerId;
         const lane = lanes.get(pid)!;
@@ -366,13 +401,26 @@ export const createFruitSliceScene: MinigameSceneFactory = (options) => {
         if (actor.stunTimer <= 0) {
           if (isHuman) {
             // Direct touch: stick carries the finger NDC (moveX=10 = no touch).
+            // Map it through this lane's split-screen column onto the blade
+            // plane (straight-on camera, so the mapping is exact).
             const stick = ctx.sticks.get(pid) ?? { mx: 10, mz: 10 };
-            if (Math.abs(stick.mx) <= 1.01 && Math.abs(stick.mz) <= 1.01) {
-              const ray = new THREE.Raycaster();
-              ray.setFromCamera(new THREE.Vector2(stick.mx, stick.mz), ctx.arena.camera);
-              const t = (0.85 - ray.ray.origin.z) / ray.ray.direction.z;
-              const hit = ray.ray.origin.clone().add(ray.ray.direction.clone().multiplyScalar(t));
-              lane.bladePos.set(hit.x, hit.y);
+            if (Math.abs(stick.mx) <= 1.01 && Math.abs(stick.mz) <= 1.01
+              && lane.viewIndex >= 0) {
+              const count = Math.max(1, visibleIds.length);
+              const cw = Math.max(1, options.container.clientWidth);
+              const ch = Math.max(1, options.container.clientHeight);
+              const laneAspect = (cw / count) / ch;
+              const tanHalf = Math.tan(THREE.MathUtils.degToRad(25));
+              const dist = Math.max(
+                3.25 / tanHalf, (laneWidth / 2 + 0.35) / (tanHalf * laneAspect),
+              );
+              const localX = ((stick.mx + 1) / 2) * count - lane.viewIndex;
+              const ndcX = localX * 2 - 1;
+              const halfH = tanHalf * (dist - 0.85); // blade plane z=0.85
+              lane.bladePos.set(
+                lane.x + ndcX * halfH * laneAspect,
+                3.35 + stick.mz * halfH,
+              );
             }
           } else {
             // AI blade hunts fruit, sweeping through it; avoids bombs.

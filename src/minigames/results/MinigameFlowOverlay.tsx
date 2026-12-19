@@ -269,7 +269,7 @@ export function MinigameFlowOverlay({
     return (
       <div className="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between pt-safe">
         {standaloneBadgePlayers.map((p) => (
-          <CornerScoreBadge key={p.playerId} participant={p} info={scoreByPlayerId[p.playerId]} raised={phase === 'playing' && humanPlayers.length === 1 && minigame.controlKind !== 'swipe-touch' && minigame.controlKind !== 'card-tap' && minigame.controlKind !== 'rhythm-pads'} />
+          <CornerScoreBadge key={p.playerId} participant={p} info={scoreByPlayerId[p.playerId]} raised={phase === 'playing' && humanPlayers.length === 1 && minigame.controlKind !== 'swipe-touch' && minigame.controlKind !== 'touch-maker' && minigame.controlKind !== 'card-tap' && minigame.controlKind !== 'rhythm-pads'} />
         ))}
 
         {/* Shared info only, small and centered: timer + objective/team score */}
@@ -340,10 +340,12 @@ export function MinigameFlowOverlay({
                 mode={minigame.controlKind === 'button-only' ? 'button' : 'joystick'}
               />
             )}
-            {minigame.controlKind === 'swipe-touch' && (
+            {(minigame.controlKind === 'swipe-touch'
+              || minigame.controlKind === 'touch-maker') && (
               <MultiPlayerSwipeLayer
                 humanPlayers={humanPlayers}
                 onInputChange={onJoystickInput}
+                tapAction={minigame.controlKind === 'touch-maker'}
               />
             )}
             {minigame.controlKind === 'rhythm-pads' && (

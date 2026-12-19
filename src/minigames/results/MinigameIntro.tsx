@@ -133,6 +133,25 @@ function JoystickDiagram({ minigame }: { minigame: MinigameDefinition }) {
   );
 }
 
+function TouchDiagram({ minigame }: { minigame: MinigameDefinition }) {
+  const gestures = minigame.controlKind === 'touch-maker'
+    ? ['🌀 轉圈', '↔️ 搓揉', '👆 點按', '↕️ 上下拖']
+    : ['👆 手指滑動'];
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-1.5 landscape:gap-1 max-w-[230px] mx-auto" aria-hidden="true">
+      {gestures.map((g) => (
+        <span
+          key={g}
+          className="px-2.5 py-2 landscape:px-2 landscape:py-1 rounded-full text-white font-display text-[13px] landscape:text-[11.5px] font-black shadow-md border-2 border-white whitespace-nowrap"
+          style={{ background: `linear-gradient(180deg, ${minigame.accentHex}, ${minigame.secondaryHex})` }}
+        >
+          {g}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 function RhythmDiagram() {
   const pads = [
     { label: '左', color: '#1689FF', rotate: -90 },
@@ -212,6 +231,8 @@ function ControlDiagram({
           <RhythmDiagram />
         ) : minigame.controlKind === 'card-tap' ? (
           <CardDiagram />
+        ) : minigame.controlKind === 'swipe-touch' || minigame.controlKind === 'touch-maker' ? (
+          <TouchDiagram minigame={minigame} />
         ) : (
           <JoystickDiagram minigame={minigame} />
         )}

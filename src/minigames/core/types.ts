@@ -47,7 +47,9 @@ export type MinigameControlKind =
   /** No joystick: one action button per player (e.g. timing drop). */
   | 'button-only'
   /** Swipe anywhere on screen (fruit blade). */
-  | 'swipe-touch';
+  | 'swipe-touch'
+  /** Full touch gestures on own station, no joystick (Dubai Q餅 maker). */
+  | 'touch-maker';
 
 export type MinigameTeamMode = '2v2' | '1v3';
 
