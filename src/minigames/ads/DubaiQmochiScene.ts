@@ -83,12 +83,12 @@ export const createDubaiQmochiScene: MinigameSceneFactory = (options) => {
   });
 
 
-  // ----- Step card: one integrated glass card at the bottom of each
-  // visible split (current step big + gesture + 5-segment progress +
-  // sweet-zone gauge for seal/coat). Replaces the old stack of floating
-  // label sprite / dots / progress bar / gauge above the station, which
-  // collided with the top HUD banner. pointer-events:none so every
-  // touch gesture passes straight through to the game.
+  // ----- Step card: one integrated glass card at the TOP of each
+  // visible split, over the empty white wall above the station
+  // (current step big + gesture + 5-segment progress + sweet-zone
+  // gauge for seal/coat), so it never covers the touch work area
+  // below. pointer-events:none so every touch gesture passes
+  // straight through to the game.
   interface StepCard {
     root: HTMLDivElement;
     icon: HTMLSpanElement;
@@ -113,8 +113,8 @@ export const createDubaiQmochiScene: MinigameSceneFactory = (options) => {
     root.style.cssText = [
       'position:absolute', 'z-index:6', 'pointer-events:none',
       `left:${((lane.viewIndex + 0.5) / count) * 100}%`,
-      'bottom:max(10px,env(safe-area-inset-bottom))',
-      `transform:translateX(-50%) scale(${scale})`, 'transform-origin:bottom center',
+      'top:calc(max(8px,env(safe-area-inset-top)) + 46px)',
+      `transform:translateX(-50%) scale(${scale})`, 'transform-origin:top center',
       `width:min(520px,${94 / count}vw)`, 'box-sizing:border-box',
       'background:rgba(255,251,243,.88)', 'backdrop-filter:blur(12px) saturate(1.4)',
       '-webkit-backdrop-filter:blur(12px) saturate(1.4)',
