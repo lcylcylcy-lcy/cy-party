@@ -20,7 +20,10 @@ export type MinigameId =
   | 'team-soccer'
   | 'team-carry'
   | 'king-hunt'
-  | 'king-stomp';
+  | 'king-stomp'
+  | 'pin-pull'
+  | 'fruit-slice'
+  | 'stack-tower';
 
 export type MinigameCategory =
   | 'all-vs-all'
