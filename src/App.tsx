@@ -27,6 +27,10 @@ import type {
   RhythmLane,
 } from './minigames/core/types';
 import { MinigameManager } from './minigames/manager/MinigameManager';
+import {
+  MinigameArenaBase,
+  type ActorSnapshot,
+} from './minigames/scenes/MinigameArenaBase';
 import { MinigameSystem } from './minigames/MinigameSystem';
 import { MinigameFlowOverlay } from './minigames/results/MinigameFlowOverlay';
 import {
@@ -196,6 +200,16 @@ export default function App() {
   const onlineMatchPendingRef = useRef<MatchState | null>(null);
   const onlineJoystickSentRef = useRef<{ at: number; action: number }>({ at: 0, action: -1 });
   const onlineJoystickTimerRef = useRef<number | null>(null);
+  const onlineHostRelaySentRef = useRef<{ at: number; action: number }>({ at: 0, action: -1 });
+  const onlineHostRelayTimerRef = useRef<number | null>(null);
+  /** Latest authoritative HUD from host; guest merges it over local prediction. */
+  const onlineHostHudRef = useRef<MinigameLiveHudState | null>(null);
+  /** Guest: silence timers that zero a remote player's relayed input. */
+  const onlineRemoteInputTimersRef = useRef<Map<string, number>>(new Map());
+  /** runKey whose scene already got startPlay() (exactly once per minigame). */
+  const minigameStartedKeyRef = useRef<number>(0);
+  /** Guest: host position snapshots, rendered ~120ms behind for interpolation. */
+  const onlineSnapshotBufferRef = useRef<{ at: number; pos: ActorSnapshot }[]>([]);
   const onlineBoardIdRef = useRef<string>('sunny-candy-island');
   const onlineReadyToggleRef = useRef<((kind: 'intro' | 'result') => boolean) | null>(null);
   const isOnlineGuest = () => onlineRef.current?.role === 'guest';
@@ -552,19 +566,21 @@ export default function App() {
                   (pl) => pl.config.slotIndex === onlineRef.current!.mySlot,
                 )?.config.id ?? null)
               : null;
-          // Scene-local participants: on a guest device remote humans have no
-          // local input, so let AI drive their visuals (host result counts).
-          // On the host, disconnected seats are AI-driven too.
+          // Scene-local participants: remote humans stay human on every
+          // device — the host relays everyone's input (minigame-input), so a
+          // guest sees the other players actually move instead of AI fakes.
+          // Only disconnected seats on the host are AI-driven.
           const sceneParticipants = onlineRef.current
             ? minigameSession.participants.map((pp) =>
                 pp.controlType === 'human' &&
-                ((onlineRef.current!.role === 'guest' && pp.playerId !== myOnlineId) ||
-                  (onlineRef.current!.role === 'host' &&
-                    onlineDisconnectedRef.current.has(pp.slotIndex)))
+                onlineRef.current!.role === 'host' &&
+                onlineDisconnectedRef.current.has(pp.slotIndex)
                   ? { ...pp, controlType: 'ai' as const, aiDifficulty: 'normal' as const }
                   : pp,
               )
             : minigameSession.participants;
+          onlineHostHudRef.current = null;
+          onlineSnapshotBufferRef.current = [];
           const handle = entry.createScene({
             container,
             participants: sceneParticipants,
@@ -577,14 +593,34 @@ export default function App() {
                   onlineSessionRef.current?.sendToHost({
                     type: 'action', name: 'minigameCardTap', args: [cardIndex],
                   });
+                } else if (onlineRef.current?.role === 'host' && myOnlineId) {
+                  // Relay so guests flip the same card on their screen.
+                  onlineSessionRef.current?.broadcast({
+                    type: 'minigame-card', cardIndex, playerId: myOnlineId,
+                  });
                 }
               },
               onHudUpdate: (hud) => {
-                if (onlineRef.current?.role === 'guest') return;
+                if (onlineRef.current?.role === 'guest') {
+                  // Local prediction: show our own scene's timer/status
+                  // instantly (no broker round-trip), host scores correct it.
+                  const hostHud = onlineHostHudRef.current;
+                  setMinigameHudState(
+                    hostHud
+                      ? {
+                          ...hud,
+                          scores: hostHud.scores,
+                          eliminatedIds: hostHud.eliminatedIds,
+                          teamScore: hostHud.teamScore,
+                        }
+                      : hud,
+                  );
+                  return;
+                }
                 setMinigameHudState(hud);
                 if (onlineRef.current?.role === 'host') {
                   const now = Date.now();
-                  if (now - onlineHudSentAtRef.current > 150) {
+                  if (now - onlineHudSentAtRef.current > 100) {
                     onlineHudSentAtRef.current = now;
                     onlineSessionRef.current?.broadcast({ type: 'minigame-hud', hud });
                   }
@@ -633,6 +669,16 @@ export default function App() {
             },
           });
           minigameHandleRef.current = handle;
+          // Guest may first see the session already in 'playing' (host's
+          // countdown finished before our copy arrived): start immediately
+          // instead of waiting for a countdown that will never run.
+          if (
+            minigameSession.phase === 'playing' &&
+            minigameStartedKeyRef.current !== minigameSession.runKey
+          ) {
+            minigameStartedKeyRef.current = minigameSession.runKey;
+            handle.startPlay();
+          }
         }
       }
       return;
@@ -845,12 +891,79 @@ export default function App() {
         updateMinigameSession((prev) =>
           prev && prev.phase === 'countdown' ? { ...prev, phase: 'playing' } : prev,
         );
-        minigameHandleRef.current?.startPlay();
+        // Local prediction: start at our own GO, don't wait for the host's
+        // 'playing' broadcast to come back through the broker.
+        if (minigameStartedKeyRef.current !== minigameSession.runKey) {
+          minigameStartedKeyRef.current = minigameSession.runKey;
+          minigameHandleRef.current?.startPlay();
+        }
       }
     }, 640);
 
     return () => window.clearInterval(timer);
   }, [minigameSession?.phase, minigameSession?.runKey, updateMinigameSession]);
+
+  // Authoritative phase correction: if the host's 'playing' arrives before
+  // our local countdown ends (broker race), the countdown interval above is
+  // cleaned up — this guarantees startPlay() still fires exactly once.
+  // (Previously that race left the guest scene frozen for the whole game.)
+  useEffect(() => {
+    if (!minigameSession || minigameSession.phase !== 'playing') return;
+    if (minigameStartedKeyRef.current === minigameSession.runKey) return;
+    if (!minigameHandleRef.current) return;
+    minigameStartedKeyRef.current = minigameSession.runKey;
+    minigameHandleRef.current.startPlay();
+  }, [minigameSession?.phase, minigameSession?.runKey]);
+
+  // Online minigame position sync: host broadcasts actor snapshots at 10Hz;
+  // guests render remote players ~120ms behind, interpolating between the
+  // two bracketing snapshots so 10Hz updates look smooth. Own player is
+  // pure local prediction (never corrected), scores stay host-authoritative.
+  useEffect(() => {
+    if (!minigameSession || minigameSession.phase !== 'playing') return;
+    const online = onlineRef.current;
+    if (!online) return;
+    if (online.role === 'host') {
+      const timer = window.setInterval(() => {
+        const arena = MinigameArenaBase.active;
+        if (arena) {
+          onlineSessionRef.current?.broadcast({
+            type: 'minigame-pos',
+            pos: arena.snapshotActors(),
+          });
+        }
+      }, 100);
+      return () => window.clearInterval(timer);
+    }
+    const timer = window.setInterval(() => {
+      const arena = MinigameArenaBase.active;
+      const buffer = onlineSnapshotBufferRef.current;
+      if (!arena || buffer.length === 0) return;
+      const renderAt = Date.now() - 120;
+      while (buffer.length > 2 && buffer[1].at <= renderAt) buffer.shift();
+      const [a, b] = buffer;
+      let target: ActorSnapshot = a.pos;
+      if (b && b.at > a.at && renderAt > a.at) {
+        const t = Math.min(1, (renderAt - a.at) / (b.at - a.at));
+        target = {};
+        for (const pid of Object.keys(b.pos)) {
+          const pa = a.pos[pid] ?? b.pos[pid];
+          const pb = b.pos[pid];
+          target[pid] = [
+            pa[0] + (pb[0] - pa[0]) * t,
+            pa[1] + (pb[1] - pa[1]) * t,
+            pa[2] + (pb[2] - pa[2]) * t,
+            pb[3],
+          ];
+        }
+      }
+      const myId = matchRef.current?.players.find(
+        (pl) => pl.config.slotIndex === online.mySlot,
+      )?.config.id;
+      arena.applyRemoteSnapshot(target, myId ?? null, 0.55);
+    }, 33);
+    return () => window.clearInterval(timer);
+  }, [minigameSession?.phase, minigameSession?.runKey]);
 
   // Sync 3D Multi-Character Lobby state & raycast selection whenever in player-setup
   useEffect(() => {
@@ -2796,7 +2909,12 @@ export default function App() {
         const sender = minigameSessionRef.current?.participants.find(
           (pp) => pp.slotIndex === senderSlot,
         );
-        if (sender) minigameHandleRef.current?.tapCard?.(args[0] as number, sender.playerId);
+        if (sender) {
+          minigameHandleRef.current?.tapCard?.(args[0] as number, sender.playerId);
+          onlineSessionRef.current?.broadcast({
+            type: 'minigame-card', cardIndex: args[0] as number, playerId: sender.playerId,
+          });
+        }
         break;
       }
       case 'confirmMinigameHandoff': handleConfirmMinigameHandoff(); break;
@@ -2809,6 +2927,11 @@ export default function App() {
         );
         if (sender && sender.playerId === args[0]) {
           handleMinigameJoystick(args[0] as string, args[1] as MinigameControlInput);
+          // Relay to the other guests so everyone sees this player move
+          // (their local sim + host position snapshots smooth it out).
+          onlineSessionRef.current?.broadcast({
+            type: 'minigame-input', playerId: args[0] as string, input: args[1],
+          });
         }
         break;
       }
@@ -2818,6 +2941,9 @@ export default function App() {
         );
         if (sender && sender.playerId === args[0]) {
           handleMinigameRhythmPad(args[0] as string, args[1] as RhythmLane);
+          onlineSessionRef.current?.broadcast({
+            type: 'minigame-rhythm', playerId: args[0] as string, lane: args[1],
+          });
         }
         break;
       }
@@ -3092,12 +3218,84 @@ export default function App() {
         setMatch(state);
         break;
       }
-      case 'minigame-session':
-        updateMinigameSession(msg.session as ActiveMinigameSession | null);
+      case 'minigame-session': {
+        const incoming = msg.session as ActiveMinigameSession | null;
+        const current = minigameSessionRef.current;
+        if (incoming && current && incoming.runKey === current.runKey) {
+          // Never regress phase for the same minigame: our local countdown
+          // prediction may already be 'playing' when a delayed host
+          // 'countdown' tick arrives — applying it would restart/freeze us.
+          const rank: Record<string, number> = {
+            selecting: 0, 'cover-intro': 1, countdown: 2, playing: 3, handoff: 3, result: 4,
+          };
+          if ((rank[incoming.phase] ?? 0) < (rank[current.phase] ?? 0)) break;
+          if (incoming.phase === 'countdown' && current.phase === 'countdown') {
+            incoming.countdownValue = Math.min(incoming.countdownValue, current.countdownValue);
+          }
+        }
+        updateMinigameSession(incoming);
         break;
-      case 'minigame-hud':
-        setMinigameHudState(msg.hud as MinigameLiveHudState);
+      }
+      case 'minigame-hud': {
+        const hud = msg.hud as MinigameLiveHudState;
+        onlineHostHudRef.current = hud;
+        // Host scores correct us; keep the smoother local timer.
+        setMinigameHudState((prev) => ({
+          ...hud,
+          timeRemainingSec: Math.min(prev.timeRemainingSec, hud.timeRemainingSec),
+          statusTag: prev.statusTag ?? hud.statusTag,
+          objectiveLabel: prev.objectiveLabel ?? hud.objectiveLabel,
+        }));
         break;
+      }
+      case 'minigame-input': {
+        const playerId = msg.playerId as string;
+        const input = msg.input as MinigameControlInput;
+        const myId = matchRef.current?.players.find(
+          (pl) => pl.config.slotIndex === online.mySlot,
+        )?.config.id;
+        if (!playerId || playerId === myId) break;
+        handleMinigameJoystick(playerId, input);
+        // If their stream stops (disconnect), don't run forever.
+        const timers = onlineRemoteInputTimersRef.current;
+        const old = timers.get(playerId);
+        if (old) window.clearTimeout(old);
+        timers.set(
+          playerId,
+          window.setTimeout(() => {
+            handleMinigameJoystick(playerId, {
+              moveX: 0, moveY: 0, actionTriggerCount: input.actionTriggerCount,
+            });
+          }, 700),
+        );
+        break;
+      }
+      case 'minigame-rhythm': {
+        const playerId = msg.playerId as string;
+        const myId = matchRef.current?.players.find(
+          (pl) => pl.config.slotIndex === online.mySlot,
+        )?.config.id;
+        if (playerId && playerId !== myId) {
+          handleMinigameRhythmPad(playerId, msg.lane as RhythmLane);
+        }
+        break;
+      }
+      case 'minigame-card': {
+        const playerId = msg.playerId as string;
+        const myId = matchRef.current?.players.find(
+          (pl) => pl.config.slotIndex === online.mySlot,
+        )?.config.id;
+        if (playerId && playerId !== myId) {
+          minigameHandleRef.current?.tapCard?.(msg.cardIndex as number, playerId);
+        }
+        break;
+      }
+      case 'minigame-pos': {
+        const buffer = onlineSnapshotBufferRef.current;
+        buffer.push({ at: Date.now(), pos: msg.pos as ActorSnapshot });
+        if (buffer.length > 12) buffer.splice(0, buffer.length - 12);
+        break;
+      }
       case 'host-left':
         setOnlineNotice('房主已離開，房間結束');
         break;
@@ -3560,7 +3758,31 @@ export default function App() {
               )?.config.id;
               if (playerId !== myId) return; // never drive someone else
             }
+            // Local prediction first: own character moves this frame, the
+            // network copy is only for the host/other guests to catch up.
             handleMinigameJoystick(playerId, input);
+            if (online?.role === 'host') {
+              const relay = () => {
+                onlineHostRelaySentRef.current = {
+                  at: Date.now(), action: input.actionTriggerCount,
+                };
+                onlineSessionRef.current?.broadcast({
+                  type: 'minigame-input', playerId, input,
+                });
+              };
+              const now = Date.now();
+              const actionChanged = input.actionTriggerCount !== onlineHostRelaySentRef.current.action;
+              const released = input.moveX === 0 && input.moveY === 0;
+              if (onlineHostRelayTimerRef.current !== null) {
+                window.clearTimeout(onlineHostRelayTimerRef.current);
+                onlineHostRelayTimerRef.current = null;
+              }
+              if (actionChanged || released || now - onlineHostRelaySentRef.current.at >= 33) {
+                relay();
+              } else {
+                onlineHostRelayTimerRef.current = window.setTimeout(relay, 40);
+              }
+            }
             if (online?.role === 'guest') {
               const send = () => {
                 onlineJoystickSentRef.current = {
@@ -3577,11 +3799,11 @@ export default function App() {
                 window.clearTimeout(onlineJoystickTimerRef.current);
                 onlineJoystickTimerRef.current = null;
               }
-              if (actionChanged || released || now - onlineJoystickSentRef.current.at >= 50) {
+              if (actionChanged || released || now - onlineJoystickSentRef.current.at >= 33) {
                 send();
               } else {
                 // Trailing send so the final stick position always lands.
-                onlineJoystickTimerRef.current = window.setTimeout(send, 55);
+                onlineJoystickTimerRef.current = window.setTimeout(send, 40);
               }
             }
           }}
@@ -3597,6 +3819,10 @@ export default function App() {
             if (onlineRef.current?.role === 'guest') {
               onlineSessionRef.current?.sendToHost({
                 type: 'action', name: 'minigameRhythmPad', args: [playerId, lane],
+              });
+            } else if (onlineRef.current?.role === 'host') {
+              onlineSessionRef.current?.broadcast({
+                type: 'minigame-rhythm', playerId, lane,
               });
             }
           }}
