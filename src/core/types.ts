@@ -27,7 +27,8 @@ export type CharacterAnimationId =
   | 'use-item'
   | 'shop'
   | 'teleport'
-  | 'fall';
+  | 'fall'
+  | 'sit';
 
 export interface AnimationMeta {
   id: CharacterAnimationId;
