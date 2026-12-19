@@ -46,6 +46,10 @@ export class SceneManager {
     this.stage?.setLobbyPlayers(players, selectedIndex);
   }
 
+  setOnlineRoomPlayers(players: PlayerConfig[], readySlots: boolean[] = []): void {
+    this.stage?.setOnlineRoomPlayers(players, readySlots);
+  }
+
   setOnSelectLobbyPlayer(cb: ((slotIndex: number) => void) | null): void {
     this.stage?.setOnSelectLobbyPlayer(cb);
   }
