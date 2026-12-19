@@ -69,7 +69,13 @@ export function OnlineLobbyScreen({
   };
 
   return (
-    <div className="pointer-events-auto w-full max-w-md mx-auto game-panel rounded-[28px] p-4 sm:p-5 max-h-full overflow-y-auto">
+    <div
+      className="pointer-events-auto w-full max-w-md landscape:max-w-[392px] mx-auto game-panel rounded-[28px] p-4 sm:p-5 landscape:p-4 max-h-full overflow-y-auto backdrop-blur-md"
+      style={{
+        background:
+          'linear-gradient(180deg, rgba(255,255,255,0.9) 0%, rgba(246,249,255,0.84) 100%)',
+      }}
+    >
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-display text-xl font-extrabold text-[#172554]">連線對戰</h2>
         <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-[#FFB800]/20 text-[#92400E]">

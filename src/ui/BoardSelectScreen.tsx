@@ -1,4 +1,4 @@
-import { Cloud, Cog, Compass, Lock, Moon, Shuffle, Sparkles, Unlock, Waves } from 'lucide-react';
+import { Cloud, Cog, Compass, Moon, Shuffle, Sparkles, Waves } from 'lucide-react';
 import { BoardRegistry } from '../board/BoardRegistry';
 import type { BoardDifficulty, BoardFeatureTag } from '../board/types';
 import {
@@ -62,7 +62,7 @@ function renderFeatureIcon(icon: BoardFeatureTag['icon']) {
 export function BoardSelectScreen({
   inspectedBoardId,
   selectedRulesBoardId,
-  progression,
+  progression: _progression,
   onInspectBoard,
   onSelectCameraPreset,
   onConfirmBoardToSetup,
@@ -72,16 +72,8 @@ export function BoardSelectScreen({
   const configs = BoardRegistry.getAllConfigs();
   const activeConfig =
     configs.find((c) => c.id === inspectedBoardId) ?? configs[0];
-  const activeUnlock = BoardProgressionService.getBoardUnlockStatus(
-    activeConfig.id,
-    progression,
-  );
-
   const handlePickRandom = () => {
-    const picked = BoardProgressionService.pickRandomUnlockedBoardId(
-      inspectedBoardId,
-      progression,
-    );
+    const picked = BoardProgressionService.pickRandomUnlockedBoardId(inspectedBoardId);
     onPlaySfx('confirm');
     onInspectBoard(picked);
   };
@@ -146,16 +138,12 @@ export function BoardSelectScreen({
               </h2>
             </div>
             <span className="text-[13px] font-extrabold text-slate-500 tabular-nums">
-              {progression.unlockedBoardIds.length}/{configs.length}
+              {configs.length} 張 · 全部開放
             </span>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
             {configs.map((cfg) => {
-              const unlock = BoardProgressionService.getBoardUnlockStatus(
-                cfg.id,
-                progression,
-              );
               const isInspected = cfg.id === activeConfig.id;
               const isRulesSelected = cfg.id === selectedRulesBoardId;
 
@@ -182,36 +170,32 @@ export function BoardSelectScreen({
                       style={{ backgroundColor: cfg.themeColor }}
                     />
                     <span
-                      className={`px-1.5 py-0.5 rounded-md text-[11px] font-extrabold whitespace-nowrap ${DIFFICULTY_STYLES[cfg.difficulty]}`}
+                      className={`px-1 py-0.5 rounded-md text-[10px] font-extrabold whitespace-nowrap ${DIFFICULTY_STYLES[cfg.difficulty]}`}
                     >
                       {cfg.difficultyLabel}
                     </span>
                   </div>
 
                   <div className="min-w-0">
-                    <div className="font-display text-sm font-extrabold text-[#0f172a] truncate">
+                    <div className="font-display text-[13px] leading-tight font-extrabold text-[#0f172a] break-words min-h-[2.2em]">
                       {cfg.name}
                     </div>
-                    <div className="text-[11px] font-bold text-slate-500 tabular-nums mt-0.5">
-                      {cfg.tileCount} 格 · 固定 {cfg.fixedRounds} 輪
+                    <div className="text-[11px] leading-snug font-bold text-slate-500 tabular-nums mt-0.5">
+                      {cfg.tileCount} 格
+                      <br />
+                      固定 {cfg.fixedRounds} 輪
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between gap-1 pt-0.5">
-                    {!unlock.unlocked ? (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-rose-600">
-                        <Lock className="w-3 h-3 shrink-0" />
-                        <span className="truncate">{unlock.progressText}</span>
-                      </span>
-                    ) : isRulesSelected ? (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-emerald-700">
+                  <div className="flex items-center gap-1 pt-0.5 min-h-[18px]">
+                    {isRulesSelected ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-emerald-700 whitespace-nowrap">
                         <CheckBadgeIcon3D className="w-3.5 h-3.5 shrink-0" />
                         <span>已選用</span>
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-sky-700">
-                        <Unlock className="w-3 h-3 shrink-0" />
-                        <span>已解鎖</span>
+                      <span className="text-[11px] font-bold text-slate-400 tabular-nums whitespace-nowrap">
+                        起始 {cfg.startingCoins} 金幣
                       </span>
                     )}
                   </div>
@@ -221,30 +205,51 @@ export function BoardSelectScreen({
           </div>
         </div>
 
-        {/* Right/Bottom: Concise Inspected Board Card & CTA */}
-        <div className="md:col-span-5 game-panel rounded-[28px] p-3.5 landscape:p-3 flex flex-col gap-2.5 landscape:gap-2 min-h-0">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-              <h3 className="font-display text-base sm:text-lg font-extrabold text-[#0f172a] truncate">
-                {activeConfig.name}
-              </h3>
-              <span
-                className={`px-2 py-0.5 rounded-lg text-[11px] font-extrabold shrink-0 ${DIFFICULTY_STYLES[activeConfig.difficulty]}`}
-              >
-                {activeConfig.difficultyLabel}
-              </span>
+        {/* Right/Bottom: Inspected board details & CTA (all maps open) */}
+        <div className="md:col-span-5 game-panel rounded-[28px] p-3.5 landscape:p-3 flex flex-col gap-2 landscape:gap-1.5 min-h-0">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span
+                  className="w-3 h-3 rounded-full shrink-0"
+                  style={{ backgroundColor: activeConfig.themeColor }}
+                />
+                <h3 className="font-display text-base sm:text-lg leading-tight font-extrabold text-[#0f172a]">
+                  {activeConfig.name}
+                </h3>
+                <span
+                  className={`px-2 py-0.5 rounded-lg text-[11px] font-extrabold shrink-0 ${DIFFICULTY_STYLES[activeConfig.difficulty]}`}
+                >
+                  {activeConfig.difficultyLabel}
+                </span>
+              </div>
+              <p className="text-[11px] font-bold text-slate-400 mt-0.5">
+                {activeConfig.subtitle}
+              </p>
             </div>
-            <span className="px-2.5 py-1 rounded-xl bg-slate-100 text-[13px] font-extrabold text-[#0f172a] tabular-nums shrink-0">
-              {activeConfig.tileCount} 格 · 固定 {activeConfig.fixedRounds} 輪
-            </span>
+          </div>
+
+          {/* Fixed rules at a glance */}
+          <div className="grid grid-cols-4 gap-1.5 text-center">
+            {[
+              { label: '格子', value: `${activeConfig.tileCount}` },
+              { label: '固定輪數', value: `${activeConfig.fixedRounds} 輪` },
+              { label: '起始金幣', value: `${activeConfig.startingCoins}` },
+              { label: '星星價格', value: `${activeConfig.starPrice}` },
+            ].map((stat) => (
+              <div key={stat.label} className="game-card-soft rounded-xl px-1 py-1.5 landscape:py-1">
+                <div className="text-[13px] font-extrabold text-[#0f172a] tabular-nums leading-tight">
+                  {stat.value}
+                </div>
+                <div className="text-[10px] font-bold text-slate-400 leading-tight">
+                  {stat.label}
+                </div>
+              </div>
+            ))}
           </div>
 
           <p className="text-xs landscape:text-[11px] font-bold text-slate-500 leading-snug">
             {activeConfig.mechanicSummary}
-          </p>
-          <p className="text-xs landscape:text-[11px] font-extrabold text-slate-600 tabular-nums leading-snug">
-            固定規則：{activeConfig.fixedRounds} 輪 · 起始 {activeConfig.startingCoins} 金幣 ·
-            星星 {activeConfig.starPrice} 金幣
           </p>
 
           {/* Feature Icons */}
@@ -252,7 +257,7 @@ export function BoardSelectScreen({
             {activeConfig.features.map((feat) => (
               <span
                 key={feat.label}
-                className="game-card-soft inline-flex items-center gap-1 px-2.5 landscape:px-2 py-1 landscape:py-0.5 rounded-xl text-[13px] font-extrabold text-[#0f172a]"
+                className="game-card-soft inline-flex items-center gap-1 px-2.5 landscape:px-2 py-1 landscape:py-0.5 rounded-xl text-[13px] landscape:text-[12px] font-extrabold text-[#0f172a] whitespace-nowrap"
               >
                 {renderFeatureIcon(feat.icon)}
                 <span>{feat.label}</span>
@@ -260,36 +265,17 @@ export function BoardSelectScreen({
             ))}
           </div>
 
-          {/* Lock Progress or Launch Button */}
-          {activeUnlock.unlocked ? (
-            <button
-              type="button"
-              onClick={() => {
-                onPlaySfx('confirm');
-                onConfirmBoardToSetup(activeConfig.id);
-              }}
-              className="game-btn game-btn-coral w-full min-h-[48px] landscape:min-h-[44px] rounded-2xl font-display text-base font-extrabold flex items-center justify-center gap-2 cursor-pointer px-3 mt-auto shrink-0"
-            >
-              <PlayBadgeIcon3D className="w-5 h-5 shrink-0" />
-              <span>選用「{activeConfig.name}」</span>
-            </button>
-          ) : (
-            <div className="p-2.5 rounded-2xl bg-rose-50/90 space-y-1.5 mt-auto shrink-0">
-              <div className="flex items-center justify-between text-[13px] font-extrabold text-rose-700">
-                <span className="flex items-center gap-1">
-                  <Lock className="w-3.5 h-3.5 shrink-0" />
-                  <span>未解鎖</span>
-                </span>
-                <span className="tabular-nums">{activeUnlock.progressText}</span>
-              </div>
-              <div className="w-full h-2 rounded-full bg-rose-100 overflow-hidden">
-                <div
-                  className="h-full bg-rose-500 transition-all"
-                  style={{ width: `${Math.round(activeUnlock.progressRatio * 100)}%` }}
-                />
-              </div>
-            </div>
-          )}
+          <button
+            type="button"
+            onClick={() => {
+              onPlaySfx('confirm');
+              onConfirmBoardToSetup(activeConfig.id);
+            }}
+            className="game-btn game-btn-coral w-full min-h-[48px] landscape:min-h-[44px] rounded-2xl font-display text-base font-extrabold flex items-center justify-center gap-2 cursor-pointer px-3 mt-auto shrink-0"
+          >
+            <PlayBadgeIcon3D className="w-5 h-5 shrink-0" />
+            <span>選用「{activeConfig.name}」</span>
+          </button>
         </div>
       </div>
     </div>
