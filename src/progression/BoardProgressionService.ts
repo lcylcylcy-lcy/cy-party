@@ -1,5 +1,4 @@
 import { BoardRegistry } from '../board/BoardRegistry';
-import type { BoardUnlockCondition } from '../board/types';
 import type { MatchState } from '../core/MatchEngine';
 import type { GameRecordEntry } from '../core/types';
 import type { MinigameId } from '../minigames/core/types';
@@ -43,7 +42,7 @@ export const PARTY_ACHIEVEMENTS: PartyAchievementDefinition[] = [
     id: 'first-party',
     title: '派對啟程！',
     description: '完成第 1 場派對島嶼對局',
-    rewardHint: '解鎖「神秘糖果工廠」棋盤',
+    rewardHint: '派對啟程紀念徽章',
     targetValue: 1,
     metric: 'matches',
   },
@@ -51,7 +50,7 @@ export const PARTY_ACHIEVEMENTS: PartyAchievementDefinition[] = [
     id: 'minigame-champ',
     title: '小遊戲新星',
     description: '在派對或試玩中贏得 1 次小遊戲',
-    rewardHint: '解鎖「神秘糖果工廠」棋盤',
+    rewardHint: '小遊戲新星紀念徽章',
     targetValue: 1,
     metric: 'minigameWins',
   },
@@ -59,7 +58,7 @@ export const PARTY_ACHIEVEMENTS: PartyAchievementDefinition[] = [
     id: 'star-hunter',
     title: '閃亮摘星手',
     description: '在派對對局中累積獲得 2 顆星星',
-    rewardHint: '解鎖「海底珍珠王國」棋盤',
+    rewardHint: '閃亮摘星手紀念徽章',
     targetValue: 2,
     metric: 'stars',
   },
@@ -74,9 +73,8 @@ export const PARTY_ACHIEVEMENTS: PartyAchievementDefinition[] = [
 ];
 
 function createDefaultProgression(): PlayerProgressionData {
-  const defaultUnlocked = BoardRegistry.getAllConfigs()
-    .filter((cfg) => cfg.unlockCondition.unlockedByDefault)
-    .map((cfg) => cfg.id);
+  // All maps are open to everyone (no unlock gating).
+  const defaultUnlocked = BoardRegistry.getAllConfigs().map((cfg) => cfg.id);
 
   return {
     matchesCompleted: 0,
@@ -86,64 +84,6 @@ function createDefaultProgression(): PlayerProgressionData {
     unlockedBoardIds: defaultUnlocked,
     unlockedAchievementIds: [],
     lastUpdatedAt: new Date().toISOString(),
-  };
-}
-
-function evaluateUnlockCondition(
-  cond: BoardUnlockCondition,
-  data: PlayerProgressionData,
-): { unlocked: boolean; progressText: string; progressRatio: number } {
-  if (cond.unlockedByDefault || data.unlockedBoardIds.includes(cond.id)) {
-    return { unlocked: true, progressText: '已解鎖', progressRatio: 1 };
-  }
-
-  const checks: { current: number; target: number; unit: string }[] = [];
-  if (typeof cond.minMatchesCompleted === 'number') {
-    checks.push({
-      current: data.matchesCompleted,
-      target: cond.minMatchesCompleted,
-      unit: '場對局',
-    });
-  }
-  if (typeof cond.minMinigameWins === 'number') {
-    checks.push({
-      current: data.minigamesWonTotal,
-      target: cond.minMinigameWins,
-      unit: '勝小遊戲',
-    });
-  }
-  if (typeof cond.minTotalStars === 'number') {
-    checks.push({
-      current: data.starsEarnedTotal,
-      target: cond.minTotalStars,
-      unit: '顆星星',
-    });
-  }
-  if (typeof cond.minUniqueBoardsPlayed === 'number') {
-    checks.push({
-      current: data.boardsCompletedIds.length,
-      target: cond.minUniqueBoardsPlayed,
-      unit: '張地圖',
-    });
-  }
-
-  const unlocked = checks.some((c) => c.current >= c.target);
-  if (unlocked) {
-    return { unlocked: true, progressText: '已達成條件', progressRatio: 1 };
-  }
-
-  const best = checks
-    .map((c) => ({ ...c, ratio: c.target > 0 ? Math.min(1, c.current / c.target) : 0 }))
-    .sort((a, b) => b.ratio - a.ratio)[0];
-
-  if (!best) {
-    return { unlocked: false, progressText: cond.requirementLabel, progressRatio: 0 };
-  }
-
-  return {
-    unlocked: false,
-    progressText: `${best.current}/${best.target} ${best.unit}`,
-    progressRatio: best.ratio,
   };
 }
 
@@ -200,20 +140,10 @@ export class BoardProgressionService {
   }
 
   static recomputeUnlocks(data: PlayerProgressionData): PlayerProgressionData {
-    const unlockedBoards = new Set<string>(data.unlockedBoardIds);
-    for (const cfg of BoardRegistry.getAllConfigs()) {
-      if (cfg.unlockCondition.unlockedByDefault) {
-        unlockedBoards.add(cfg.id);
-        continue;
-      }
-      const status = evaluateUnlockCondition(cfg.unlockCondition, {
-        ...data,
-        unlockedBoardIds: Array.from(unlockedBoards),
-      });
-      if (status.unlocked) {
-        unlockedBoards.add(cfg.id);
-      }
-    }
+    // All maps are open: every board counts as unlocked, including old saves.
+    const unlockedBoards = new Set<string>(
+      BoardRegistry.getAllConfigs().map((cfg) => cfg.id),
+    );
 
     const unlockedAch = new Set<string>(data.unlockedAchievementIds);
     for (const ach of PARTY_ACHIEVEMENTS) {
@@ -294,35 +224,21 @@ export class BoardProgressionService {
     };
   }
 
-  static isBoardUnlocked(boardId: string, data?: PlayerProgressionData): boolean {
-    const prog = data ?? BoardProgressionService.loadProgression();
-    if (prog.unlockedBoardIds.includes(boardId)) return true;
-    const cfg = BoardRegistry.getConfig(boardId);
-    return cfg.unlockCondition.unlockedByDefault;
+  static isBoardUnlocked(_boardId: string, _data?: PlayerProgressionData): boolean {
+    return true;
   }
 
   static getBoardUnlockStatus(
     boardId: string,
-    data?: PlayerProgressionData,
+    _data?: PlayerProgressionData,
   ): BoardUnlockStatus {
-    const prog = data ?? BoardProgressionService.loadProgression();
     const cfg = BoardRegistry.getConfig(boardId);
-    if (prog.unlockedBoardIds.includes(boardId) || cfg.unlockCondition.unlockedByDefault) {
-      return {
-        boardId,
-        unlocked: true,
-        requirementLabel: cfg.unlockCondition.requirementLabel,
-        progressText: '已解鎖',
-        progressRatio: 1,
-      };
-    }
-    const evalRes = evaluateUnlockCondition(cfg.unlockCondition, prog);
     return {
       boardId,
-      unlocked: evalRes.unlocked,
+      unlocked: true,
       requirementLabel: cfg.unlockCondition.requirementLabel,
-      progressText: evalRes.progressText,
-      progressRatio: evalRes.progressRatio,
+      progressText: '全部開放',
+      progressRatio: 1,
     };
   }
 
@@ -343,10 +259,8 @@ export class BoardProgressionService {
     excludeId?: string,
     data?: PlayerProgressionData,
   ): string {
-    const prog = data ?? BoardProgressionService.loadProgression();
-    const unlocked = BoardRegistry.getAllConfigs()
-      .filter((cfg) => BoardProgressionService.isBoardUnlocked(cfg.id, prog))
-      .map((cfg) => cfg.id);
+    void data;
+    const unlocked = BoardRegistry.getAllConfigs().map((cfg) => cfg.id);
     const pool = unlocked.filter((id) => id !== excludeId);
     const targetPool = pool.length > 0 ? pool : unlocked;
     return targetPool[Math.floor(Math.random() * targetPool.length)] ?? 'sunny-candy-island';

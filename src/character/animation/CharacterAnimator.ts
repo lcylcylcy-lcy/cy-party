@@ -244,6 +244,35 @@ export class CharacterAnimator {
         break;
       }
 
+      case 'sit': {
+        // Seated on a chair/sofa: hips lowered onto the seat, thighs
+        // forward, shins hanging with a gentle alternating foot swing,
+        // hands resting toward the knees.
+        const breath = Math.sin(t * 2.1);
+        const swing = Math.sin(t * 1.7);
+        p.hipsPos[1] = 0.37 + breath * 0.006;
+        p.hipsRot[2] = Math.sin(t * 0.9) * 0.02;
+        p.torsoRot[0] = 0.06 + breath * 0.02;
+        p.torsoRot[1] = Math.sin(t * 0.7) * 0.05;
+        p.headRot[0] = -0.03 + Math.sin(t * 1.6) * 0.03;
+        p.headRot[1] = Math.sin(t * 0.8) * 0.14;
+        p.lShoulderRot[0] = -0.52;
+        p.lShoulderRot[2] = -0.3;
+        p.lElbowRot[0] = -0.35;
+        p.rShoulderRot[0] = -0.52;
+        p.rShoulderRot[2] = 0.3;
+        p.rElbowRot[0] = -0.35;
+        p.lHipRot[0] = -1.32;
+        p.lHipRot[2] = -0.07;
+        p.lKneeRot[0] = 1.28 + swing * 0.14;
+        p.lAnkleRot[0] = -0.1 - swing * 0.1;
+        p.rHipRot[0] = -1.32;
+        p.rHipRot[2] = 0.07;
+        p.rKneeRot[0] = 1.28 - swing * 0.14;
+        p.rAnkleRot[0] = -0.1 + swing * 0.1;
+        break;
+      }
+
       case 'walk': {
         const w = t * 6.4;
         const swing = Math.sin(w);

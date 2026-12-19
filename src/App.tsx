@@ -80,6 +80,10 @@ import {
   OnlineLobbyScreen,
   type OnlineLobbyState,
 } from './ui/OnlineLobbyScreen';
+import {
+  OnlineChatDanmaku,
+  type ChatDanmakuItem,
+} from './ui/OnlineChatDanmaku';
 
 export default function App() {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
@@ -162,6 +166,11 @@ export default function App() {
   // --- Online prototype (host-authoritative, PeerJS) ---
   const [onlineLobby, setOnlineLobby] = useState<OnlineLobbyState | null>(null);
   const [onlineNotice, setOnlineNotice] = useState<string | null>(null);
+  const [chatDanmaku, setChatDanmaku] = useState<ChatDanmakuItem[]>([]);
+  const chatLaneRef = useRef(0);
+  const chatSeenIdsRef = useRef<Set<string>>(new Set());
+  const chatLastSentAtRef = useRef(0);
+  const chatLastBySlotRef = useRef<Map<number, number>>(new Map());
   const onlineSessionRef = useRef<OnlineSession | null>(null);
   const onlineRef = useRef<{
     role: 'host' | 'guest';
@@ -854,6 +863,19 @@ export default function App() {
       manager.setOnSelectLobbyPlayer(null);
     }
   }, [screen, players, selectedSlotIndex]);
+
+  // Sync 3D online room: seated players with synced cosmetics/nameplates.
+  useEffect(() => {
+    const manager = sceneManagerRef.current;
+    if (!manager || screen !== 'online') return;
+    const roomPlayers =
+      onlineLobby && onlineLobby.players.length > 0
+        ? onlineLobby.players
+        : players[0]
+          ? [{ ...players[0], slotIndex: 0 }]
+          : [];
+    manager.setOnlineRoomPlayers(roomPlayers, onlineLobby?.readySlots ?? [true]);
+  }, [screen, onlineLobby, players]);
 
   // Cleanup everything on App unmount
   useEffect(() => {
@@ -2793,6 +2815,52 @@ export default function App() {
     }
   };
 
+
+  // --- Online chat danmaku ---
+  const pushChatDanmaku = (item: Omit<ChatDanmakuItem, 'lane' | 'durationSec'>) => {
+    if (chatSeenIdsRef.current.has(item.id)) return;
+    chatSeenIdsRef.current.add(item.id);
+    if (chatSeenIdsRef.current.size > 200) {
+      chatSeenIdsRef.current = new Set([...chatSeenIdsRef.current].slice(-100));
+    }
+    const lane = chatLaneRef.current % 6;
+    chatLaneRef.current += 1;
+    const durationSec = Math.min(12, 7 + item.text.length * 0.18);
+    setChatDanmaku((prev) => [...prev.slice(-23), { ...item, lane, durationSec }]);
+    window.setTimeout(() => {
+      setChatDanmaku((prev) => prev.filter((d) => d.id !== item.id));
+    }, durationSec * 1000 + 300);
+  };
+
+  const onlineChatIdentity = (slot: number): { name: string; colorHex: string } => {
+    const fromMatch = matchRef.current?.players.find(
+      (pl) => pl.config.slotIndex === slot,
+    )?.config;
+    const cfg = fromMatch ?? onlineHostPlayersRef.current[slot] ?? players[slot];
+    return {
+      name: cfg?.name ?? `P${slot + 1}`,
+      colorHex: cfg?.colorHex ?? '#FF2E54',
+    };
+  };
+
+  const sendOnlineChat = (rawText: string) => {
+    const online = onlineRef.current;
+    const session = onlineSessionRef.current;
+    const text = rawText.trim().slice(0, 60);
+    if (!online || !session || !text || online.mySlot < 0) return;
+    const now = Date.now();
+    if (now - chatLastSentAtRef.current < 600) return;
+    chatLastSentAtRef.current = now;
+    const id = `${online.mySlot}-${now}-${Math.random().toString(36).slice(2, 7)}`;
+    const identity = onlineChatIdentity(online.mySlot);
+    pushChatDanmaku({ id, slot: online.mySlot, ...identity, text });
+    if (online.role === 'host') {
+      session.broadcast({ type: 'chat', id, slot: 0, ...identity, text });
+    } else {
+      session.sendToHost({ type: 'chat', id, text });
+    }
+  };
+
   const handleOnlineMessage = (peerId: string, msg: OnlineMessage) => {
     const online = onlineRef.current;
     if (!online) return;
@@ -2863,6 +2931,18 @@ export default function App() {
           idx === slot ? Boolean(msg.ready) : r,
         );
         broadcastLobby();
+      } else if (msg.type === 'chat') {
+        const slot = onlinePeerSlotRef.current.get(peerId);
+        if (slot === undefined) return;
+        const text = String(msg.text ?? '').trim().slice(0, 60);
+        if (!text) return;
+        const now = Date.now();
+        if (now - (chatLastBySlotRef.current.get(slot) ?? 0) < 500) return;
+        chatLastBySlotRef.current.set(slot, now);
+        const identity = onlineChatIdentity(slot);
+        const id = String(msg.id ?? `${slot}-${now}`);
+        pushChatDanmaku({ id, slot, ...identity, text });
+        onlineSessionRef.current?.broadcast({ type: 'chat', id, slot, ...identity, text });
       } else if (msg.type === 'action') {
         const slot = onlinePeerSlotRef.current.get(peerId);
         if (slot === undefined) return;
@@ -2887,6 +2967,15 @@ export default function App() {
         });
         break;
       }
+      case 'chat':
+        pushChatDanmaku({
+          id: String(msg.id ?? `${msg.slot}-${Date.now()}`),
+          slot: typeof msg.slot === 'number' ? msg.slot : 0,
+          name: String(msg.name ?? '玩家'),
+          colorHex: String(msg.colorHex ?? '#FF2E54'),
+          text: String(msg.text ?? '').slice(0, 60),
+        });
+        break;
       case 'notice':
         setOnlineNotice(msg.message as string);
         break;
@@ -3051,6 +3140,8 @@ export default function App() {
     onlineDisconnectedRef.current = new Set();
     onlineMinigameReadyRef.current = new Set();
     onlineLobbyReadyRef.current = [true];
+    setChatDanmaku([]);
+    chatSeenIdsRef.current = new Set();
     setOnlineLobby(null);
   };
 
@@ -3261,6 +3352,11 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {(screen === 'online' || (screen === 'board-game' && onlineSessionRef.current)) &&
+        (onlineLobby?.mySlot ?? onlineRef.current?.mySlot ?? -1) >= 0 && (
+          <OnlineChatDanmaku items={chatDanmaku} onSend={sendOnlineChat} />
+        )}
 
       {onlineNotice && screen === 'board-game' && (
         <div className="absolute top-safe left-1/2 -translate-x-1/2 z-40 mt-2 pointer-events-auto">

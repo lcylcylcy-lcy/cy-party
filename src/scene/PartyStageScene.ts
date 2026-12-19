@@ -10,6 +10,7 @@ import { performanceManager } from '../performance/PerformanceManager';
 import type { PlayerConfig, PlayerCosmetics } from '../players/types';
 import { ParticleManager } from '../visual/ParticleManager';
 import { createPartyEnvironment, type PartyEnvironmentHandles } from './PartyEnvironment';
+import { OnlineRoomScene } from './OnlineRoomScene';
 
 import type { ScreenId } from '../core/types';
 
@@ -50,6 +51,7 @@ export class PartyStageScene {
   private isSoftwareGl: boolean;
 
   private lobbyRoot = new THREE.Group();
+  private onlineRoom = new OnlineRoomScene();
   private lobbySlots: LobbyPedestalSlot[] = [];
   private lobbyGeometries: THREE.BufferGeometry[] = [];
   private lobbyMaterials: THREE.Material[] = [];
@@ -163,6 +165,7 @@ export class PartyStageScene {
 
     this.buildLobbySlots();
     this.scene.add(this.lobbyRoot);
+    this.scene.add(this.onlineRoom.root);
 
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.camera);
@@ -320,6 +323,14 @@ export class PartyStageScene {
         this.desiredTarget.set(0, -0.34, 0.1);
         this.desiredCamPos.set(0, 2.35, 8.35);
       }
+    } else if (this.currentScreen === 'online') {
+      if (isNarrowMobile) {
+        this.desiredTarget.set(0, -0.55, -0.3);
+        this.desiredCamPos.set(0, 1.9, 9.6);
+      } else {
+        this.desiredTarget.set(1.45, -0.05, -0.3);
+        this.desiredCamPos.set(1.45, 1.45, 7.9);
+      }
     } else if (this.currentScreen === 'wardrobe') {
       if (isNarrowMobile) {
         this.desiredTarget.set(0, 0.25, 0);
@@ -353,13 +364,22 @@ export class PartyStageScene {
 
   private syncStageModeVisibility(): void {
     const isLobby = this.currentScreen === 'player-setup';
+    const isOnlineRoom = this.currentScreen === 'online';
     this.lobbyRoot.visible = isLobby;
-    this.character.joints.root.visible = !isLobby;
-    this.env.setShowcaseVisible(!isLobby);
+    this.onlineRoom.root.visible = isOnlineRoom;
+    this.character.joints.root.visible = !isLobby && !isOnlineRoom;
+    this.env.setShowcaseVisible(!isLobby && !isOnlineRoom);
+    this.env.group.visible = !isOnlineRoom;
+    this.scene.background = new THREE.Color(isOnlineRoom ? '#FFD9B8' : '#6BBFFF');
     if (this.controls) {
       this.controls.autoRotate =
-        !isLobby && !this.isSoftwareGl && this.settings.autoRotateStage;
+        !isLobby && !isOnlineRoom && !this.isSoftwareGl && this.settings.autoRotateStage;
     }
+  }
+
+  /** Online lobby room: seated players in slot order (cosmetics synced). */
+  setOnlineRoomPlayers(players: PlayerConfig[], readySlots: boolean[] = []): void {
+    this.onlineRoom.setPlayers(players, readySlots);
   }
 
   setScreen(screen: ScreenId): void {
@@ -585,6 +605,7 @@ export class PartyStageScene {
     const dt = Math.min(delta, 0.05);
 
     this.animator.update(delta);
+    this.onlineRoom.update(dt, now);
     this.env.update(elapsed, delta, this.targetColor);
     this.particles.update(dt);
 
@@ -675,6 +696,7 @@ export class PartyStageScene {
     this.controls.dispose();
     this.character.dispose();
     this.lobbySlots.forEach((s) => s.character.dispose());
+    this.onlineRoom.dispose();
     this.lobbyGeometries.forEach((g) => g.dispose());
     this.lobbyMaterials.forEach((m) => m.dispose());
     this.particles.dispose();

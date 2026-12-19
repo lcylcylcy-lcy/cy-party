@@ -1,4 +1,4 @@
-import { Eye, Lock, Shuffle, Trash2 } from 'lucide-react';
+import { Eye, Shuffle, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { BoardRegistry } from '../board/BoardRegistry';
 import type { PartyGameRules } from '../match/MatchData';
@@ -61,7 +61,7 @@ export function PlayerSetupScreen({
   players,
   selectedSlotIndex,
   rules,
-  progression,
+  progression: _progression,
   initialStep = 'players',
   onStepChange,
   onSelectSlot,
@@ -394,10 +394,8 @@ export function PlayerSetupScreen({
                   <button
                     type="button"
                     onClick={() => {
-                      const picked = BoardProgressionService.pickRandomUnlockedBoardId(
-                        rules.boardId,
-                        progression,
-                      );
+                      const picked =
+                        BoardProgressionService.pickRandomUnlockedBoardId(rules.boardId);
                       onPlaySfx('confirm');
                       onUpdateRules(
                         PartyModeManager.getBoardSelectionRuleUpdate(picked),
@@ -425,18 +423,12 @@ export function PlayerSetupScreen({
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 gap-1.5 [@media(orientation:landscape)_and_(max-height:500px)]:gap-1">
                 {boardConfigs.map((board) => {
-                  const unlock = BoardProgressionService.getBoardUnlockStatus(
-                    board.id,
-                    progression,
-                  );
                   const selected = rules.boardId === board.id;
                   return (
                     <button
                       key={board.id}
                       type="button"
-                      disabled={!unlock.unlocked}
                       onClick={() => {
-                        if (!unlock.unlocked) return;
                         onPlaySfx('tap');
                         onUpdateRules(
                           PartyModeManager.getBoardSelectionRuleUpdate(board.id),
@@ -445,9 +437,7 @@ export function PlayerSetupScreen({
                       className={`game-card-soft text-left p-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:p-1.5 rounded-2xl flex items-center justify-between gap-2 transition ${
                         selected
                           ? 'ring-2 ring-[#FF2E54] bg-rose-50/45 cursor-pointer'
-                          : unlock.unlocked
-                            ? 'hover:bg-white cursor-pointer'
-                            : 'opacity-70 cursor-not-allowed'
+                          : 'hover:bg-white cursor-pointer'
                       }`}
                     >
                       <div className="flex items-center gap-2 min-w-0">
@@ -455,38 +445,30 @@ export function PlayerSetupScreen({
                           className="w-8 h-8 [@media(orientation:landscape)_and_(max-height:500px)]:w-6 [@media(orientation:landscape)_and_(max-height:500px)]:h-6 rounded-xl flex items-center justify-center shrink-0 text-white font-black text-[13px] shadow-xs"
                           style={{ backgroundColor: board.themeColor }}
                         >
-                          {unlock.unlocked ? (
-                            <IslandMapIcon3D className="w-5 h-5" />
-                          ) : (
-                            <Lock className="w-4 h-4" />
-                          )}
+                          <IslandMapIcon3D className="w-5 h-5" />
                         </span>
                         <div className="min-w-0">
                           <div className="flex items-center gap-1">
-                            <span className="font-display text-sm [@media(orientation:landscape)_and_(max-height:500px)]:text-[13px] font-extrabold text-[#0f172a] truncate">
+                            <span className="font-display text-sm [@media(orientation:landscape)_and_(max-height:500px)]:text-[13px] leading-tight font-extrabold text-[#0f172a] break-words">
                               {board.name}
                             </span>
                             {selected && <CheckBadgeIcon3D className="w-3.5 h-3.5 shrink-0" />}
                           </div>
-                          <div className="text-xs [@media(orientation:landscape)_and_(max-height:500px)]:text-[11px] font-bold text-slate-500 truncate tabular-nums">
-                            {unlock.unlocked
-                              ? `${board.tileCount} 格 · 固定 ${board.fixedRounds} 輪`
-                              : unlock.progressText}
+                          <div className="text-xs [@media(orientation:landscape)_and_(max-height:500px)]:text-[11px] font-bold text-slate-500 tabular-nums">
+                            {board.tileCount} 格 · 固定 {board.fixedRounds} 輪 · 起始 {board.startingCoins} 金幣
                           </div>
                         </div>
                       </div>
                       <span
                         className={`px-2 [@media(orientation:landscape)_and_(max-height:500px)]:px-1.5 py-1 [@media(orientation:landscape)_and_(max-height:500px)]:py-0.5 rounded-lg text-xs [@media(orientation:landscape)_and_(max-height:500px)]:text-[11px] font-extrabold shrink-0 ${
-                          !unlock.unlocked
-                            ? 'bg-slate-200 text-slate-600'
-                            : board.difficulty === 'easy'
+                          board.difficulty === 'easy'
                               ? 'bg-emerald-500 text-white'
                               : board.difficulty === 'normal'
                                 ? 'bg-sky-500 text-white'
                                 : 'bg-amber-500 text-white'
                         }`}
                       >
-                        {unlock.unlocked ? board.difficultyLabel : '未解鎖'}
+                        {board.difficultyLabel}
                       </span>
                     </button>
                   );
