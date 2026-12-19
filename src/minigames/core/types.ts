@@ -50,7 +50,9 @@ export type MinigameControlKind =
   /** Swipe anywhere on screen (fruit blade). */
   | 'swipe-touch'
   /** Full touch gestures on own station, no joystick (Dubai Q餅 maker). */
-  | 'touch-maker';
+  | 'touch-maker'
+  /** Split-axis buttons only: one teammate ◀▶, the other ▲▼ (face crane). */
+  | 'axis-buttons';
 
 export type MinigameTeamMode = '2v2' | '1v3';
 
