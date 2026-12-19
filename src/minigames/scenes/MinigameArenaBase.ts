@@ -37,7 +37,13 @@ export function dampAngle(current: number, target: number, lambda: number, dt: n
   return current + diff * (1 - Math.exp(-lambda * dt));
 }
 
+/** playerId -> [x, y, z, headingYaw], rounded for the wire. */
+export type ActorSnapshot = Record<string, [number, number, number, number]>;
+
 export class MinigameArenaBase {
+  /** The one live minigame arena (App reads/applies online snapshots). */
+  static active: MinigameArenaBase | null = null;
+
   readonly container: HTMLElement;
   readonly renderer: THREE.WebGLRenderer;
   readonly scene: THREE.Scene;
@@ -272,7 +278,48 @@ export class MinigameArenaBase {
     this.particleManager.setQuality(settings.graphicsQuality, settings.effectsQuality);
   }
 
+  /** Host: authoritative actor positions for guests to interpolate toward. */
+  snapshotActors(): ActorSnapshot {
+    const out: ActorSnapshot = {};
+    for (const a of this.actors) {
+      const p = a.group.position;
+      out[a.participant.playerId] = [
+        Math.round(p.x * 100) / 100,
+        Math.round(p.y * 100) / 100,
+        Math.round(p.z * 100) / 100,
+        Math.round(a.headingYaw * 100) / 100,
+      ];
+    }
+    return out;
+  }
+
+  /**
+   * Guest: ease remote actors toward the host's (interpolated) positions.
+   * The local player is never corrected — local prediction stays instant.
+   * Far-off actors (teleport/respawn/diverged sim) snap instead of sliding.
+   */
+  applyRemoteSnapshot(snapshot: ActorSnapshot, localPlayerId: string | null, blend: number): void {
+    for (const a of this.actors) {
+      if (a.participant.playerId === localPlayerId) continue;
+      const target = snapshot[a.participant.playerId];
+      if (!target) continue;
+      const p = a.group.position;
+      const dx = target[0] - p.x;
+      const dy = target[1] - p.y;
+      const dz = target[2] - p.z;
+      if (dx * dx + dz * dz > 9) {
+        p.set(target[0], target[1], target[2]);
+      } else {
+        p.x += dx * blend;
+        p.y += dy * blend;
+        p.z += dz * blend;
+      }
+      a.headingYaw = target[3];
+    }
+  }
+
   startLoop(onUpdate: (elapsed: number, dt: number) => void): void {
+    MinigameArenaBase.active = this;
     this.onUpdateFn = onUpdate;
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.camera);
@@ -345,6 +392,7 @@ export class MinigameArenaBase {
   };
 
   dispose(): void {
+    if (MinigameArenaBase.active === this) MinigameArenaBase.active = null;
     this.disposed = true;
     cancelAnimationFrame(this.frameId);
     clearTimeout(this.frameId);
