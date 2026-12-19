@@ -24,6 +24,20 @@ export interface OnlineMessage {
 }
 
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+// Cloudflare Worker relay (preferred). Fill after `wrangler deploy`, e.g.
+// 'wss://cyparty-online.<your-subdomain>.workers.dev'. Empty = MQTT only.
+// Overrides: ?server=wss://... or localStorage 'cyparty-online-server'.
+export const DEFAULT_SERVER_URL = '';
+function serverUrl(): string {
+  try {
+    const q = new URLSearchParams(window.location.search).get('server');
+    if (q) return q.replace(/\/$/, '');
+    const saved = window.localStorage.getItem('cyparty-online-server');
+    if (saved) return saved.replace(/\/$/, '');
+  } catch { /* ignore */ }
+  return DEFAULT_SERVER_URL;
+}
+
 const BROKERS = [
   'wss://broker.emqx.io:8084/mqtt',
   'wss://test.mosquitto.org:8081/mqtt',
@@ -193,6 +207,8 @@ export class OnlineSession {
   roomCode: string;
   readonly clientId: string;
   private mqtt = new MqttClient();
+  private ws: WebSocket | null = null;
+  private mode: 'ws' | 'mqtt' = 'mqtt';
   private events: OnlineSessionEvents;
   private peers = new Set<string>();
   private lastSeen = new Map<string, number>();
@@ -228,8 +244,7 @@ export class OnlineSession {
     throw lastError ?? new Error('連線失敗');
   }
 
-  private wireMessages(): void {
-    this.mqtt.onMessage = (_topic, payload) => {
+  private handlePayload(payload: string): void {
       let msg: OnlineMessage & { from?: string };
       try {
         msg = JSON.parse(payload);
@@ -237,6 +252,14 @@ export class OnlineSession {
         return;
       }
       const from = msg.from ?? 'host';
+      if (msg.type === '__peer_left' && this.role === 'host') {
+        if (this.peers.delete(from)) this.events.onPeerDisconnected(from);
+        return;
+      }
+      if (msg.type === '__host_left' && this.role === 'guest') {
+        this.events.onPeerDisconnected('host');
+        return;
+      }
       if (msg.type === '__ping') {
         if (this.role === 'host' && from !== 'host') {
           if (!this.peers.has(from)) {
@@ -258,7 +281,10 @@ export class OnlineSession {
       }
       if (this.role === 'guest') this.hostSeenAt = Date.now();
       this.events.onMessage(from, msg);
-    };
+  }
+
+  private wireMessages(): void {
+    this.mqtt.onMessage = (_topic, payload) => this.handlePayload(payload);
     this.mqtt.onClose = () => {
       if (this.destroyed) return;
       this.events.onBrokerDisconnected();
@@ -266,11 +292,57 @@ export class OnlineSession {
     };
   }
 
+  private connectWs(): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const base = serverUrl();
+      if (!base) { reject(new Error('no server')); return; }
+      const ws = new WebSocket(
+        `${base}/room/${this.roomCode}?role=${this.role}&id=${encodeURIComponent(this.clientId)}`,
+      );
+      const timeout = window.setTimeout(() => { try { ws.close(); } catch { /* */ } reject(new Error('連線逾時')); }, 4000);
+      ws.onopen = () => { window.clearTimeout(timeout); this.ws = ws; this.mode = 'ws'; resolve(); };
+      ws.onerror = () => { window.clearTimeout(timeout); reject(new Error('無法連到連線服務')); };
+      ws.onmessage = (e) => this.handlePayload(String(e.data));
+      ws.onclose = () => {
+        if (this.destroyed || this.mode !== 'ws') return;
+        this.ws = null;
+        this.events.onBrokerDisconnected();
+        void this.reconnectWs();
+      };
+    });
+  }
+
+  private async reconnectWs(): Promise<void> {
+    if (this.reconnecting || this.destroyed) return;
+    this.reconnecting = true;
+    for (let attempt = 0; attempt < 20 && !this.destroyed; attempt += 1) {
+      await new Promise((r) => window.setTimeout(r, Math.min(1000 * (attempt + 1), 5000)));
+      try {
+        await this.connectWs();
+        if (this.role === 'guest') this.hostSeenAt = Date.now();
+        this.reconnecting = false;
+        this.events.onBrokerReconnected?.();
+        return;
+      } catch { /* retry */ }
+    }
+    this.reconnecting = false;
+  }
+
+  private sendRaw(route: string, to: string | undefined, msg: OnlineMessage): void {
+    const full = { ...msg, from: this.clientId };
+    if (this.mode === 'ws' && this.ws?.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify({ route, to, msg: full }));
+      return;
+    }
+    const suffix = route === 'to-host' ? 'to-host' : route === 'broadcast' ? 'broadcast' : `to-guest/${to}`;
+    this.mqtt.publish(this.topic(suffix), JSON.stringify(full));
+  }
+
   private startHeartbeat(): void {
     this.heartbeatTimer = window.setInterval(() => {
-      this.mqtt.ping();
+      if (this.mode === 'mqtt') this.mqtt.ping();
       if (this.role === 'host') {
-        this.mqtt.publish(this.topic('broadcast'), JSON.stringify({ type: '__ping', from: 'host' }));
+        this.sendRaw('broadcast', undefined, { type: '__ping' });
         const now = Date.now();
         this.peers.forEach((peerId) => {
           if (now - (this.lastSeen.get(peerId) ?? 0) > 25000) {
@@ -279,10 +351,7 @@ export class OnlineSession {
           }
         });
       } else {
-        this.mqtt.publish(
-          this.topic('to-host'),
-          JSON.stringify({ type: '__ping', from: this.clientId }),
-        );
+        this.sendRaw('to-host', undefined, { type: '__ping' });
         if (this.hostSeenAt > 0 && Date.now() - this.hostSeenAt > 25000) {
           this.hostSeenAt = 0;
           this.events.onPeerDisconnected('host');
@@ -320,6 +389,7 @@ export class OnlineSession {
 
   async startHost(): Promise<void> {
     this.wireMessages();
+    try { await this.connectWs(); this.startHeartbeat(); return; } catch { this.mode = 'mqtt'; }
     await this.connectBroker();
     this.mqtt.subscribe(this.topic('to-host'));
     this.startHeartbeat();
@@ -327,6 +397,13 @@ export class OnlineSession {
 
   async startGuest(): Promise<void> {
     this.wireMessages();
+    try {
+      await this.connectWs();
+      this.hostSeenAt = Date.now();
+      this.startHeartbeat();
+      this.events.onPeerConnected('host');
+      return;
+    } catch { this.mode = 'mqtt'; }
     await this.connectBroker();
     this.mqtt.subscribe(this.topic(`to-guest/${this.clientId}`));
     this.mqtt.subscribe(this.topic('broadcast'));
@@ -338,29 +415,22 @@ export class OnlineSession {
   }
 
   sendTo(peerId: string, msg: OnlineMessage): void {
-    this.mqtt.publish(
-      this.topic(`to-guest/${peerId}`),
-      JSON.stringify({ ...msg, from: this.clientId }),
-    );
+    this.sendRaw('to-guest', peerId, msg);
   }
 
   broadcast(msg: OnlineMessage): void {
-    this.mqtt.publish(
-      this.topic('broadcast'),
-      JSON.stringify({ ...msg, from: this.clientId }),
-    );
+    this.sendRaw('broadcast', undefined, msg);
   }
 
   sendToHost(msg: OnlineMessage): void {
-    this.mqtt.publish(
-      this.topic('to-host'),
-      JSON.stringify({ ...msg, from: this.clientId }),
-    );
+    this.sendRaw('to-host', undefined, msg);
   }
 
   destroy(): void {
     this.destroyed = true;
     if (this.heartbeatTimer) window.clearInterval(this.heartbeatTimer);
     this.mqtt.close();
+    try { this.ws?.close(); } catch { /* ignore */ }
+    this.ws = null;
   }
 }
