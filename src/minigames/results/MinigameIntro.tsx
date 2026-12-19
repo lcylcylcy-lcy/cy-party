@@ -119,6 +119,7 @@ function JoystickDiagram({ minigame }: { minigame: MinigameDefinition }) {
           style={{ background: `linear-gradient(180deg, ${minigame.accentHex}, ${minigame.secondaryHex})` }}
         />
       </div>
+      {minigame.controlKind !== 'joystick-only' && (<>
       <span className="font-display text-xl font-black text-[rgba(23,37,84,0.25)]">＋</span>
       <div className="text-center shrink-0">
         <div
@@ -129,6 +130,7 @@ function JoystickDiagram({ minigame }: { minigame: MinigameDefinition }) {
         </div>
         <div className="mt-1 landscape:mt-0.5 text-[11px] landscape:text-[10px] font-extrabold text-[rgba(23,37,84,0.62)]">自己角落的按鈕</div>
       </div>
+      </>)}
     </div>
   );
 }

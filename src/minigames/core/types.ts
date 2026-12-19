@@ -42,6 +42,7 @@ export type MinigameCategory =
 
 export type MinigameControlKind =
   | 'joystick-action'
+  | 'joystick-only'
   | 'rhythm-pads'
   | 'card-tap'
   /** No joystick: one action button per player (e.g. timing drop). */

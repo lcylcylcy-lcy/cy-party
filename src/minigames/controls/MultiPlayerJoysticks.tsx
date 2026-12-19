@@ -15,7 +15,7 @@ interface MultiPlayerJoysticksProps {
   scoreByPlayerId?: Record<string, CornerScoreInfo>;
   onInputChange: (playerId: string, input: MinigameControlInput) => void;
   /** 'button' = action button only, no joystick. */
-  mode?: 'joystick' | 'button';
+  mode?: 'joystick' | 'button' | 'joystick-only';
 }
 
 interface KeyBindingSet {
@@ -82,7 +82,7 @@ interface PlayerControlPodProps {
   mirrorRight?: boolean;
   /** Top-corner pods (P3/P4) rotate 180deg to face the player across the phone. */
   rotated?: boolean;
-  mode?: 'joystick' | 'button';
+  mode?: 'joystick' | 'button' | 'joystick-only';
   onInputChange: (playerId: string, input: MinigameControlInput) => void;
 }
 
@@ -334,7 +334,7 @@ function PlayerControlPod({
     return (
       <div className="w-full px-safe pb-safe flex items-end justify-between pointer-events-none select-none">
         {joystickEl}
-        {actionBtnEl}
+        {mode !== 'joystick-only' && actionBtnEl}
       </div>
     );
   }
@@ -381,8 +381,8 @@ function PlayerControlPod({
         <span className="hidden lg:inline text-[11px] text-slate-400">{bindings.hint}</span>
       </div>
       <div className={`flex items-center gap-1.5 ${domMirrorRight ? 'flex-row-reverse' : 'flex-row'}`}>
-        {mode === 'joystick' && joystickEl}
-        {actionBtnEl}
+        {mode !== 'button' && joystickEl}
+        {mode !== 'joystick-only' && actionBtnEl}
       </div>
     </div>
   );

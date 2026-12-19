@@ -2,107 +2,59 @@ import * as THREE from 'three';
 import type { MinigameParticipant, MinigameSceneFactory } from '../core/types';
 import { TEAM_COLORS } from '../core/teamMode';
 import type { MinigameActor } from '../scenes/MinigameArenaBase';
-import { box, mat, sphere, torus } from '../scenes/DecorKit';
+import { box, cyl, mat, sphere, torus } from '../scenes/DecorKit';
 import { audioManager, createAdGame, makeLabelSprite, type AdContext } from '../ads/shared';
 
 /**
- * 雙人拼臉大作戰 — 專為 2v2 設計的合作小遊戲（取代雙人搬運）。
+ * 雙人拼臉大作戰 — 照 Super Mario Party「Making Faces（臉譜吊臂）」還原：
  *
- * 紅隊左邊一張大臉、藍隊右邊一張，臉上只有淡淡的五官虛線框。
- * 每位玩家用搖桿操控自己顏色的「手」，按鍵抓起托盤上的五官
- * （眉毛×2、眼睛×2、鼻子、嘴巴、腮紅×2），拖到臉上再按鍵貼上；
- * 貼得越準分越高（PERFECT +5 / 很準 +3 / 貼上 +1），貼歪可以
- * 再抓起來重貼。8 個五官全貼完完成一張臉，兩位隊友各 +3，
- * 立刻換下一張新臉（膚色/髮型/眼睛顏色都不同），限時內拚完成張數。
- * 兩人同時各貼一邊最快——分工合作就是這款的默契。
+ * 2v2 工廠裡，紅藍兩隊各有一張沒有五官的大臉底圖和一台吊臂。
+ * 吊臂依序吊來三件五官（眼睛 → 鼻子 → 嘴巴），每件 10 秒：
+ * 一位隊友只控制左右、另一位只控制上下（站在地上大按鈕上踩），
+ * 兩人合力把五官移到正確位置，時間到吊臂自動放下——不能提早放，
+ * 影子是落點提示。三件都放完公布準確度 %，% 高的隊伍贏。
  *
- * 場景回報個人分（貼的人得分、完成獎勵兩人都有），
- * 基礎設施會把隊員分數加總成隊伍總分。
+ * 分數：每件準確度換算成隊伍分（兩位隊友同分），最後再依總準確度加分。
  */
 
-const DURATION = 55;
-const FACE_X = [-3.85, 3.85] as const;
-const FACE_Y = 3.55;
-const FACE_RX = 1.85;
-const FACE_RY = 2.15;
-const TRAY_Y = 0.88;
-const HAND_SPEED = 7.2;
-const GRAB_RANGE = 0.85;
+const DURATION = 40;
+const FEATURE_TIME = 10;
+const FACE_X = [-3.9, 3.9] as const;
+const FACE_Y = 3.45;
+const FACE_RX = 1.8;
+const FACE_RY = 2.05;
+const CRANE_Y = 6.55;
+const MOVE_SPEED = 2.6;
 
-type FeatureKind = 'brow' | 'eye' | 'nose' | 'mouth' | 'cheek';
+type FeatureKind = 'eyes' | 'nose' | 'mouth';
+const FEATURE_ORDER: FeatureKind[] = ['eyes', 'nose', 'mouth'];
+const FEATURE_LABEL: Record<FeatureKind, string> = {
+  eyes: '眼睛', nose: '鼻子', mouth: '嘴巴',
+};
+/** Correct spot on the face (offset from face centre). */
+const FEATURE_TARGET: Record<FeatureKind, { x: number; y: number }> = {
+  eyes: { x: 0, y: 0.52 },
+  nose: { x: 0, y: -0.12 },
+  mouth: { x: 0, y: -0.88 },
+};
 
-interface FeatureDef {
-  kind: FeatureKind;
-  label: string;
-  /** Target offset from face centre. */
-  tx: number;
-  ty: number;
-  /** Ghost outline scale. */
-  gw: number;
-  gh: number;
-}
-
-const FEATURES: FeatureDef[] = [
-  { kind: 'brow', label: '左眉毛', tx: -0.78, ty: 1.02, gw: 0.62, gh: 0.2 },
-  { kind: 'brow', label: '右眉毛', tx: 0.78, ty: 1.02, gw: 0.62, gh: 0.2 },
-  { kind: 'eye', label: '左眼睛', tx: -0.72, ty: 0.48, gw: 0.52, gh: 0.42 },
-  { kind: 'eye', label: '右眼睛', tx: 0.72, ty: 0.48, gw: 0.52, gh: 0.42 },
-  { kind: 'nose', label: '鼻子', tx: 0, ty: -0.08, gw: 0.34, gh: 0.52 },
-  { kind: 'mouth', label: '嘴巴', tx: 0, ty: -0.82, gw: 0.72, gh: 0.36 },
-  { kind: 'cheek', label: '左腮紅', tx: -1.18, ty: -0.38, gw: 0.5, gh: 0.34 },
-  { kind: 'cheek', label: '右腮紅', tx: 1.18, ty: -0.38, gw: 0.5, gh: 0.34 },
-];
-
-interface FaceStyle {
-  skin: string;
-  hair: string;
-  hairStyle: 0 | 1 | 2 | 3;
-  iris: string;
-  lip: string;
-  brow: string;
-}
-
-const FACE_STYLES: FaceStyle[] = [
-  { skin: '#FFE3C2', hair: '#5B3A29', hairStyle: 0, iris: '#3B2F2F', lip: '#FF5C7A', brow: '#5B3A29' },
-  { skin: '#FFD9B0', hair: '#22223B', hairStyle: 1, iris: '#2563EB', lip: '#FF2E54', brow: '#22223B' },
-  { skin: '#F2C49B', hair: '#B5651D', hairStyle: 2, iris: '#15803D', lip: '#E85D75', brow: '#8A4B12' },
-  { skin: '#FFE9D6', hair: '#FF8FAB', hairStyle: 3, iris: '#A855F7', lip: '#FF4D8D', brow: '#C2567A' },
-  { skin: '#E8B98A', hair: '#0F766E', hairStyle: 0, iris: '#92400E', lip: '#D6455B', brow: '#134E4A' },
-  { skin: '#FFF1DE', hair: '#F59E0B', hairStyle: 1, iris: '#0EA5E9', lip: '#FF7A59', brow: '#B45309' },
-];
-
-interface Feature {
-  def: FeatureDef;
-  group: THREE.Group;
-  placed: boolean;
-  heldBy: string | null;
-  /** Best accuracy points already paid for this feature this face. */
-  paid: number;
-  pop: number;
-}
-
-interface Hand {
-  actor: MinigameActor;
-  team: 0 | 1;
-  group: THREE.Group;
-  pos: THREE.Vector2;
-  holding: Feature | null;
-  // AI state
-  aiTarget: Feature | null;
-  aiPhase: 'seek' | 'carry' | 'think';
-  aiTimer: number;
-  aiErrX: number;
-  aiErrY: number;
-}
-
-interface TeamBoard {
+interface TeamState {
   team: 0 | 1;
   cx: number;
-  faceGroup: THREE.Group;
-  features: Feature[];
-  facesDone: number;
-  celebrate: number;
+  /** Crane-held feature centre, offset from face centre. */
+  pos: THREE.Vector2;
+  featureGroup: THREE.Group | null;
+  shadow: THREE.Mesh | null;
+  trolley: THREE.Mesh;
+  cable: THREE.Mesh;
+  claw: THREE.Group;
+  timerBar: THREE.Mesh;
   label: THREE.Sprite | null;
+  accuracy: number[];
+  placed: THREE.Group[];
+  /** Floor buttons under the two teammates (depress while moving). */
+  buttons: THREE.Mesh[];
+  aiErr: THREE.Vector2;
 }
 
 export const createTeamFaceScene: MinigameSceneFactory = (options) => {
@@ -111,258 +63,161 @@ export const createTeamFaceScene: MinigameSceneFactory = (options) => {
     teamIndex: p.teamIndex ?? ((i < 2 ? 0 : 1) as 0 | 1),
     isSolo: false,
   }));
+  const teams: TeamState[] = [];
+  let featureIdx = 0;
+  let phase: 'aim' | 'drop' | 'reveal' = 'aim';
+  let phaseTimer = FEATURE_TIME;
+  let dropFrom = new THREE.Vector2();
+  let announced = false;
+  // Same random start offset for both teams each feature (fair).
+  let startOffset = new THREE.Vector2(1.2, 0.9);
 
-  const hands = new Map<string, Hand>();
-  const boards: TeamBoard[] = [];
+  const teammatesOf = (team: 0 | 1) =>
+    participants.filter((p) => p.teamIndex === team);
+  /** Role: first teammate = horizontal, second = vertical (original split). */
+  const roleOf = (p: MinigameParticipant): 'h' | 'v' =>
+    teammatesOf((p.teamIndex ?? 0) as 0 | 1).findIndex((q) => q.playerId === p.playerId) === 0
+      ? 'h' : 'v';
 
-  function buildFeature(ctx: AdContext, def: FeatureDef, style: FaceStyle): THREE.Group {
+  function buildFeature(ctx: AdContext, kind: FeatureKind): THREE.Group {
     const { arena } = ctx;
     const g = new THREE.Group();
-    if (def.kind === 'eye') {
-      const white = sphere(arena, 0.27, '#FFFFFF', 0, 0, 0, 0.35);
-      white.scale.set(1.15, 0.92, 0.45);
-      const iris = sphere(arena, 0.145, style.iris, 0, 0, 0.1, 0.3);
-      iris.scale.set(1, 1, 0.5);
-      const pupil = sphere(arena, 0.075, '#14141F', 0, 0, 0.16, 0.3);
-      pupil.scale.set(1, 1, 0.5);
-      const spark = sphere(arena, 0.04, '#FFFFFF', 0.06, 0.07, 0.2, 0.2);
-      // Lashes
-      for (let i = -1; i <= 1; i++) {
-        const lash = box(arena, 0.05, 0.16, 0.04, '#2B2118', i * 0.17, 0.26, 0.05, 0.5);
-        lash.rotation.z = -i * 0.45;
-        g.add(lash);
+    if (kind === 'eyes') {
+      for (const side of [-1, 1]) {
+        const white = sphere(arena, 0.34, '#FFFFFF', side * 0.68, 0, 0, 0.35);
+        white.scale.set(0.85, 1.15, 0.45);
+        const iris = sphere(arena, 0.16, '#2563EB', side * 0.68, 0.02, 0.13, 0.3);
+        iris.scale.set(1, 1.25, 0.5);
+        const pupil = sphere(arena, 0.085, '#172554', side * 0.68, 0.02, 0.2, 0.3);
+        pupil.scale.set(1, 1.3, 0.5);
+        const brow = box(arena, 0.62, 0.13, 0.1, '#5B3A29', side * 0.68, 0.52, 0.05, 0.6);
+        brow.rotation.z = side * -0.12;
+        g.add(white, iris, pupil, brow);
       }
-      g.add(white, iris, pupil, spark);
-    } else if (def.kind === 'brow') {
-      const arc = new THREE.Mesh(
-        arena.trackGeometry(new THREE.TorusGeometry(0.3, 0.075, 8, 18, Math.PI * 0.85)),
-        mat(arena, style.brow, 0.55),
-      );
-      arc.rotation.z = Math.PI * 0.08;
-      arc.scale.set(1.15, 0.72, 0.7);
-      arc.castShadow = true;
-      g.add(arc);
-    } else if (def.kind === 'nose') {
-      const bridge = sphere(arena, 0.16, style.skin, 0, 0.08, 0.02, 0.5);
-      bridge.scale.set(0.72, 1.5, 0.85);
-      const tip = sphere(arena, 0.15, style.skin, 0, -0.16, 0.1, 0.45);
-      tip.scale.set(1.15, 0.8, 0.9);
-      const n1 = sphere(arena, 0.04, '#B07B54', -0.08, -0.22, 0.18, 0.6);
-      const n2 = sphere(arena, 0.04, '#B07B54', 0.08, -0.22, 0.18, 0.6);
-      g.add(bridge, tip, n1, n2);
-    } else if (def.kind === 'mouth') {
-      const smile = new THREE.Mesh(
-        arena.trackGeometry(new THREE.TorusGeometry(0.32, 0.085, 10, 22, Math.PI * 0.95)),
-        mat(arena, style.lip, 0.4),
-      );
-      smile.rotation.z = Math.PI * 1.02;
-      smile.scale.set(1.15, 0.85, 0.7);
-      smile.castShadow = true;
-      const tongue = sphere(arena, 0.13, '#FF8FA3', 0, -0.13, 0.02, 0.45);
-      tongue.scale.set(1.25, 0.62, 0.5);
-      g.add(smile, tongue);
+    } else if (kind === 'nose') {
+      const nose = sphere(arena, 0.34, '#F2B183', 0, 0, 0.05, 0.5);
+      nose.scale.set(0.95, 1.25, 0.8);
+      const tip = sphere(arena, 0.17, '#FFC9A3', 0, -0.16, 0.24, 0.45);
+      g.add(nose, tip);
+      for (const side of [-1, 1]) {
+        g.add(sphere(arena, 0.055, '#B5651D', side * 0.13, -0.3, 0.3, 0.6));
+      }
     } else {
-      const blush = sphere(arena, 0.24, '#FF9EBB', 0, 0, 0, 0.7);
-      blush.scale.set(1.15, 0.72, 0.32);
-      blush.material = arena.trackMaterial(new THREE.MeshStandardMaterial({
-        color: '#FF9EBB', roughness: 0.7, transparent: true, opacity: 0.85,
-      }));
-      g.add(blush);
+      // Big smiling mouth with moustache-like upper lip shading.
+      const mouth = torus(arena, 0.52, 0.16, '#B91C1C', 0, 0.08, 0);
+      mouth.scale.set(1.25, 0.85, 0.55);
+      const inner = sphere(arena, 0.44, '#7F1D1D', 0, -0.02, -0.02, 0.5);
+      inner.scale.set(1.3, 0.72, 0.35);
+      const teeth = box(arena, 0.72, 0.16, 0.08, '#FFFFFF', 0, 0.16, 0.1, 0.35);
+      const tongue = sphere(arena, 0.26, '#FF8FAB', 0, -0.24, 0.08, 0.45);
+      tongue.scale.set(1.25, 0.55, 0.4);
+      g.add(inner, mouth, teeth, tongue);
     }
     return g;
   }
 
-  function buildFace(ctx: AdContext, board: TeamBoard, style: FaceStyle): void {
-    const { arena } = ctx;
-    // Clear previous face + features.
-    for (const child of [...board.faceGroup.children]) board.faceGroup.remove(child);
-    for (const f of board.features) arena.scene.remove(f.group);
-    board.features = [];
-    for (const hand of hands.values()) {
-      if (hand.team === board.team) {
-        hand.holding = null;
-        hand.aiTarget = null;
-        hand.aiPhase = 'seek';
-      }
+  function shadowSize(kind: FeatureKind): [number, number] {
+    return kind === 'eyes' ? [1.9, 1.15] : kind === 'nose' ? [0.75, 0.95] : [1.55, 0.85];
+  }
+
+  function setLabel(ctx: AdContext, t: TeamState, text: string): void {
+    if (t.label) ctx.arena.scene.remove(t.label);
+    t.label = makeLabelSprite(ctx.arena, text, TEAM_COLORS[t.team], '#FFFFFF', 2.5);
+    t.label.position.set(t.cx, 0.98, 1.2);
+    ctx.arena.scene.add(t.label);
+  }
+
+  function startFeature(ctx: AdContext): void {
+    phase = 'aim';
+    phaseTimer = FEATURE_TIME;
+    const kind = FEATURE_ORDER[featureIdx];
+    const target = FEATURE_TARGET[kind];
+    // Random start away from the target, identical for both teams.
+    const ang = ctx.rng() * Math.PI * 2;
+    const dist = 1.15 + ctx.rng() * 0.55;
+    startOffset = new THREE.Vector2(
+      THREE.MathUtils.clamp(target.x + Math.cos(ang) * dist, -1.45, 1.45),
+      THREE.MathUtils.clamp(target.y + Math.sin(ang) * dist * 0.8, -1.55, 1.6),
+    );
+    for (const t of teams) {
+      t.pos.copy(startOffset);
+      t.aiErr.set((ctx.rng() - 0.5) * 0.5, (ctx.rng() - 0.5) * 0.5);
+      if (t.featureGroup) ctx.arena.scene.remove(t.featureGroup);
+      if (t.shadow) ctx.arena.scene.remove(t.shadow);
+      t.featureGroup = buildFeature(ctx, kind);
+      ctx.arena.scene.add(t.featureGroup);
+      const [sw, sh] = shadowSize(kind);
+      t.shadow = new THREE.Mesh(
+        ctx.arena.trackGeometry(new THREE.CircleGeometry(0.5, 24)),
+        mat(ctx.arena, '#172554', 0.9, { transparent: true, opacity: 0.28 }),
+      );
+      t.shadow.scale.set(sw, sh, 1);
+      t.shadow.position.z = 0.32;
+      ctx.arena.scene.add(t.shadow);
+      setLabel(ctx, t, `第 ${featureIdx + 1} 件 · ${FEATURE_LABEL[kind]}`);
     }
 
-    const g = board.faceGroup;
-    // Ears
-    for (const side of [-1, 1]) {
-      const ear = sphere(arena, 0.34, style.skin, side * (FACE_RX + 0.08), -0.05, -0.05, 0.55);
-      ear.scale.set(0.55, 0.95, 0.7);
-      g.add(ear);
+  }
+
+  function dropFeature(ctx: AdContext): void {
+    phase = 'drop';
+    phaseTimer = 0.65;
+    dropFrom.copy(teams[0]?.pos ?? new THREE.Vector2());
+    audioManager.play('tap');
+  }
+
+  function landFeature(ctx: AdContext): void {
+    const kind = FEATURE_ORDER[featureIdx];
+    const target = FEATURE_TARGET[kind];
+    for (const t of teams) {
+      const dist = t.pos.distanceTo(new THREE.Vector2(target.x, target.y));
+      const pct = Math.max(0, Math.min(100, Math.round(100 - dist * 52)));
+      t.accuracy.push(pct);
+      // Stick it on the face.
+      if (t.featureGroup) {
+        t.featureGroup.position.set(t.cx + t.pos.x, FACE_Y + t.pos.y, 0.38);
+        t.placed.push(t.featureGroup);
+        t.featureGroup = null;
+      }
+      if (t.shadow) { ctx.arena.scene.remove(t.shadow); t.shadow = null; }
+      setLabel(ctx, t, `${FEATURE_LABEL[kind]} ${pct}%`);
+      const points = Math.round(pct / 10);
+      for (const p of teammatesOf(t.team)) {
+        const actor = ctx.actors.find((a) => a.participant.playerId === p.playerId);
+        if (actor) ctx.addScore(actor, points);
+      }
+      ctx.arena.spawnBurst(
+        new THREE.Vector3(t.cx + t.pos.x, FACE_Y + t.pos.y, 0.9),
+        pct >= 85 ? '#FFD21F' : TEAM_COLORS[t.team], pct >= 85 ? 22 : 10,
+      );
     }
-    // Head
-    const head = sphere(arena, 1, style.skin, 0, 0, 0, 0.5);
-    head.scale.set(FACE_RX, FACE_RY, 0.82);
-    g.add(head);
-    // Hair by style
-    if (style.hairStyle === 0) {
-      const cap = sphere(arena, 1, style.hair, 0, FACE_RY * 0.52, -0.12, 0.65);
-      cap.scale.set(FACE_RX * 1.02, FACE_RY * 0.62, 0.88);
-      const fringe = sphere(arena, 1, style.hair, 0, FACE_RY * 0.86, 0.32, 0.65);
-      fringe.scale.set(FACE_RX * 0.92, 0.42, 0.55);
-      g.add(cap, fringe);
-    } else if (style.hairStyle === 1) {
-      const cap = sphere(arena, 1, style.hair, 0, FACE_RY * 0.58, -0.14, 0.65);
-      cap.scale.set(FACE_RX * 1.03, FACE_RY * 0.58, 0.9);
-      for (const side of [-1, 1]) {
-        const bun = sphere(arena, 0.52, style.hair, side * (FACE_RX * 0.82), FACE_RY * 0.92, 0, 0.65);
-        const tie = torus(arena, 0.2, 0.07, TEAM_COLORS[board.team], side * (FACE_RX * 0.66), FACE_RY * 0.74, 0.28);
-        g.add(bun, tie);
+    audioManager.play('score');
+    featureIdx += 1;
+    if (featureIdx >= FEATURE_ORDER.length) {
+      phase = 'reveal';
+      phaseTimer = 4.5;
+      const totals = teams.map((t) =>
+        Math.round(t.accuracy.reduce((a, b) => a + b, 0) / t.accuracy.length));
+      teams.forEach((t, i) => setLabel(ctx, t, `準確度 ${totals[i]}%`));
+      if (!announced) {
+        announced = true;
+        const winner = totals[0] === totals[1] ? null : totals[0] > totals[1] ? 0 : 1;
+        ctx.setStatus(
+          winner === null
+            ? `🎭 平手！兩隊都是 ${totals[0]}%`
+            : `🎭 ${winner === 0 ? '🔴 紅隊' : '🔵 藍隊'} ${totals[winner]}% 勝出！`,
+          4,
+        );
+        // Bonus by total accuracy so the % decides the minigame.
+        teams.forEach((t, i) => {
+          for (const p of teammatesOf(t.team)) {
+            const actor = ctx.actors.find((a) => a.participant.playerId === p.playerId);
+            if (actor) ctx.addScore(actor, Math.round(totals[i] / 10));
+          }
+        });
       }
-    } else if (style.hairStyle === 2) {
-      for (let i = -2; i <= 2; i++) {
-        const spike = box(arena, 0.34, 0.85 - Math.abs(i) * 0.13, 0.5, style.hair,
-          i * 0.42, FACE_RY + 0.18 - Math.abs(i) * 0.1, -0.05, 0.6);
-        spike.rotation.z = -i * 0.22;
-        g.add(spike);
-      }
-      const band = box(arena, FACE_RX * 1.7, 0.3, 0.95, TEAM_COLORS[board.team], 0, FACE_RY * 0.8, 0.05, 0.5);
-      band.rotation.x = -0.12;
-      g.add(band);
     } else {
-      const cap = sphere(arena, 1, style.hair, 0, FACE_RY * 0.55, -0.16, 0.65);
-      cap.scale.set(FACE_RX * 1.04, FACE_RY * 0.66, 0.92);
-      for (const side of [-1, 1]) {
-        const sideHair = sphere(arena, 1, style.hair, side * FACE_RX * 0.94, 0.15, -0.1, 0.65);
-        sideHair.scale.set(0.34, 1.25, 0.7);
-        g.add(sideHair);
-      }
-      // Bow
-      for (const side of [-1, 1]) {
-        const loop = sphere(arena, 0.26, '#FF2E54', side * 0.3 + 0.85, FACE_RY * 0.98, 0.55, 0.45);
-        loop.scale.set(1.25, 0.72, 0.5);
-        loop.rotation.z = side * 0.5;
-        g.add(loop);
-      }
-      g.add(sphere(arena, 0.14, '#FFD21F', 0.85, FACE_RY * 0.98, 0.62, 0.4));
-    }
-    // Ghost outlines where each feature belongs.
-    for (const def of FEATURES) {
-      const ghost = new THREE.Mesh(
-        arena.trackGeometry(new THREE.TorusGeometry(0.5, 0.028, 6, 28)),
-        arena.trackMaterial(new THREE.MeshBasicMaterial({
-          color: '#8A5A3B', transparent: true, opacity: 0.4, depthWrite: false,
-        })),
-      );
-      ghost.position.set(def.tx, def.ty, 0.86);
-      ghost.scale.set(def.gw, def.gh, 1);
-      g.add(ghost);
-    }
-    g.position.set(board.cx, FACE_Y, 0);
-    g.scale.setScalar(1);
-    g.rotation.z = 0;
-
-    // Features start shuffled on the tray.
-    const order = FEATURES.map((_, i) => i);
-    for (let i = order.length - 1; i > 0; i--) {
-      const j = Math.floor(ctx.rng() * (i + 1));
-      [order[i], order[j]] = [order[j], order[i]];
-    }
-    FEATURES.forEach((def, i) => {
-      const group = buildFeature(ctx, def, style);
-      const slot = order[i];
-      group.position.set(board.cx + (slot - 3.5) * 0.82, TRAY_Y, 1.45);
-      arena.scene.add(group);
-      board.features.push({ def, group, placed: false, heldBy: null, paid: 0, pop: 0 });
-    });
-  }
-
-  function refreshLabel(ctx: AdContext, board: TeamBoard): void {
-    if (board.label) ctx.arena.scene.remove(board.label);
-    const placed = board.features.filter((f) => f.placed).length;
-    board.label = makeLabelSprite(
-      ctx.arena,
-      `${board.team === 0 ? '紅隊' : '藍隊'} · 完成 ${board.facesDone} 張 · ${placed}/8`,
-      TEAM_COLORS[board.team], '#FFFFFF', 2.5,
-    );
-    board.label.position.set(board.cx, 0.22, 2.15);
-    ctx.arena.scene.add(board.label);
-  }
-
-  function placeFeature(ctx: AdContext, hand: Hand, feature: Feature): void {
-    const board = boards[hand.team];
-    const tx = board.cx + feature.def.tx;
-    const ty = FACE_Y + feature.def.ty;
-    const dist = Math.hypot(hand.pos.x - tx, hand.pos.y - ty);
-    const onFace = ((hand.pos.x - board.cx) / (FACE_RX + 0.25)) ** 2
-      + ((hand.pos.y - FACE_Y) / (FACE_RY + 0.25)) ** 2 <= 1;
-    feature.heldBy = null;
-    hand.holding = null;
-    if (!onFace) {
-      // Dropped outside the face: falls back to the tray.
-      feature.placed = false;
-      feature.group.position.set(hand.pos.x, TRAY_Y, 1.45);
-      ctx.setStatus(`🫳 ${hand.actor.participant.name} 把${feature.def.label}掉回托盤了`, 1.2);
-      audioManager.play('back');
-      return;
-    }
-    feature.placed = true;
-    feature.pop = 1;
-    feature.group.position.set(hand.pos.x, hand.pos.y, 0.92);
-    const points = dist <= 0.2 ? 5 : dist <= 0.45 ? 3 : dist <= 0.85 ? 1 : 0;
-    const gain = Math.max(0, points - feature.paid);
-    feature.paid = Math.max(feature.paid, points);
-    if (gain > 0) ctx.addScore(hand.actor, gain);
-    const tag = points === 5 ? `🎯 PERFECT！${feature.def.label} +${gain}`
-      : points === 3 ? `✨ 很準！${feature.def.label} +${gain}`
-      : points === 1 ? `👍 貼上了${feature.def.label} +${gain}`
-      : `🤪 ${feature.def.label}貼歪了，可以抓起來重貼`;
-    ctx.setStatus(tag, 1.4);
-    ctx.arena.spawnBurst(
-      new THREE.Vector3(hand.pos.x, hand.pos.y, 1.1),
-      points >= 3 ? '#FFD21F' : TEAM_COLORS[hand.team], points >= 3 ? 18 : 8,
-    );
-    audioManager.play(points === 5 ? 'star' : points > 0 ? 'score' : 'tap');
-    refreshLabel(ctx, board);
-
-    if (board.features.every((f) => f.placed)) {
-      board.facesDone += 1;
-      board.celebrate = 1.1;
-      for (const teammate of hands.values()) {
-        if (teammate.team === board.team) ctx.addScore(teammate.actor, 3);
-      }
-      ctx.setStatus(
-        `🎉 ${board.team === 0 ? '紅隊' : '藍隊'}完成第 ${board.facesDone} 張臉！兩人各 +3`, 2,
-      );
-      ctx.arena.spawnBurst(new THREE.Vector3(board.cx, FACE_Y + 0.6, 1.2), '#FF4D8D', 30);
-      ctx.arena.spawnBurst(new THREE.Vector3(board.cx, FACE_Y + 0.6, 1.2), '#FFD21F', 24);
-      audioManager.play('star');
-      const nextStyle = FACE_STYLES[(board.facesDone + board.team * 3) % FACE_STYLES.length];
-      // Brief celebration, then the next face (handled in update via celebrate timer).
-      boardPendingStyle[board.team] = nextStyle;
-    }
-  }
-
-  const boardPendingStyle: (FaceStyle | null)[] = [null, null];
-
-  function grabOrPlace(ctx: AdContext, hand: Hand): void {
-    if (hand.holding) {
-      placeFeature(ctx, hand, hand.holding);
-      return;
-    }
-    const board = boards[hand.team];
-    let best: Feature | null = null;
-    let bestDist = GRAB_RANGE;
-    for (const f of board.features) {
-      if (f.heldBy) continue;
-      const d = Math.hypot(f.group.position.x - hand.pos.x, f.group.position.y - hand.pos.y);
-      if (d < bestDist) {
-        bestDist = d;
-        best = f;
-      }
-    }
-    if (best) {
-      best.heldBy = hand.actor.participant.playerId;
-      best.placed = false;
-      hand.holding = best;
-      audioManager.play('tap');
-      refreshLabel(ctx, board);
-    } else if (hand.actor.participant.controlType === 'human') {
-      ctx.feedback.denied(hand.actor);
-      audioManager.play('back');
+      startFeature(ctx);
     }
   }
 
@@ -370,191 +225,186 @@ export const createTeamFaceScene: MinigameSceneFactory = (options) => {
     { ...options, participants },
     {
       duration: DURATION,
-      camera: { y: 4.6, z: 12.4, lookY: 3.1 },
+      camera: { y: 4.35, z: 12.6, lookY: 3.55 },
       stationaryActors: true,
       hideCornerPads: true,
-      skyTop: '#FFB3D9',
-      skyBottom: '#FFF3E0',
-      fogColor: '#FFD9EC',
-      floorColor: '#FFE8F2',
-      floorStripe: '#FFD3E6',
-      startTag: '🎭 2v2 雙人拼臉：兩人各抓五官貼到臉上，越準分越高！',
-      objective: () => {
-        const r = boards[0];
-        const b = boards[1];
-        if (!r || !b) return '把五官貼到臉上';
-        return `🔴 紅隊完成 ${r.facesDone} 張 · 🔵 藍隊完成 ${b.facesDone} 張`;
-      },
+      skyTop: '#93C5FD',
+      skyBottom: '#FEF3C7',
+      fogColor: '#DBEAFE',
+      floorColor: '#E2E8F0',
+      floorStripe: '#CBD5E1',
+      startTag: '🏗️ 臉譜吊臂：一人左右、一人上下，把五官吊到正確位置！',
+      objective: () => (phase === 'reveal'
+        ? '🎭 準確度公布！'
+        : `🏗️ ${FEATURE_LABEL[FEATURE_ORDER[Math.min(2, featureIdx)]]} · ${Math.max(0, Math.ceil(phaseTimer))} 秒後放下`),
       spawnFor: (p) => {
         const team = (p.teamIndex ?? 0) as 0 | 1;
-        const teammates = participants.filter((q) => q.teamIndex === team);
-        const idx = teammates.findIndex((q) => q.playerId === p.playerId);
-        return [FACE_X[team] + (idx === 0 ? -2.55 : 2.55), 0.35];
+        return [FACE_X[team] + (roleOf(p) === 'h' ? -2.35 : 2.35), 2.6];
       },
       setup: (ctx) => {
         const { arena } = ctx;
-        // Backdrop boards + trays per team.
+        // Factory backdrop: wall panels, pipes, warning stripes.
+        const wall = box(arena, 17.5, 8.6, 0.3, '#BFDBFE', 0, 3.9, -1.15, 0.9);
+        wall.castShadow = false;
+        arena.scene.add(wall);
+        for (let i = 0; i < 7; i++) {
+          arena.scene.add(box(arena, 0.14, 8.6, 0.1, '#93C5FD', -7.5 + i * 2.5, 3.9, -0.97, 0.9));
+        }
+        const pipe = cyl(arena, 0.22, 0.22, 17.5, '#64748B', 0, 7.85, -0.8, 12, 0.4);
+        pipe.rotation.z = Math.PI / 2;
+        arena.scene.add(pipe);
+        for (let i = 0; i < 16; i++) {
+          const stripe = box(arena, 0.62, 0.34, 0.08, i % 2 ? '#FACC15' : '#334155',
+            -8.1 + i * 1.08, 0.32, -0.92, 0.6);
+          stripe.rotation.z = 0.5;
+          arena.scene.add(stripe);
+        }
+
         ([0, 1] as const).forEach((team) => {
           const cx = FACE_X[team];
-          const boardMesh = box(arena, 5.6, 6.4, 0.25, team === 0 ? '#FFE0EA' : '#DEE9FF', cx, 3.1, -0.75, 0.8);
-          boardMesh.castShadow = false;
-          arena.scene.add(boardMesh);
-          const frame = box(arena, 5.85, 0.28, 0.3, TEAM_COLORS[team], cx, 6.35, -0.7, 0.5);
-          arena.scene.add(frame);
-          const tray = box(arena, 6.9, 0.22, 1.15, TEAM_COLORS[team], cx, 0.55, 1.45, 0.45);
-          arena.scene.add(tray);
-          const trayLip = box(arena, 6.9, 0.3, 0.14, '#FFFFFF', cx, 0.72, 1.98, 0.5);
-          arena.scene.add(trayLip);
-          const faceGroup = new THREE.Group();
-          arena.scene.add(faceGroup);
-          boards[team] = {
-            team, cx, faceGroup, features: [], facesDone: 0, celebrate: 0, label: null,
+          const color = TEAM_COLORS[team];
+          // Face board + blank face (ears, hair tuft, cheeks outline only).
+          const board = box(arena, 5.5, 6.1, 0.25, team === 0 ? '#FFF1F2' : '#EFF6FF', cx, 3.35, -0.55, 0.85);
+          board.castShadow = false;
+          arena.scene.add(board);
+          arena.scene.add(box(arena, 5.75, 0.3, 0.32, color, cx, 6.5, -0.5, 0.5));
+          const face = sphere(arena, 1, '#FFE3C2', cx, FACE_Y, 0, 0.55);
+          face.scale.set(FACE_RX, FACE_RY, 0.42);
+          arena.scene.add(face);
+          for (const side of [-1, 1]) {
+            const ear = sphere(arena, 0.34, '#FFE3C2', cx + side * (FACE_RX + 0.08), FACE_Y - 0.1, 0, 0.55);
+            ear.scale.set(0.55, 0.9, 0.4);
+            arena.scene.add(ear);
+          }
+          const hair = sphere(arena, 1, team === 0 ? '#7C2D12' : '#1E3A8A', cx, FACE_Y + FACE_RY - 0.32, 0.02, 0.6);
+          hair.scale.set(FACE_RX * 1.02, 0.62, 0.45);
+          arena.scene.add(hair);
+          const tuft = sphere(arena, 0.3, team === 0 ? '#7C2D12' : '#1E3A8A', cx + 0.5, FACE_Y + FACE_RY + 0.22, 0.05, 0.6);
+          tuft.scale.set(1.3, 0.6, 0.5);
+          arena.scene.add(tuft);
+          // Crane gantry: beam, trolley, cable, claw.
+          arena.scene.add(box(arena, 5.9, 0.34, 0.5, '#475569', cx, CRANE_Y + 0.55, 0.75, 0.4));
+          for (const side of [-1, 1]) {
+            arena.scene.add(box(arena, 0.3, CRANE_Y + 0.4, 0.4, '#64748B',
+              cx + side * 2.85, (CRANE_Y + 0.4) / 2, 0.75, 0.45));
+          }
+          const trolley = box(arena, 0.85, 0.55, 0.75, '#F59E0B', cx, CRANE_Y + 0.2, 0.75, 0.4);
+          arena.scene.add(trolley);
+          const cable = cyl(arena, 0.035, 0.035, 1, '#334155', cx, CRANE_Y - 0.5, 0.75, 8, 0.4);
+          arena.scene.add(cable);
+          const claw = new THREE.Group();
+          claw.add(box(arena, 0.5, 0.22, 0.4, '#334155', 0, 0, 0, 0.4));
+          for (const side of [-1, 1]) {
+            const arm = box(arena, 0.1, 0.55, 0.1, '#475569', side * 0.3, -0.32, 0, 0.4);
+            arm.rotation.z = side * 0.35;
+            claw.add(arm);
+          }
+          arena.scene.add(claw);
+          // 10-second timer bar under the beam.
+          const timerTrack = box(arena, 3.4, 0.2, 0.12, '#E2E8F0', cx, 1.42, 0.95, 0.5);
+          const timerBar = box(arena, 3.4, 0.22, 0.14, color, cx, 1.42, 0.97, 0.4);
+          arena.scene.add(timerTrack, timerBar);
+          // Floor buttons the teammates stand on (◀▶ horizontal / ▲▼ vertical).
+          const buttons: THREE.Mesh[] = [];
+          for (const side of [-1, 1]) {
+            const base = cyl(arena, 0.78, 0.9, 0.3, '#475569', cx + side * 2.35, 0.15, 2.6, 20, 0.45);
+            const top = cyl(arena, 0.66, 0.72, 0.24, color, cx + side * 2.35, 0.42, 2.6, 20, 0.35);
+            arena.scene.add(base, top);
+            buttons.push(top);
+            const roleLabel = makeLabelSprite(
+              arena, side < 0 ? '◀ 左右 ▶' : '▲ 上下 ▼', color, '#FFFFFF', 1.3,
+            );
+            roleLabel.position.set(cx + side * 2.35, 0.92, 3.45);
+            arena.scene.add(roleLabel);
+          }
+          teams[team] = {
+            team, cx, pos: new THREE.Vector2(), featureGroup: null, shadow: null,
+            trolley, cable, claw, timerBar, label: null, accuracy: [], placed: [],
+            buttons, aiErr: new THREE.Vector2(),
           };
         });
-        // Divider curtain in the middle.
-        const divider = box(arena, 0.22, 6.4, 0.3, '#FFFFFF', 0, 3.1, -0.6, 0.7);
-        divider.castShadow = false;
-        arena.scene.add(divider);
-
-        boards.forEach((board) => {
-          buildFace(ctx, board, FACE_STYLES[board.team * 2]);
-          refreshLabel(ctx, board);
-        });
-
-        // Hands: coloured glove + ring + P label per player.
-        for (const actor of ctx.actors) {
-          const p = actor.participant;
-          const team = (p.teamIndex ?? 0) as 0 | 1;
-          const teammates = participants.filter((q) => q.teamIndex === team);
-          const idx = teammates.findIndex((q) => q.playerId === p.playerId);
-          const group = new THREE.Group();
-          const ring = torus(arena, 0.42, 0.07, p.colorHex, 0, 0, 0);
-          const palm = sphere(arena, 0.3, '#FFFFFF', 0, -0.08, 0.12, 0.45);
-          palm.scale.set(1, 1.1, 0.7);
-          group.add(ring, palm);
-          for (let i = -1; i <= 1; i++) {
-            const finger = sphere(arena, 0.11, '#FFFFFF', i * 0.19, 0.3, 0.12, 0.45);
-            finger.scale.set(0.8, 1.5, 0.7);
-            group.add(finger);
-          }
-          const cuff = box(arena, 0.52, 0.3, 0.34, p.colorHex, 0, -0.48, 0.08, 0.5);
-          group.add(cuff);
-          const label = makeLabelSprite(arena, `P${p.slotIndex + 1}`, p.colorHex, '#FFFFFF', 0.62);
-          label.position.set(0, 0.78, 0.2);
-          group.add(label);
-          const startX = FACE_X[team] + (idx === 0 ? -1.7 : 1.7);
-          group.position.set(startX, 1.7, 1.35);
-          arena.scene.add(group);
-          hands.set(p.playerId, {
-            actor, team, group,
-            pos: new THREE.Vector2(startX, 1.7),
-            holding: null,
-            aiTarget: null, aiPhase: 'seek', aiTimer: 0, aiErrX: 0, aiErrY: 0,
-          });
-          actor.headingYaw = 0;
-        }
+        startFeature(ctx);
       },
-      steerAi: (ctx, actor, dt) => {
-        const hand = hands.get(actor.participant.playerId);
-        if (!hand) return { mx: 0, mz: 0 };
-        const board = boards[hand.team];
-        if (!board || board.celebrate > 0) return { mx: 0, mz: 0 };
-        const diff = actor.participant.aiDifficulty;
-        const errScale = diff === 'hard' ? 0.12 : diff === 'normal' ? 0.34 : 0.62;
-        const thinkTime = diff === 'hard' ? 0.12 : diff === 'normal' ? 0.3 : 0.55;
-
-        if (hand.aiPhase === 'think') {
-          hand.aiTimer -= dt;
-          if (hand.aiTimer <= 0) hand.aiPhase = hand.holding ? 'carry' : 'seek';
-          return { mx: 0, mz: 0 };
-        }
-        // Pick a feature nobody holds (prefer unplaced; re-fix badly placed own work rarely).
-        if (!hand.holding && (!hand.aiTarget || hand.aiTarget.heldBy)) {
-          const teammateHolding = [...hands.values()]
-            .filter((h) => h.team === hand.team && h !== hand)
-            .map((h) => h.holding);
-          const candidates = board.features.filter(
-            (f) => !f.heldBy && !teammateHolding.includes(f) && (!f.placed || f.paid === 0),
-          );
-          hand.aiTarget = candidates.length > 0
-            ? candidates[Math.floor(ctx.rng() * candidates.length)]
-            : null;
-          hand.aiErrX = (ctx.rng() * 2 - 1) * errScale;
-          hand.aiErrY = (ctx.rng() * 2 - 1) * errScale;
-        }
-        const goal = hand.holding
-          ? new THREE.Vector2(
-            board.cx + hand.holding.def.tx + hand.aiErrX,
-            FACE_Y + hand.holding.def.ty + hand.aiErrY,
-          )
-          : hand.aiTarget
-            ? new THREE.Vector2(hand.aiTarget.group.position.x, hand.aiTarget.group.position.y)
-            : null;
-        if (!goal) return { mx: 0, mz: 0 };
-        const dx = goal.x - hand.pos.x;
-        const dy = goal.y - hand.pos.y;
-        const dist = Math.hypot(dx, dy);
-        if (dist < 0.16) {
-          hand.aiPhase = 'think';
-          hand.aiTimer = thinkTime;
-          hand.aiTarget = null;
-          return { mx: 0, mz: 0, act: true };
-        }
-        const speedScale = diff === 'hard' ? 1 : diff === 'normal' ? 0.82 : 0.62;
-        const arrive = Math.min(1, dist / 0.7);
-        return {
-          mx: (dx / dist) * speedScale * arrive,
-          mz: -(dy / dist) * speedScale * arrive,
-        };
-      },
+      steerAi: () => ({ mx: 0, mz: 0 }),
       update: (ctx, dt, elapsed) => {
-        for (const board of boards) {
-          if (board.celebrate > 0) {
-            board.celebrate -= dt;
-            const s = 1 + Math.sin(Math.min(1, 1.1 - board.celebrate) * Math.PI) * 0.07;
-            board.faceGroup.scale.setScalar(s);
-            board.faceGroup.rotation.z = Math.sin(elapsed * 14) * 0.03;
-            if (board.celebrate <= 0) {
-              board.faceGroup.scale.setScalar(1);
-              board.faceGroup.rotation.z = 0;
-              const style = boardPendingStyle[board.team] ?? FACE_STYLES[0];
-              boardPendingStyle[board.team] = null;
-              buildFace(ctx, board, style);
-              refreshLabel(ctx, board);
+        if (phase === 'aim') {
+          phaseTimer -= dt;
+          const kind = FEATURE_ORDER[featureIdx];
+          const target = FEATURE_TARGET[kind];
+          for (const t of teams) {
+            let dx = 0;
+            let dy = 0;
+            for (const p of teammatesOf(t.team)) {
+              const role = roleOf(p);
+              if (p.controlType === 'human') {
+                const stick = ctx.sticks.get(p.playerId) ?? { mx: 0, mz: 0 };
+                if (role === 'h') dx += THREE.MathUtils.clamp(stick.mx, -1, 1);
+                else dy += -THREE.MathUtils.clamp(stick.mz, -1, 1);
+              } else {
+                // AI teammate drives its axis toward the target (+error).
+                const diff = p.aiDifficulty;
+                const errScale = diff === 'hard' ? 0.35 : diff === 'normal' ? 0.8 : 1.4;
+                const goal = role === 'h'
+                  ? target.x + t.aiErr.x * errScale
+                  : target.y + t.aiErr.y * errScale;
+                const cur = role === 'h' ? t.pos.x : t.pos.y;
+                const move = THREE.MathUtils.clamp((goal - cur) * 2.2, -0.85, 0.85);
+                if (role === 'h') dx += move; else dy += move;
+              }
+              // Button depress + bounce while that teammate pushes.
+              const pushing = role === 'h' ? Math.abs(dx) > 0.15 : Math.abs(dy) > 0.15;
+              const btn = t.buttons[role === 'h' ? 0 : 1];
+              btn.position.y += ((pushing ? 0.3 : 0.42) - btn.position.y) * Math.min(1, dt * 14);
+              const actor = ctx.actors.find((a) => a.participant.playerId === p.playerId);
+              if (actor) {
+                actor.group.position.y = 0.55 + (pushing ? Math.abs(Math.sin(elapsed * 10)) * 0.12 : 0);
+                actor.headingYaw = 0;
+              }
             }
+            t.pos.x = THREE.MathUtils.clamp(t.pos.x + dx * MOVE_SPEED * dt, -1.6, 1.6);
+            t.pos.y = THREE.MathUtils.clamp(t.pos.y + dy * MOVE_SPEED * dt, -1.7, 1.75);
           }
-          for (const f of board.features) {
-            if (f.pop > 0) {
-              f.pop = Math.max(0, f.pop - dt * 3.2);
-              const s = 1 + Math.sin(f.pop * Math.PI) * 0.28;
-              f.group.scale.setScalar(s);
-            }
+          if (phaseTimer <= 0) dropFeature(ctx);
+        } else if (phase === 'drop') {
+          phaseTimer -= dt;
+          if (phaseTimer <= 0) landFeature(ctx);
+        } else {
+          phaseTimer -= dt;
+          for (const t of teams) {
+            t.placed.forEach((g, i) => {
+              g.position.y += Math.sin(elapsed * 6 + i) * 0.0009;
+            });
           }
         }
 
-        for (const hand of hands.values()) {
-          const pid = hand.actor.participant.playerId;
-          const stick = ctx.sticks.get(pid) ?? { mx: 0, mz: 0 };
-          const board = boards[hand.team];
-          if (board.celebrate <= 0) {
-            // Stick up (mz negative) moves the hand up the face.
-            hand.pos.x += stick.mx * HAND_SPEED * dt;
-            hand.pos.y += -stick.mz * HAND_SPEED * dt;
-            const minX = hand.team === 0 ? -7.55 : 0.35;
-            const maxX = hand.team === 0 ? -0.35 : 7.55;
-            hand.pos.x = THREE.MathUtils.clamp(hand.pos.x, minX, maxX);
-            hand.pos.y = THREE.MathUtils.clamp(hand.pos.y, 0.45, 6.15);
-            if (ctx.pressed.has(pid)) grabOrPlace(ctx, hand);
+        // Crane + feature + shadow follow each team's aim point.
+        for (const t of teams) {
+          const fx = t.cx + t.pos.x;
+          const fy = FACE_Y + t.pos.y;
+          const sway = phase === 'aim' ? Math.sin(elapsed * 2.2 + t.team * 2) * 0.03 : 0;
+          t.trolley.position.x = fx;
+          const clawY = fy + 0.85;
+          t.claw.position.set(fx + sway, clawY, 0.75);
+          const cableTop = CRANE_Y - 0.05;
+          const cableLen = Math.max(0.15, cableTop - clawY);
+          t.cable.scale.y = cableLen;
+          t.cable.position.set(fx + sway * 0.5, cableTop - cableLen / 2, 0.75);
+          if (t.featureGroup) {
+            const dropK = phase === 'drop' ? 1 - Math.max(0, phaseTimer) / 0.65 : 0;
+            t.featureGroup.position.set(
+              fx + sway * (1 - dropK),
+              fy + (phase === 'aim' ? Math.sin(elapsed * 3 + t.team) * 0.03 : 0),
+              0.75 - dropK * 0.37,
+            );
+            t.featureGroup.rotation.z = sway * 1.6 * (1 - dropK);
           }
-          const bob = Math.sin(elapsed * 3 + hand.actor.participant.slotIndex * 1.7) * 0.045;
-          hand.group.position.set(hand.pos.x, hand.pos.y + bob, 1.35);
-          hand.group.rotation.z = THREE.MathUtils.clamp(-stick.mx * 0.35, -0.4, 0.4);
-          if (hand.holding) {
-            hand.holding.group.position.set(hand.pos.x, hand.pos.y - 0.15, 1.15);
-            hand.holding.group.rotation.z = Math.sin(elapsed * 6) * 0.06;
-          }
-          ctx.setReady(hand.actor, hand.holding ? 0.35 : 1);
+          if (t.shadow) t.shadow.position.set(fx, fy, 0.32);
+          const frac = phase === 'aim' ? Math.max(0, phaseTimer) / FEATURE_TIME : 0;
+          t.timerBar.scale.x = Math.max(0.001, frac);
+          t.timerBar.position.x = t.cx - 1.7 + (3.4 * frac) / 2;
+          t.timerBar.visible = phase === 'aim';
         }
+        void dropFrom;
       },
     },
   );
