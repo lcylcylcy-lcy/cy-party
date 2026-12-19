@@ -14,8 +14,11 @@ interface MultiPlayerJoysticksProps {
   actionLabel?: string;
   scoreByPlayerId?: Record<string, CornerScoreInfo>;
   onInputChange: (playerId: string, input: MinigameControlInput) => void;
-  /** 'button' = action button only, no joystick. */
-  mode?: 'joystick' | 'button' | 'joystick-only';
+  /** 'button' = action button only, no joystick.
+   *  'axis' = split-axis buttons only (face crane): each player gets just
+   *  ◀▶ or just ▲▼, per axisByPlayerId. */
+  mode?: 'joystick' | 'button' | 'joystick-only' | 'axis';
+  axisByPlayerId?: Record<string, 'h' | 'v'>;
 }
 
 interface KeyBindingSet {
@@ -82,7 +85,8 @@ interface PlayerControlPodProps {
   mirrorRight?: boolean;
   /** Top-corner pods (P3/P4) rotate 180deg to face the player across the phone. */
   rotated?: boolean;
-  mode?: 'joystick' | 'button' | 'joystick-only';
+  mode?: 'joystick' | 'button' | 'joystick-only' | 'axis';
+  axis?: 'h' | 'v';
   onInputChange: (playerId: string, input: MinigameControlInput) => void;
 }
 
@@ -96,6 +100,7 @@ function PlayerControlPod({
   mirrorRight = false,
   rotated = false,
   mode = 'joystick',
+  axis = 'h',
   onInputChange,
 }: PlayerControlPodProps) {
   const padRef = useRef<HTMLDivElement | null>(null);
@@ -106,6 +111,8 @@ function PlayerControlPod({
 
   const [knobPos, setKnobPos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [actionPressed, setActionPressed] = useState<boolean>(false);
+  const [axisDir, setAxisDir] = useState<number>(0);
+  const axisDirRef = useRef<number>(0);
 
   const emitCombined = () => {
     const keys = keyStateRef.current;
@@ -116,6 +123,20 @@ function PlayerControlPod({
     if (bindings.up.some((c) => keys.has(c))) ky -= 1;
     if (bindings.down.some((c) => keys.has(c))) ky += 1;
 
+    if (mode === 'axis') {
+      // Only this player's axis exists: ◀▶ player emits moveX, ▲▼ moveY.
+      // In a 180deg-rotated pod the arrows face the across-the-phone
+      // player, so their ◀ is screen-right: invert to move the crane
+      // the way the arrow points from their seat.
+      const flip = rotated ? -1 : 1;
+      const dir = axisDirRef.current * flip;
+      onInputChange(player.playerId, {
+        moveX: axis === 'h' ? Math.max(-1, Math.min(1, dir + kx)) : 0,
+        moveY: axis === 'v' ? Math.max(-1, Math.min(1, dir + ky)) : 0,
+        actionTriggerCount: actionCountRef.current,
+      });
+      return;
+    }
     let mx = stickVecRef.current.x + kx;
     let my = stickVecRef.current.y + ky;
     const len = Math.hypot(mx, my);
@@ -323,7 +344,71 @@ function PlayerControlPod({
   );
 
 
+  const axisBtnSize = !compact
+    ? 'w-[72px] h-[72px] text-3xl'
+    : podSize === 'large'
+      ? 'w-[min(56px,14.5dvh)] h-[min(56px,14.5dvh)] text-2xl'
+      : 'w-[min(48px,12.5dvh)] h-[min(48px,12.5dvh)] text-xl';
+  const axisButton = (dir: -1 | 1, glyph: string, label: string) => (
+    <button
+      type="button"
+      aria-label={`${player.name} ${label}`}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        axisDirRef.current = dir;
+        setAxisDir(dir);
+        emitCombined();
+      }}
+      onPointerUp={(e) => {
+        e.preventDefault();
+        if (axisDirRef.current === dir) {
+          axisDirRef.current = 0;
+          setAxisDir(0);
+          emitCombined();
+        }
+      }}
+      onPointerCancel={() => {
+        if (axisDirRef.current === dir) {
+          axisDirRef.current = 0;
+          setAxisDir(0);
+          emitCombined();
+        }
+      }}
+      onContextMenu={(e) => e.preventDefault()}
+      style={{
+        background: `linear-gradient(180deg, ${player.colorHex}F2 0%, ${player.colorHex} 55%, ${player.colorHex}D9 100%)`,
+        backdropFilter: 'blur(10px) saturate(1.6)',
+        WebkitBackdropFilter: 'blur(10px) saturate(1.6)',
+        boxShadow: axisDir === dir
+          ? '0 2px 8px rgba(15,23,42,0.3), inset 0 3px 6px rgba(0,0,0,0.25)'
+          : '0 10px 22px rgba(15,23,42,0.26), 0 3px 0 rgba(15,23,42,0.22), inset 0 2px 2px rgba(255,255,255,0.55)',
+      }}
+      className={`pointer-events-auto ${axisBtnSize} rounded-full border-2 border-white/90 text-white flex items-center justify-center font-display font-black touch-none cursor-pointer select-none transition-transform ${
+        axisDir === dir ? 'scale-93 translate-y-0.5' : 'scale-100'
+      }`}
+    >
+      <span style={{ textShadow: '0 1px 2px rgba(0,0,0,0.35)' }}>{glyph}</span>
+    </button>
+  );
+  const axisButtonsEl = (
+    <div className={`flex ${axis === 'v' ? 'flex-col' : 'flex-row'} items-center gap-2`}>
+      {axis === 'h' ? (
+        <>{axisButton(-1, '◀', '吊臂左移')}{axisButton(1, '▶', '吊臂右移')}</>
+      ) : (
+        <>{axisButton(-1, '▲', '吊臂上移')}{axisButton(1, '▼', '吊臂下移')}</>
+      )}
+    </div>
+  );
+
   if (!compact) {
+    if (mode === 'axis') {
+      return (
+        <div className="w-full px-safe pb-safe flex items-end justify-center pointer-events-none select-none">
+          {axisButtonsEl}
+        </div>
+      );
+    }
     if (mode === 'button') {
       return (
         <div className="w-full px-safe pb-safe flex items-end justify-end pointer-events-none select-none">
@@ -381,8 +466,12 @@ function PlayerControlPod({
         <span className="hidden lg:inline text-[11px] text-slate-400">{bindings.hint}</span>
       </div>
       <div className={`flex items-center gap-1.5 ${domMirrorRight ? 'flex-row-reverse' : 'flex-row'}`}>
-        {mode !== 'button' && joystickEl}
-        {mode !== 'joystick-only' && actionBtnEl}
+        {mode === 'axis' ? axisButtonsEl : (
+          <>
+            {mode !== 'button' && joystickEl}
+            {mode !== 'joystick-only' && actionBtnEl}
+          </>
+        )}
       </div>
     </div>
   );
@@ -404,6 +493,7 @@ export function MultiPlayerJoysticks({
   scoreByPlayerId,
   onInputChange,
   mode = 'joystick',
+  axisByPlayerId,
 }: MultiPlayerJoysticksProps) {
   if (humanPlayers.length === 0) return null;
 
@@ -415,6 +505,7 @@ export function MultiPlayerJoysticks({
         actionLabel={actionLabel}
         compact={false}
         mode={mode}
+        axis={axisByPlayerId?.[humanPlayers[0].playerId] ?? 'h'}
         onInputChange={onInputChange}
       />
     );
@@ -436,6 +527,7 @@ export function MultiPlayerJoysticks({
               mirrorRight={slot % 2 === 1}
               rotated={slot >= 2}
               mode={mode}
+              axis={axisByPlayerId?.[player.playerId] ?? 'h'}
               onInputChange={onInputChange}
             />
           </div>
