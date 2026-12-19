@@ -11,7 +11,7 @@ import { MinigameArenaBase, type MinigameActor } from '../scenes/MinigameArenaBa
 import { balloon, box, cloudRing, cyl, hills, tree } from '../scenes/DecorKit';
 
 /**
- * Shared scaffold for the "ad-game" minigames （切水果 / 疊高高）:
+ * Shared scaffold for the "ad-game" minigames （切水果 / 疊高高 / 杜拜Q餅）:
  * corner spawns matching joystick corners, human+AI input plumbing,
  * movement, stun, action feedback, HUD and finish. Each game only
  * supplies its props, AI steering and per-frame logic.
@@ -95,6 +95,75 @@ export interface AdGameConfig {
   update: (ctx: AdContext, dt: number, elapsed: number) => void;
   /** Clean up DOM overlays the scene added to the container. */
   onDispose?: () => void;
+}
+
+/**
+ * 只看自己版面：連線看本機玩家、單機同屏看所有真人（各一區）、
+ * 全 AI 試玩看全部。其他人不在畫面裡（移到畫面外照常模擬計分），
+ * 只在右側進度小列顯示。widths 依可見區數給每區寬度。
+ */
+export function ownViewLayout(
+  options: Parameters<MinigameSceneFactory>[0],
+  widths: number[] = [4.4, 4.1, 3.6, 3.3],
+): { visibleIds: string[]; visibleSet: Set<string>; laneX: Map<string, number>; width: number } {
+  const humans = options.participants
+    .filter((p) => p.controlType === 'human')
+    .sort((a, b) => a.slotIndex - b.slotIndex)
+    .map((p) => p.playerId);
+  const visibleIds = options.localPlayerId
+    ? [options.localPlayerId]
+    : humans.length > 0 ? humans : options.participants.map((p) => p.playerId);
+  const visibleSet = new Set(visibleIds);
+  const width = widths[Math.min(visibleIds.length, widths.length) - 1] ?? widths[widths.length - 1];
+  const laneX = new Map<string, number>();
+  const spacing = width + 0.9;
+  visibleIds.forEach((id, i) => laneX.set(id, (i - (visibleIds.length - 1) / 2) * spacing));
+  let hiddenIdx = 0;
+  for (const p of options.participants) {
+    if (!laneX.has(p.playerId)) laneX.set(p.playerId, 80 + hiddenIdx++ * 12);
+  }
+  return { visibleIds, visibleSet, laneX, width };
+}
+
+/** 右側進度小列：不在畫面裡的玩家只顯示名字＋一句進度。 */
+export function createProgressStrip(
+  container: HTMLElement,
+  participants: MinigameParticipant[],
+  visibleSet: Set<string>,
+  labelFor: (p: MinigameParticipant) => string,
+): { refresh: () => void; dispose: () => void } {
+  let strip: HTMLDivElement | null = null;
+  let lastText = '';
+  const escapeHtml = (t: string) => t.replace(/[&<>"]/g, (c) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] ?? c
+  ));
+  return {
+    refresh: () => {
+      const others = participants.filter((p) => !visibleSet.has(p.playerId));
+      if (others.length === 0) return;
+      if (!strip) {
+        if (getComputedStyle(container).position === 'static') container.style.position = 'relative';
+        strip = document.createElement('div');
+        strip.style.cssText = [
+          'position:absolute', 'right:10px', 'top:64px', 'z-index:5',
+          'display:flex', 'flex-direction:column', 'gap:4px',
+          'pointer-events:none', 'font-family:system-ui,sans-serif',
+        ].join(';');
+        container.appendChild(strip);
+      }
+      const text = others.map((p) => `${p.name}|${labelFor(p)}`).join(';;');
+      if (text === lastText) return;
+      lastText = text;
+      strip.innerHTML = others.map((p) => (
+        `<div style="display:flex;align-items:center;gap:5px;background:rgba(15,23,42,.55);` +
+        `backdrop-filter:blur(6px);border-radius:999px;padding:3px 9px 3px 5px;` +
+        `color:#fff;font-size:11px;font-weight:700;line-height:1">` +
+        `<span style="width:8px;height:8px;border-radius:50%;background:${p.colorHex}"></span>` +
+        `${escapeHtml(p.name)} · ${escapeHtml(labelFor(p))}</div>`
+      )).join('');
+    },
+    dispose: () => { strip?.remove(); strip = null; },
+  };
 }
 
 export function seededRng(seed?: number): () => number {
@@ -246,7 +315,11 @@ export function createAdGame(
     const laneCameras = new Map<number, THREE.PerspectiveCamera>();
     arena.customRender = () => {
       const { renderer, scene } = arena;
-      const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+      // setViewport/setScissor take CSS pixels (three multiplies by the
+      // pixel ratio internally). Passing the drawing-buffer size here made
+      // the viewport pixelRatio-times too big on phones, pushing the lane
+      // to the bottom-right corner, cut off.
+      const size = renderer.getSize(new THREE.Vector2());
       const views = splitCameras(ctx);
       renderer.setScissorTest(true);
       views.forEach((view, i) => {

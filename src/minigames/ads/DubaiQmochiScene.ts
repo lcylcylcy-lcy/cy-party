@@ -2,16 +2,20 @@ import * as THREE from 'three';
 import type { MinigameSceneFactory } from '../core/types';
 import type { MinigameActor } from '../scenes/MinigameArenaBase';
 import { box, cyl, mat, sphere, torus } from '../scenes/DecorKit';
-import { audioManager, createAdGame, makeLabelSprite, stationLayout, type AdContext } from './shared';
+import {
+  audioManager, createAdGame, createProgressStrip, makeLabelSprite, ownViewLayout,
+  type AdContext,
+} from './shared';
 
 /**
  * 杜拜巧克力Q餅製作 — 像廣告製作遊戲那種一步一步的手感流程，
- * 每位玩家一個自己的製作台，限時內重複做一顆又一顆：
- *   1. 拌開心果餡：搖桿轉圈攪拌（轉滿 1.5 圈）
- *   2. 揉麵團：搖桿左右來回搓揉（換方向 6 次，麵團跟著壓扁拉長）
- *   3. 包餡封口：指針來回跑，按鍵停在綠區封口（越準分越高）
- *   4. 裹巧克力：搖桿往下壓把Q餅浸進巧克力鍋，厚度計跑到甜區放開
- *   5. 撒開心果碎：連按按鍵撒料（8 下），完成一顆上桌展示
+ * 只看自己的製作台大畫面（其他人只在右側小列顯示進度），
+ * 全觸控、沒有搖桿，限時內重複做一顆又一顆：
+ *   1. 拌開心果餡：手指轉圈攪拌（轉滿 1.5 圈）
+ *   2. 揉麵團：手指左右來回搓揉（換方向 6 次，麵團跟著壓扁拉長）
+ *   3. 包餡封口：指針來回跑，點一下畫面停在綠區封口（越準分越高）
+ *   4. 裹巧克力：手指往下拖把Q餅浸進巧克力鍋，厚度到甜區往上拉起
+ *   5. 撒開心果碎：連點畫面撒料（8 下），完成一顆上桌展示
  * 每步都得分，封口+裹醬都完美有額外獎勵；做完立刻下一顆。
  * AI 用計時推進同樣的步驟動畫，難度決定速度與完美率。
  */
@@ -24,12 +28,15 @@ type StepId = 'mix' | 'knead' | 'seal' | 'coat' | 'sprinkle' | 'done';
 
 const STEP_ORDER: StepId[] = ['mix', 'knead', 'seal', 'coat', 'sprinkle'];
 const STEP_LABEL: Record<StepId, string> = {
-  mix: '🥄 搖桿轉圈拌餡',
-  knead: '🫓 搖桿左右揉麵團',
-  seal: '🎯 按鍵停綠區封口',
-  coat: '🍫 搖桿下壓裹巧克力',
-  sprinkle: '💚 連按撒開心果',
+  mix: '🥄 手指轉圈拌餡',
+  knead: '🫓 手指左右搓揉麵團',
+  seal: '🎯 點一下停綠區封口',
+  coat: '🍫 往下拖浸醬·往上拉起',
+  sprinkle: '💚 連點撒開心果',
   done: '✨ 完成！',
+};
+const STEP_SHORT: Record<StepId, string> = {
+  mix: '拌餡', knead: '揉麵', seal: '封口', coat: '裹醬', sprinkle: '撒料', done: '完成',
 };
 
 interface Lane {
@@ -45,9 +52,18 @@ interface Lane {
   gauge: THREE.Group;
   gaugeFill: THREE.Mesh;
   gaugeNeedle: THREE.Mesh;
-  // gesture state
+  progressFill: THREE.Mesh;
+  viewIndex: number;
+  // touch gesture state (finger NDC; null = finger up)
+  touchPrev: { x: number; y: number } | null;
+  touchArmed: boolean;
   lastAngle: number | null;
+  mixAngle: number;
+  kneadAnchorX: number | null;
+  kneadDx: number;
   lastDirX: number;
+  coatStartY: number | null;
+  dipDepth: number;
   needle: number;
   needleDir: number;
   coatGauge: number;
@@ -60,10 +76,14 @@ interface Lane {
 }
 
 export const createDubaiQmochiScene: MinigameSceneFactory = (options) => {
-  const layout = stationLayout(options.participants.length);
-  const laneX = new Map<string, number>();
-  options.participants.forEach((p, i) => laneX.set(p.playerId, layout.xs[i] ?? 0));
+  // 只看自己：自己的製作台大畫面，其他人進右側進度小列。
+  const { visibleIds, visibleSet, laneX, width: laneWidth } =
+    ownViewLayout(options, [5.8, 4.6, 3.9, 3.4]);
   const lanes = new Map<string, Lane>();
+  const strip = createProgressStrip(options.container, options.participants, visibleSet, (p) => {
+    const lane = lanes.get(p.playerId);
+    return lane ? `🍫 ${lane.cakes}顆 · ${STEP_SHORT[lane.step]}` : '🍫 0顆';
+  });
 
   function buildProduct(ctx: AdContext, lane: Lane): void {
     const { arena } = ctx;
@@ -161,7 +181,7 @@ export const createDubaiQmochiScene: MinigameSceneFactory = (options) => {
       `${lane.actor.participant.name} · ${STEP_LABEL[lane.step]}`,
       lane.actor.participant.colorHex, '#FFFFFF', 2.35,
     );
-    lane.label.position.set(lane.x, 5.5, 0.3);
+    lane.label.position.set(lane.x, 4.86, 0.3);
     ctx.arena.scene.add(lane.label);
     const stepIdx = lane.step === 'done' ? 5 : STEP_ORDER.indexOf(lane.step);
     lane.dots.forEach((dot, i) => {
@@ -176,8 +196,15 @@ export const createDubaiQmochiScene: MinigameSceneFactory = (options) => {
   function setStep(ctx: AdContext, lane: Lane, step: StepId): void {
     lane.step = step;
     lane.progress = 0;
+    // A finger still down from the previous step must lift first, so the
+    // seal tap doesn't instantly finish coating / sprinkle etc.
+    lane.touchArmed = lane.touchPrev === null;
     lane.lastAngle = null;
+    lane.kneadAnchorX = null;
+    lane.kneadDx = 0;
     lane.lastDirX = 0;
+    lane.coatStartY = null;
+    lane.dipDepth = 0;
     lane.needle = 0;
     lane.needleDir = 1;
     lane.coatGauge = 0;
@@ -220,10 +247,12 @@ export const createDubaiQmochiScene: MinigameSceneFactory = (options) => {
       ctx.addScore(actor, 5); // sprinkle +2 and cake complete +3
       const perfectCake = lane.perfectSteps >= 2;
       if (perfectCake) ctx.addScore(actor, 2);
-      ctx.setStatus(
-        `🍫 ${actor.participant.name} 完成第 ${lane.cakes} 顆杜拜巧克力Q餅！${perfectCake ? '完美工藝 +2' : ''}`,
-        1.8,
-      );
+      if (isHuman) {
+        ctx.setStatus(
+          `🍫 ${actor.participant.name} 完成第 ${lane.cakes} 顆杜拜巧克力Q餅！${perfectCake ? '完美工藝 +2' : ''}`,
+          1.8,
+        );
+      }
       audioManager.play('star');
       ctx.arena.spawnBurst(new THREE.Vector3(lane.x, PRODUCT_Y + 0.7, 0.9), '#FF4D8D', 26);
       lane.perfectSteps = 0;
@@ -244,7 +273,7 @@ export const createDubaiQmochiScene: MinigameSceneFactory = (options) => {
 
   return createAdGame(options, {
     duration: DURATION,
-    camera: { y: 5.2, z: 12.2, lookY: 3.0 },
+    camera: { y: 3.15, z: 7.2, lookY: 3.15 },
     stationaryActors: true,
     hideCornerPads: true,
     skyTop: '#7FB069',
@@ -252,14 +281,32 @@ export const createDubaiQmochiScene: MinigameSceneFactory = (options) => {
     fogColor: '#DDE8CB',
     floorColor: '#F7E8D0',
     floorStripe: '#EFD9B4',
-    startTag: '🍫 杜拜巧克力Q餅開工：拌餡→揉麵→包餡→裹巧克力→撒開心果！',
-    objective: () => '🍫 一步一步做Q餅 · 封口和裹醬停在甜區最賺分',
-    spawnFor: (p) => [(laneX.get(p.playerId) ?? 0) - layout.width / 2 + 0.45, 1.7],
+    startTag: '🍫 杜拜巧克力Q餅開工：手指轉圈拌餡→左右搓揉→點按封口→上下拖裹醬→連點撒料！',
+    objective: () => '🍫 只看自己的製作台 · 全觸控一步一步做Q餅',
+    spawnFor: (p) => [(laneX.get(p.playerId) ?? 0) - laneWidth / 2 + 0.45, 1.7],
+    onDispose: () => strip.dispose(),
+    // Own station fills the screen (split per visible human), centered.
+    splitCameras: (ctx) => {
+      const count = visibleIds.length;
+      const canvas = ctx.arena.renderer.domElement;
+      const laneAspect = (Math.max(1, canvas.clientWidth) / count)
+        / Math.max(1, canvas.clientHeight);
+      const fov = 50;
+      const tanHalf = Math.tan(THREE.MathUtils.degToRad(fov / 2));
+      const dist = Math.max(3.35 / tanHalf, (laneWidth / 2 + 0.35) / (tanHalf * laneAspect));
+      return visibleIds.map((id, i) => ({
+        left: i / count,
+        width: 1 / count,
+        position: new THREE.Vector3(laneX.get(id) ?? 0, 3.15, dist),
+        lookAt: new THREE.Vector3(laneX.get(id) ?? 0, 3.15, 0),
+        fov,
+      }));
+    },
     setup: (ctx) => {
       const { arena } = ctx;
       for (const actor of ctx.actors) {
         const x = laneX.get(actor.participant.playerId) ?? 0;
-        const w = layout.width;
+        const w = laneWidth;
         const color = actor.participant.colorHex;
         // Kitchen counter + back panel + shelf props.
         const back = box(arena, w, 5.6, 0.18, '#FFF8EC', x, 3.1, -0.85, 0.85);
@@ -285,7 +332,7 @@ export const createDubaiQmochiScene: MinigameSceneFactory = (options) => {
         // Step progress dots.
         const dots: THREE.Mesh[] = [];
         for (let i = 0; i < 5; i++) {
-          const dot = sphere(arena, 0.11, '#CBD5E1', x + (i - 2) * 0.34, 4.98, 0.3, 0.45);
+          const dot = sphere(arena, 0.11, '#CBD5E1', x + (i - 2) * 0.34, 4.44, 0.3, 0.45);
           arena.scene.add(dot);
           dots.push(dot);
         }
@@ -297,32 +344,49 @@ export const createDubaiQmochiScene: MinigameSceneFactory = (options) => {
         const fill = box(arena, 0.06, 0.24, 0.16, '#FF8A3D', -1.07, 0, 0.02, 0.4);
         const needle = box(arena, 0.09, 0.52, 0.18, '#FF2E54', -1.1, 0, 0.03, 0.4);
         gauge.add(track, good, sweet, fill, needle);
-        gauge.position.set(x, 4.15, 0.7);
+        gauge.position.set(x, 3.66, 0.7);
         gauge.visible = false;
         arena.scene.add(gauge);
+
+        // Step progress bar (gesture steps fill it as you stir / rub / tap).
+        const progressTrack = box(arena, 2.2, 0.16, 0.1, '#E2E8F0', x, 4.14, 0.7, 0.5);
+        const progressFill = box(arena, 0.06, 0.18, 0.12, '#22C55E', x - 1.07, 4.14, 0.71, 0.4);
+        arena.scene.add(progressTrack, progressFill);
 
         const lane: Lane = {
           actor, x, step: 'mix', progress: 0, cakes: 0, perfectSteps: 0,
           product, label: null, dots, gauge, gaugeFill: fill, gaugeNeedle: needle,
-          lastAngle: null, lastDirX: 0, needle: 0, needleDir: 1,
+          progressFill,
+          viewIndex: visibleIds.indexOf(actor.participant.playerId),
+          touchPrev: null, touchArmed: true,
+          lastAngle: null, mixAngle: 0, kneadAnchorX: null, kneadDx: 0, lastDirX: 0,
+          coatStartY: null, dipDepth: 0,
+          needle: 0, needleDir: 1,
           coatGauge: 0, dipping: false, sprinkleCount: 0, doneTimer: 0,
           aiTimer: 0, aiDuration: 2, animPhase: ctx.rng() * Math.PI * 2,
         };
         lanes.set(actor.participant.playerId, lane);
         setStep(ctx, lane, 'mix');
+        actor.group.visible = visibleSet.has(actor.participant.playerId);
         actor.headingYaw = 0.35;
       }
     },
     steerAi: () => ({ mx: 0, mz: 0 }),
     update: (ctx, dt, elapsed) => {
+      strip.refresh();
       for (const lane of lanes.values()) {
         const actor = lane.actor;
         const pid = actor.participant.playerId;
         const isHuman = actor.participant.controlType === 'human';
-        const stick = ctx.sticks.get(pid) ?? { mx: 0, mz: 0 };
+        // Finger point in NDC from the touch layer; moveX=10 means finger up.
+        const stick = ctx.sticks.get(pid) ?? { mx: 10, mz: 10 };
+        const touching = isHuman && Math.abs(stick.mx) <= 1.01 && Math.abs(stick.mz) <= 1.01;
+        const touch = touching ? { x: stick.mx, y: stick.mz } : null;
+        if (!touching) lane.touchArmed = true;
         lane.animPhase += dt * 6;
 
         if (lane.step === 'done') {
+          lane.touchPrev = touch;
           lane.product.rotation.y += dt * 2.2;
           lane.product.position.y = PRODUCT_Y + Math.sin(elapsed * 5) * 0.08;
           lane.doneTimer -= dt;
@@ -331,6 +395,7 @@ export const createDubaiQmochiScene: MinigameSceneFactory = (options) => {
         }
 
         if (!isHuman) {
+          lane.touchPrev = null;
           // AI: timed progress with the same step animations.
           lane.aiTimer += dt;
           lane.progress = Math.min(1, lane.aiTimer / lane.aiDuration);
@@ -348,51 +413,96 @@ export const createDubaiQmochiScene: MinigameSceneFactory = (options) => {
             continue;
           }
         } else if (lane.step === 'mix') {
-          const mag = Math.hypot(stick.mx, stick.mz);
-          if (mag > 0.45) {
-            const angle = Math.atan2(stick.mz, stick.mx);
-            if (lane.lastAngle !== null) {
-              let delta = angle - lane.lastAngle;
-              while (delta > Math.PI) delta -= Math.PI * 2;
-              while (delta < -Math.PI) delta += Math.PI * 2;
-              lane.progress += Math.abs(delta) / (Math.PI * 3); // 1.5 turns
+          // Finger circles around the bowl: accumulate turning angle.
+          if (touch && lane.touchArmed) {
+            const count = Math.max(1, visibleIds.length);
+            const cx = lane.viewIndex >= 0
+              ? -1 + (lane.viewIndex + 0.5) * (2 / count) : 0;
+            const aspect = Math.max(1, options.container.clientWidth)
+              / Math.max(1, options.container.clientHeight);
+            const dx = (touch.x - cx) * aspect;
+            const dy = touch.y - 0.02;
+            if (Math.hypot(dx, dy) > 0.3) {
+              const angle = Math.atan2(dy, dx);
+              lane.mixAngle = angle;
+              if (lane.lastAngle !== null) {
+                let delta = angle - lane.lastAngle;
+                while (delta > Math.PI) delta -= Math.PI * 2;
+                while (delta < -Math.PI) delta += Math.PI * 2;
+                const before = lane.progress;
+                lane.progress += Math.abs(delta) / (Math.PI * 3); // 1.5 turns
+                if (Math.floor(before * 3) !== Math.floor(lane.progress * 3)) {
+                  audioManager.play('tap');
+                }
+              }
+              lane.lastAngle = angle;
+            } else {
+              lane.lastAngle = null;
             }
-            lane.lastAngle = angle;
           } else {
             lane.lastAngle = null;
           }
-          if (lane.progress >= 1) { completeStep(ctx, lane, 2); continue; }
+          if (lane.progress >= 1) { lane.touchPrev = touch; completeStep(ctx, lane, 2); continue; }
         } else if (lane.step === 'knead') {
-          const dirX = stick.mx > 0.55 ? 1 : stick.mx < -0.55 ? -1 : 0;
-          if (dirX !== 0 && lane.lastDirX !== 0 && dirX !== lane.lastDirX) {
-            lane.progress += 1 / 6;
-            audioManager.play('tap');
-            if (lane.progress >= 1) { completeStep(ctx, lane, 2); continue; }
+          // Finger rubs left-right: count direction reversals past a travel.
+          if (touch && lane.touchArmed) {
+            if (lane.kneadAnchorX === null) lane.kneadAnchorX = touch.x;
+            lane.kneadDx = touch.x - lane.kneadAnchorX;
+            if (Math.abs(lane.kneadDx) > 0.2) {
+              const dirX = lane.kneadDx > 0 ? 1 : -1;
+              if (lane.lastDirX !== 0 && dirX !== lane.lastDirX) {
+                lane.progress += 1 / 6;
+                audioManager.play('tap');
+                if (lane.progress >= 1) { lane.touchPrev = touch; completeStep(ctx, lane, 2); continue; }
+              }
+              lane.lastDirX = dirX;
+              lane.kneadAnchorX = touch.x;
+              lane.kneadDx = 0;
+            }
+          } else {
+            lane.kneadAnchorX = null;
+            lane.kneadDx = 0;
           }
-          if (dirX !== 0) lane.lastDirX = dirX;
         } else if (lane.step === 'seal') {
           lane.needle += lane.needleDir * dt * 1.15;
           if (lane.needle > 1) { lane.needle = 1; lane.needleDir = -1; }
           if (lane.needle < 0) { lane.needle = 0; lane.needleDir = 1; }
           lane.progress = lane.needle;
-          if (ctx.pressed.has(pid)) {
+          if (ctx.pressed.has(pid) && lane.touchArmed) {
             const dist = Math.abs(lane.needle - 0.75);
+            lane.touchPrev = touch;
             completeStep(ctx, lane, dist <= 0.09 ? 3 : dist <= 0.2 ? 2 : 1);
             continue;
           }
         } else if (lane.step === 'coat') {
-          const pressing = stick.mz > 0.45;
-          if (pressing) {
-            lane.dipping = true;
-            lane.coatGauge = Math.min(1.15, lane.coatGauge + dt * 0.55);
-          } else if (lane.dipping && stick.mz < -0.2) {
+          // Drag down to dip into the chocolate, drag back up to lift out.
+          if (touch && lane.touchArmed) {
+            if (lane.coatStartY === null) lane.coatStartY = touch.y;
+            lane.dipDepth = THREE.MathUtils.clamp(
+              (lane.coatStartY - touch.y) / 0.5, 0, 1,
+            );
+            if (lane.dipDepth > 0.3) {
+              lane.dipping = true;
+              lane.coatGauge = Math.min(1.15, lane.coatGauge + dt * 0.5 * (0.6 + lane.dipDepth));
+            } else if (lane.dipping && touch.y > lane.coatStartY - 0.06) {
+              const dist = Math.abs(lane.coatGauge - 0.75);
+              lane.touchPrev = touch;
+              completeStep(ctx, lane, dist <= 0.1 ? 3 : dist <= 0.22 ? 2 : 1);
+              continue;
+            }
+          } else if (!touch && lane.touchPrev && lane.dipping) {
+            // Finger lifted while dipped: that lift-out finishes the coat.
             const dist = Math.abs(lane.coatGauge - 0.75);
+            lane.touchPrev = null;
             completeStep(ctx, lane, dist <= 0.1 ? 3 : dist <= 0.22 ? 2 : 1);
             continue;
+          } else if (!touch) {
+            lane.coatStartY = null;
+            lane.dipDepth = 0;
           }
           lane.progress = Math.min(1, lane.coatGauge);
         } else if (lane.step === 'sprinkle') {
-          if (ctx.pressed.has(pid)) {
+          if (ctx.pressed.has(pid) && lane.touchArmed) {
             lane.sprinkleCount += 1;
             lane.progress = lane.sprinkleCount / 8;
             for (let i = 0; i < 3; i++) addNut(ctx, lane);
@@ -400,16 +510,17 @@ export const createDubaiQmochiScene: MinigameSceneFactory = (options) => {
             ctx.arena.spawnBurst(
               new THREE.Vector3(lane.x, PRODUCT_Y + 0.8, 0.8), '#A7C957', 5,
             );
-            if (lane.sprinkleCount >= 8) { completeStep(ctx, lane, 2); continue; }
+            if (lane.sprinkleCount >= 8) { lane.touchPrev = touch; completeStep(ctx, lane, 2); continue; }
           }
         }
+        lane.touchPrev = touch;
 
         // ----- Step animations -----
         const g = lane.product;
         if (lane.step === 'mix') {
           const spoon = g.getObjectByName('spoon');
           if (spoon) {
-            const a = elapsed * (isHuman ? 2.2 : 5) + lane.animPhase;
+            const a = isHuman && touch ? lane.mixAngle : elapsed * 5 + lane.animPhase;
             spoon.position.set(Math.cos(a) * 0.45, 0.12 + Math.sin(elapsed * 7) * 0.05, 0.25 + Math.sin(a) * 0.3);
             spoon.rotation.z = -0.5 + Math.cos(a) * 0.25;
           }
@@ -417,7 +528,9 @@ export const createDubaiQmochiScene: MinigameSceneFactory = (options) => {
         } else if (lane.step === 'knead') {
           const dough = g.getObjectByName('dough');
           if (dough) {
-            const squash = isHuman ? stick.mx : Math.sin(elapsed * 5.2 + lane.animPhase);
+            const squash = isHuman
+              ? THREE.MathUtils.clamp(lane.kneadDx * 3.2, -1, 1)
+              : Math.sin(elapsed * 5.2 + lane.animPhase);
             dough.scale.set(1.15 + Math.abs(squash) * 0.35, 0.72 - Math.abs(squash) * 0.16, 1);
             dough.position.x = squash * 0.22;
           }
@@ -432,9 +545,9 @@ export const createDubaiQmochiScene: MinigameSceneFactory = (options) => {
             }
           }
         } else if (lane.step === 'coat') {
-          const dip = lane.dipping || !isHuman ? Math.min(1, lane.coatGauge * 1.6) : 0;
+          const dip = isHuman ? lane.dipDepth : Math.min(1, lane.coatGauge * 1.6);
           g.position.y = PRODUCT_Y - dip * 0.55 + Math.sin(elapsed * 3) * 0.03;
-          g.position.x = lane.x + dip * (layout.width / 2 - 0.72) * 0.55;
+          g.position.x = lane.x + dip * (laneWidth / 2 - 0.72) * 0.55;
           const shell = g.getObjectByName('shell');
           if (shell) {
             shell.visible = lane.coatGauge > 0.06;
@@ -449,6 +562,13 @@ export const createDubaiQmochiScene: MinigameSceneFactory = (options) => {
           if (lane.step !== 'sprinkle') g.position.y = PRODUCT_Y;
         }
 
+        // Progress bar fill (gesture progress; seal/coat show their gauge too).
+        {
+          const frac = THREE.MathUtils.clamp(lane.progress, 0, 1);
+          const fillW = Math.max(0.06, frac * 2.2);
+          lane.progressFill.scale.x = fillW / 0.06;
+          lane.progressFill.position.x = lane.x - 1.1 + fillW / 2;
+        }
         // Gauge visuals.
         if (lane.gauge.visible) {
           const value = lane.step === 'seal' ? lane.needle : Math.min(1, lane.coatGauge);
