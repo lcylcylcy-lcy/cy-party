@@ -39,7 +39,16 @@ export type MinigameCategory =
   | 'team-2v2'
   | 'team-1v3';
 
-export type MinigameControlKind = 'joystick-action' | 'rhythm-pads' | 'card-tap';
+export type MinigameControlKind =
+  | 'joystick-action'
+  | 'rhythm-pads'
+  | 'card-tap'
+  /** No joystick: one action button per player (e.g. timing drop). */
+  | 'button-only'
+  /** Tap the pin directly (+ prev/next/pull buttons for online/keyboard). */
+  | 'pin-tap'
+  /** Swipe anywhere on screen to swing the blade (fruit slicing). */
+  | 'swipe-touch';
 
 export type MinigameTeamMode = '2v2' | '1v3';
 

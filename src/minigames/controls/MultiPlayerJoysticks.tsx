@@ -14,6 +14,8 @@ interface MultiPlayerJoysticksProps {
   actionLabel?: string;
   scoreByPlayerId?: Record<string, CornerScoreInfo>;
   onInputChange: (playerId: string, input: MinigameControlInput) => void;
+  /** 'button' = action button only, no joystick. 'pin' = prev/next + pull buttons. */
+  mode?: 'joystick' | 'button' | 'pin';
 }
 
 interface KeyBindingSet {
@@ -80,6 +82,7 @@ interface PlayerControlPodProps {
   mirrorRight?: boolean;
   /** Top-corner pods (P3/P4) rotate 180deg to face the player across the phone. */
   rotated?: boolean;
+  mode?: 'joystick' | 'button' | 'pin';
   onInputChange: (playerId: string, input: MinigameControlInput) => void;
 }
 
@@ -92,6 +95,7 @@ function PlayerControlPod({
   scoreInfo,
   mirrorRight = false,
   rotated = false,
+  mode = 'joystick',
   onInputChange,
 }: PlayerControlPodProps) {
   const padRef = useRef<HTMLDivElement | null>(null);
@@ -318,7 +322,54 @@ function PlayerControlPod({
     </button>
   );
 
+  const pulseSelect = (dir: number) => {
+    onInputChange(player.playerId, {
+      moveX: dir,
+      moveY: 0,
+      actionTriggerCount: actionCountRef.current,
+    });
+    window.setTimeout(() => {
+      onInputChange(player.playerId, {
+        moveX: 0,
+        moveY: 0,
+        actionTriggerCount: actionCountRef.current,
+      });
+    }, 90);
+  };
+
+  const selectBtnEl = (dir: number, label: string) => (
+    <button
+      type="button"
+      onPointerDown={(e) => {
+        e.preventDefault();
+        pulseSelect(dir);
+      }}
+      className="pointer-events-auto w-[min(52px,13dvh)] h-[min(52px,13dvh)] rounded-full border-2 border-white/90 bg-white/85 text-[#172554] text-xl font-extrabold touch-none cursor-pointer shadow-lg backdrop-blur"
+      aria-label={`${player.name} ${label}`}
+    >
+      {dir < 0 ? '◀' : '▶'}
+    </button>
+  );
+
   if (!compact) {
+    if (mode === 'button') {
+      return (
+        <div className="w-full px-safe pb-safe flex items-end justify-end pointer-events-none select-none">
+          {actionBtnEl}
+        </div>
+      );
+    }
+    if (mode === 'pin') {
+      return (
+        <div className="w-full px-safe pb-safe flex items-end justify-between pointer-events-none select-none">
+          <div className="flex items-center gap-2">
+            {selectBtnEl(-1, '上一根針')}
+            {selectBtnEl(1, '下一根針')}
+          </div>
+          {actionBtnEl}
+        </div>
+      );
+    }
     return (
       <div className="w-full px-safe pb-safe flex items-end justify-between pointer-events-none select-none">
         {joystickEl}
@@ -369,7 +420,9 @@ function PlayerControlPod({
         <span className="hidden lg:inline text-[11px] text-slate-400">{bindings.hint}</span>
       </div>
       <div className={`flex items-center gap-1.5 ${domMirrorRight ? 'flex-row-reverse' : 'flex-row'}`}>
-        {joystickEl}
+        {mode === 'joystick' && joystickEl}
+        {mode === 'pin' && selectBtnEl(-1, '上一根針')}
+        {mode === 'pin' && selectBtnEl(1, '下一根針')}
         {actionBtnEl}
       </div>
     </div>
@@ -391,6 +444,7 @@ export function MultiPlayerJoysticks({
   actionLabel = '跳躍',
   scoreByPlayerId,
   onInputChange,
+  mode = 'joystick',
 }: MultiPlayerJoysticksProps) {
   if (humanPlayers.length === 0) return null;
 
@@ -401,6 +455,7 @@ export function MultiPlayerJoysticks({
         bindings={SOLO_BINDINGS}
         actionLabel={actionLabel}
         compact={false}
+        mode={mode}
         onInputChange={onInputChange}
       />
     );
@@ -421,11 +476,123 @@ export function MultiPlayerJoysticks({
               scoreInfo={scoreByPlayerId?.[player.playerId]}
               mirrorRight={slot % 2 === 1}
               rotated={slot >= 2}
+              mode={mode}
               onInputChange={onInputChange}
             />
           </div>
         );
       })}
     </>
+  );
+}
+
+/**
+ * Full-screen swipe layer (fruit slicing): the finger IS the blade.
+ * Emits the touch point as NDC in moveX/moveY (-1..1, y up); moveX=10
+ * means "no touch". Multi-human: a touch drives the human whose station
+ * column it starts in. Keyboard fallback moves a virtual point (solo).
+ */
+export function MultiPlayerSwipeLayer({
+  humanPlayers,
+  onInputChange,
+}: {
+  humanPlayers: MinigameParticipant[];
+  onInputChange: (playerId: string, input: MinigameControlInput) => void;
+}) {
+  const pointersRef = useRef<Map<number, string>>(new Map());
+  const actionCountsRef = useRef<Map<string, number>>(new Map());
+  const keyPointRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const keysRef = useRef<Set<string>>(new Set());
+
+  const emit = (playerId: string, x: number, y: number) => {
+    onInputChange(playerId, {
+      moveX: x,
+      moveY: y,
+      actionTriggerCount: actionCountsRef.current.get(playerId) ?? 0,
+    });
+  };
+
+  const playerForX = (clientX: number): MinigameParticipant | null => {
+    if (humanPlayers.length === 0) return null;
+    if (humanPlayers.length === 1) return humanPlayers[0];
+    const sorted = [...humanPlayers].sort((a, b) => a.slotIndex - b.slotIndex);
+    const idx = Math.min(
+      sorted.length - 1,
+      Math.max(0, Math.floor((clientX / window.innerWidth) * sorted.length)),
+    );
+    return sorted[idx];
+  };
+
+  useEffect(() => {
+    if (humanPlayers.length !== 1) return;
+    const pid = humanPlayers[0].playerId;
+    let raf = 0;
+    let last = performance.now();
+    const loop = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const keys = keysRef.current;
+      let dx = 0;
+      let dy = 0;
+      if (keys.has('KeyA') || keys.has('ArrowLeft')) dx -= 1;
+      if (keys.has('KeyD') || keys.has('ArrowRight')) dx += 1;
+      if (keys.has('KeyW') || keys.has('ArrowUp')) dy += 1;
+      if (keys.has('KeyS') || keys.has('ArrowDown')) dy -= 1;
+      if (dx !== 0 || dy !== 0) {
+        keyPointRef.current.x = Math.max(-1, Math.min(1, keyPointRef.current.x + dx * dt * 2.6));
+        keyPointRef.current.y = Math.max(-1, Math.min(1, keyPointRef.current.y + dy * dt * 2.6));
+        emit(pid, keyPointRef.current.x, keyPointRef.current.y);
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    const down = (e: KeyboardEvent) => keysRef.current.add(e.code);
+    const up = (e: KeyboardEvent) => keysRef.current.delete(e.code);
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    raf = requestAnimationFrame(loop);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [humanPlayers.length]);
+
+  const toNdc = (e: React.PointerEvent) => ({
+    x: (e.clientX / window.innerWidth) * 2 - 1,
+    y: -((e.clientY / window.innerHeight) * 2 - 1),
+  });
+
+  return (
+    <div
+      className="fixed inset-0 z-10 touch-none select-none"
+      aria-label="滑動揮刀區"
+      onPointerDown={(e) => {
+        const player = playerForX(e.clientX);
+        if (!player) return;
+        pointersRef.current.set(e.pointerId, player.playerId);
+        e.currentTarget.setPointerCapture(e.pointerId);
+        const ndc = toNdc(e);
+        emit(player.playerId, ndc.x, ndc.y);
+      }}
+      onPointerMove={(e) => {
+        const pid = pointersRef.current.get(e.pointerId);
+        if (!pid) return;
+        const ndc = toNdc(e);
+        emit(pid, ndc.x, ndc.y);
+      }}
+      onPointerUp={(e) => {
+        const pid = pointersRef.current.get(e.pointerId);
+        if (!pid) return;
+        pointersRef.current.delete(e.pointerId);
+        emit(pid, 10, 10);
+      }}
+      onPointerCancel={(e) => {
+        const pid = pointersRef.current.get(e.pointerId);
+        if (!pid) return;
+        pointersRef.current.delete(e.pointerId);
+        emit(pid, 10, 10);
+      }}
+    />
   );
 }

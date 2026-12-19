@@ -1,43 +1,73 @@
 import * as THREE from 'three';
 import type { MinigameSceneFactory } from '../core/types';
 import type { MinigameActor } from '../scenes/MinigameArenaBase';
-import { box, cone, cyl, sphere, star, torus } from '../scenes/DecorKit';
-import { audioManager, createAdGame, steerToward, type AdContext } from './shared';
+import { box, cone, cyl, mat, sphere, star, torus } from '../scenes/DecorKit';
+import {
+  audioManager, createAdGame, makeLabelSprite, stationLayout, type AdContext,
+} from './shared';
 
 /**
- * 切水果大亂鬥 — 廣告款切水果：水果從四周拋進場，跑到落點旁按鍵揮刀切。
- * 連切有連擊獎勵，金西瓜 +3，黑色炸彈切到 -2 暈眩。
+ * 切水果 — 還原 Fruit Ninja 原版：每位玩家一個自己的切水果畫面，
+ * 水果從下方拋上來，搖桿快速滑動就是揮刀，刀光劃過水果就切成兩半噴汁。
+ * 連切有連擊獎勵，黑色炸彈切到扣分暈眩。
  */
 
 type FruitKind = 'apple' | 'orange' | 'melon' | 'gold' | 'bomb';
+
+const FRUIT_STYLE: Record<FruitKind, { color: string; flesh: string; r: number; points: number }> = {
+  apple: { color: '#FF2E54', flesh: '#FFF1D6', r: 0.42, points: 1 },
+  orange: { color: '#FF8A3D', flesh: '#FFD9A8', r: 0.44, points: 1 },
+  melon: { color: '#22C55E', flesh: '#FF4D6D', r: 0.56, points: 2 },
+  gold: { color: '#FFC21F', flesh: '#FFF3C4', r: 0.46, points: 3 },
+  bomb: { color: '#232A36', flesh: '#3A4356', r: 0.46, points: -2 },
+};
 
 interface Fruit {
   kind: FruitKind;
   mesh: THREE.Group;
   vx: number;
-  vz: number;
   vy: number;
   active: boolean;
   spin: number;
 }
 
-const FRUIT_STYLE: Record<FruitKind, { color: string; r: number; points: number }> = {
-  apple: { color: '#FF2E54', r: 0.42, points: 1 },
-  orange: { color: '#FF8A3D', r: 0.44, points: 1 },
-  melon: { color: '#22C55E', r: 0.55, points: 2 },
-  gold: { color: '#FFC21F', r: 0.46, points: 3 },
-  bomb: { color: '#232A36', r: 0.46, points: -2 },
-};
+interface Half {
+  mesh: THREE.Group;
+  vx: number;
+  vy: number;
+  spin: number;
+  life: number;
+}
+
+interface Lane {
+  actor: MinigameActor;
+  x: number;
+  width: number;
+  fruits: Fruit[];
+  halves: Half[];
+  spawnTimer: number;
+  blade: THREE.Group;
+  bladePos: THREE.Vector2;
+  bladePrev: THREE.Vector2;
+  trail: THREE.Mesh[];
+  trailPts: THREE.Vector2[];
+  combo: number;
+  comboTimer: number;
+  swipeSlices: number;
+  swipeTimer: number;
+  aiTarget: Fruit | null;
+  aiRetarget: number;
+  slashCd: number;
+}
+
+const LANE_TOP = 6.15;
+const LANE_BOTTOM = 0.55;
 
 export const createFruitSliceScene: MinigameSceneFactory = (options) => {
-  let fruits: Fruit[] = [];
-  let spawnTimer = 0.4;
-  const slashCd: Record<string, number> = {};
-  const combo: Record<string, number> = {};
-  const comboTimer: Record<string, number> = {};
-  const slashRings = new Map<string, { mesh: THREE.Mesh; t: number }>();
-  const aiTarget: Record<string, Fruit | null> = {};
-  const aiRetarget: Record<string, number> = {};
+  const lanes = new Map<string, Lane>();
+  const layout = stationLayout(options.participants.length);
+  const laneX = new Map<string, number>();
+  options.participants.forEach((p, i) => laneX.set(p.playerId, layout.xs[i] ?? 0));
 
   function buildFruit(ctx: AdContext, kind: FruitKind): THREE.Group {
     const { arena } = ctx;
@@ -68,62 +98,131 @@ export const createFruitSliceScene: MinigameSceneFactory = (options) => {
     return g;
   }
 
-  function spawnFruit(ctx: AdContext): void {
+  function spawnFruit(ctx: AdContext, lane: Lane): void {
     const roll = ctx.rng();
-    const kind: FruitKind = roll < 0.14 ? 'bomb' : roll < 0.24 ? 'gold' : roll < 0.44 ? 'melon' : roll < 0.72 ? 'apple' : 'orange';
+    const kind: FruitKind = roll < 0.13 ? 'bomb'
+      : roll < 0.23 ? 'gold'
+        : roll < 0.45 ? 'melon'
+          : roll < 0.72 ? 'apple' : 'orange';
     const mesh = buildFruit(ctx, kind);
-    const fromLeft = ctx.rng() < 0.5;
-    const sx = fromLeft ? -8.6 : 8.6;
-    const sz = (ctx.rng() * 2 - 1) * 4.2;
-    mesh.position.set(sx, 0.6, sz);
+    const sx = lane.x + (ctx.rng() * 2 - 1) * (lane.width / 2 - 0.55);
+    mesh.position.set(sx, LANE_BOTTOM - 0.4, 0.15);
     ctx.arena.scene.add(mesh);
-    const flight = 1.55 + ctx.rng() * 0.5;
-    const tx = (ctx.rng() * 2 - 1) * 5.6;
-    const tz = THREE.MathUtils.clamp(sz + (ctx.rng() * 2 - 1) * 2.4, -4.4, 4.4);
-    fruits.push({
+    lane.fruits.push({
       kind,
       mesh,
-      vx: (tx - sx) / flight,
-      vz: (tz - sz) / flight,
-      vy: 5.6 + ctx.rng() * 1.6,
+      vx: (lane.x - sx) * (0.25 + ctx.rng() * 0.35),
+      vy: 7.6 + ctx.rng() * 1.9,
       active: true,
-      spin: (ctx.rng() - 0.5) * 7,
+      spin: (ctx.rng() - 0.5) * 6,
     });
   }
 
-  function sliceFruit(ctx: AdContext, fruit: Fruit, actor: MinigameActor): void {
+  function spawnHalves(ctx: AdContext, lane: Lane, fruit: Fruit, bladeDir: THREE.Vector2): void {
+    const { arena } = ctx;
+    const style = FRUIT_STYLE[fruit.kind];
+    const perp = new THREE.Vector2(-bladeDir.y, bladeDir.x);
+    for (const side of [-1, 1]) {
+      const g = new THREE.Group();
+      const shell = new THREE.Mesh(
+        arena.trackGeometry(new THREE.SphereGeometry(style.r, 16, 12, 0, Math.PI)),
+        mat(arena, style.color, 0.35),
+      );
+      shell.castShadow = true;
+      g.add(shell);
+      const flesh = new THREE.Mesh(
+        arena.trackGeometry(new THREE.CircleGeometry(style.r * 0.96, 20)),
+        mat(arena, style.flesh, 0.5),
+      );
+      flesh.rotation.y = Math.PI / 2;
+      g.add(flesh);
+      g.position.copy(fruit.mesh.position);
+      g.rotation.z = Math.atan2(bladeDir.y, bladeDir.x) + (side > 0 ? 0 : Math.PI);
+      arena.scene.add(g);
+      lane.halves.push({
+        mesh: g,
+        vx: fruit.vx + perp.x * side * 2.2,
+        vy: Math.max(fruit.vy, 0) * 0.45 + 1.2,
+        spin: side * (4 + ctx.rng() * 3),
+        life: 1.1,
+      });
+    }
+  }
+
+  function sliceFruit(
+    ctx: AdContext, lane: Lane, fruit: Fruit, bladeDir: THREE.Vector2,
+  ): void {
     fruit.active = false;
     fruit.mesh.visible = false;
-    const pid = actor.participant.playerId;
+    const actor = lane.actor;
     const pos = fruit.mesh.position.clone();
     if (fruit.kind === 'bomb') {
-      combo[pid] = 0;
+      lane.combo = 0;
+      lane.swipeSlices = 0;
       ctx.addScore(actor, -2);
       ctx.stun(actor, 0.95);
       ctx.setStatus(`💣 ${actor.participant.name} 切到炸彈！-2`, 1.6);
-      ctx.arena.spawnBurst(pos, '#3A4356', 20);
-      ctx.arena.spawnBurst(pos, '#FF8A3D', 14);
+      ctx.arena.spawnBurst(pos, '#3A4356', 22);
+      ctx.arena.spawnBurst(pos, '#FF8A3D', 16);
       audioManager.play('hit');
       return;
     }
-    combo[pid] = comboTimer[pid] > 0 ? combo[pid] + 1 : 1;
-    comboTimer[pid] = 2.6;
+    spawnHalves(ctx, lane, fruit, bladeDir);
+    lane.combo = lane.comboTimer > 0 ? lane.combo + 1 : 1;
+    lane.comboTimer = 2.6;
+    lane.swipeSlices += 1;
+    lane.swipeTimer = 0.4;
     const points = FRUIT_STYLE[fruit.kind].points;
     ctx.addScore(actor, points);
-    ctx.arena.spawnBurst(pos, FRUIT_STYLE[fruit.kind].color, 15);
-    ctx.arena.spawnBurst(pos, '#FFFFFF', 6);
+    // Juice splash in the fruit's flesh colour.
+    ctx.arena.spawnBurst(pos, FRUIT_STYLE[fruit.kind].flesh, 14);
+    ctx.arena.spawnBurst(pos, FRUIT_STYLE[fruit.kind].color, 8);
     if (actor.participant.controlType === 'human') {
       audioManager.play(fruit.kind === 'gold' ? 'star' : 'tap');
     }
-    if (combo[pid] >= 3) {
+    if (lane.combo >= 3) {
       ctx.addScore(actor, 2);
-      ctx.setStatus(`🔥 ${actor.participant.name} ${combo[pid]} 連切！連擊獎勵 +2`, 1.6);
-      combo[pid] = 0;
-      comboTimer[pid] = 0;
+      ctx.setStatus(`🔥 ${actor.participant.name} ${lane.combo} 連切！連擊獎勵 +2`, 1.6);
+      lane.combo = 0;
+      lane.comboTimer = 0;
       ctx.arena.emitEffect('mg-score', pos.clone().add(new THREE.Vector3(0, 0.5, 0)), actor.participant.colorHex);
       audioManager.play('score');
     } else if (fruit.kind === 'gold') {
       ctx.setStatus(`✨ ${actor.participant.name} 切到金水果 +3！`, 1.4);
+    }
+  }
+
+  function buildBlade(ctx: AdContext, lane: Lane): void {
+    const { arena } = ctx;
+    const blade = new THREE.Group();
+    const edge = box(arena, 1.05, 0.13, 0.05, '#E8F2FF', 0.62, 0, 0, 0.2);
+    edge.material = mat(arena, '#E8F2FF', 0.2, { emissive: '#BFE3FF', emissiveIntensity: 0.55 });
+    blade.add(edge);
+    const tip = cone(arena, 0.09, 0.34, '#E8F2FF', 1.28, 0, 0, 8);
+    tip.rotation.z = -Math.PI / 2;
+    blade.add(tip);
+    const grip = cyl(arena, 0.07, 0.07, 0.42, '#7A4A21', -0.12, 0, 0, 8, 0.6);
+    grip.rotation.z = Math.PI / 2;
+    blade.add(grip);
+    const guard = cyl(arena, 0.14, 0.14, 0.06, '#FFC21F', 0.08, 0, 0, 12, 0.35);
+    guard.rotation.z = Math.PI / 2;
+    blade.add(guard);
+    blade.position.set(lane.x, 3, 0.85);
+    arena.scene.add(blade);
+    lane.blade = blade;
+    // Fading blade trail segments.
+    for (let i = 0; i < 9; i++) {
+      const seg = new THREE.Mesh(
+        arena.trackGeometry(new THREE.PlaneGeometry(1, 0.16)),
+        arena.trackMaterial(new THREE.MeshBasicMaterial({
+          color: '#FFFFFF', transparent: true, opacity: 0,
+          side: THREE.DoubleSide, depthWrite: false,
+        })),
+      );
+      seg.position.z = 0.8;
+      seg.visible = false;
+      arena.scene.add(seg);
+      lane.trail.push(seg);
     }
   }
 
@@ -134,161 +233,211 @@ export const createFruitSliceScene: MinigameSceneFactory = (options) => {
     fogColor: '#FED7AA',
     floorColor: '#FFF7E6',
     floorStripe: '#FFE8C2',
-    startTag: '🍉 水果拋進來了！跑到落點按鍵揮刀切，別切炸彈',
+    camera: { y: 5.4, z: 11.6, lookY: 3.15 },
+    stationaryActors: true,
+    hideCornerPads: true,
+    startTag: '🍉 水果從下面拋上來！手指滑動揮刀切，別切炸彈',
     objective: (ctx) => ctx.timeLeft <= 6
       ? '⏰ 最後水果！連切衝分'
-      : '🍉 按鍵揮刀切水果 · 連切 3 次 +2 · 炸彈別切',
+      : '🍉 手指滑動揮刀切水果 · 連切 3 次 +2 · 炸彈別切',
+    spawnFor: (p) => [(laneX.get(p.playerId) ?? 0) - layout.width / 2 + 0.55, 0],
     setup: (ctx) => {
       const { arena } = ctx;
-      // Market stalls at the back, fruit crates at the sides.
-      for (const sx of [-5.4, 0, 5.4]) {
-        arena.scene.add(box(arena, 3.4, 1.0, 1.1, '#B45309', sx, 0.5, -6.3, 0.7));
-        const awning = box(arena, 3.8, 0.14, 1.7, sx === 0 ? '#FF2E54' : '#FF8A3D', sx, 2.15, -6.1, 0.55);
-        awning.rotation.x = 0.32;
-        arena.scene.add(awning);
-        for (const px of [-1.6, 1.6]) {
-          arena.scene.add(cyl(arena, 0.07, 0.07, 2.1, '#7A4A21', sx + px, 1.05, -5.7, 8, 0.6));
-        }
-        for (let i = 0; i < 5; i++) {
-          arena.scene.add(sphere(arena, 0.3,
-            ['#FF2E54', '#FF8A3D', '#22C55E', '#FFC21F', '#FF4D8D'][i],
-            sx - 1.2 + i * 0.6, 1.25, -6.3, 0.4));
-        }
-      }
-      ctx.participants.forEach((p) => {
-        slashCd[p.playerId] = 0;
-        combo[p.playerId] = 0;
-        comboTimer[p.playerId] = 0;
-        aiTarget[p.playerId] = null;
-        aiRetarget[p.playerId] = Math.random() * 0.4;
-      });
       for (const actor of ctx.actors) {
-        const ring = new THREE.Mesh(
-          arena.trackGeometry(new THREE.RingGeometry(1.15, 1.42, 28)),
+        const x = laneX.get(actor.participant.playerId) ?? 0;
+        const w = layout.width;
+        const color = actor.participant.colorHex;
+        // Own slicing screen: light back panel + player-colour frame.
+        const back = new THREE.Mesh(
+          arena.trackGeometry(new THREE.BoxGeometry(w, LANE_TOP - LANE_BOTTOM, 0.08)),
           arena.trackMaterial(new THREE.MeshBasicMaterial({
-            color: actor.participant.colorHex, transparent: true, opacity: 0,
-            side: THREE.DoubleSide, depthWrite: false,
+            color: '#FFF7E6', transparent: true, opacity: 0.4, depthWrite: false,
           })),
         );
-        ring.rotation.x = -Math.PI / 2;
-        ring.position.y = 0.12;
-        ring.visible = false;
-        arena.scene.add(ring);
-        slashRings.set(actor.participant.playerId, { mesh: ring, t: 0 });
-      }
-    },
-    steerAi: (ctx, actor, dt) => {
-      const pid = actor.participant.playerId;
-      const diff = actor.participant.aiDifficulty;
-      const urgency = diff === 'hard' ? 1 : diff === 'normal' ? 0.9 : 0.76;
-      aiRetarget[pid] -= dt;
-      let target = aiTarget[pid];
-      if (!target?.active || aiRetarget[pid] <= 0) {
-        aiRetarget[pid] = diff === 'hard' ? 0.35 : 0.7;
-        let best: Fruit | null = null;
-        let bestScore = Infinity;
-        for (const f of fruits) {
-          if (!f.active || f.kind === 'bomb') continue;
-          const landX = f.mesh.position.x + f.vx * 0.7;
-          const landZ = f.mesh.position.z + f.vz * 0.7;
-          const dist = Math.hypot(landX - actor.group.position.x, landZ - actor.group.position.z)
-            - FRUIT_STYLE[f.kind].points * 0.8;
-          if (dist < bestScore) { bestScore = dist; best = f; }
+        back.position.set(x, (LANE_TOP + LANE_BOTTOM) / 2, -0.55);
+        arena.scene.add(back);
+        arena.scene.add(box(arena, w + 0.5, 0.5, 1.7, color, x, 0.3, 0, 0.45));
+        for (const px of [x - w / 2, x + w / 2]) {
+          arena.scene.add(box(arena, 0.13, LANE_TOP - LANE_BOTTOM, 0.13, color, px, (LANE_TOP + LANE_BOTTOM) / 2, 0.55, 0.4));
         }
-        target = best;
-        aiTarget[pid] = best;
+        arena.scene.add(box(arena, w + 0.25, 0.16, 1.25, color, x, LANE_TOP + 0.05, 0, 0.4));
+        const label = makeLabelSprite(arena, actor.participant.name, color, '#FFFFFF', 1.7);
+        label.position.set(x, 0.3, 1.05);
+        arena.scene.add(label);
+
+        const lane: Lane = {
+          actor, x, width: w,
+          fruits: [], halves: [],
+          spawnTimer: 0.3 + ctx.rng() * 0.5,
+          blade: new THREE.Group(),
+          bladePos: new THREE.Vector2(x, 3),
+          bladePrev: new THREE.Vector2(x, 3),
+          trail: [], trailPts: [],
+          combo: 0, comboTimer: 0, swipeSlices: 0, swipeTimer: 0,
+          aiTarget: null, aiRetarget: 0, slashCd: 0,
+        };
+        lanes.set(actor.participant.playerId, lane);
+        buildBlade(ctx, lane);
+        actor.group.position.set(x - w / 2 + 0.55, LANE_BOTTOM + 0.05, 0.35);
+        actor.headingYaw = 0;
       }
-      if (!target) return steerToward(actor, 0, actor.group.position.z > 0 ? 2.6 : -2.6, 0.55);
-      const lead = diff === 'hard' ? 0.55 : 0.35;
-      const tx = target.mesh.position.x + target.vx * lead;
-      const tz = target.mesh.position.z + target.vz * lead;
-      const dist = Math.hypot(target.mesh.position.x - actor.group.position.x,
-        target.mesh.position.z - actor.group.position.z);
-      const slashRange = diff === 'hard' ? 1.65 : diff === 'normal' ? 1.4 : 1.15;
-      const act = dist < slashRange && target.mesh.position.y < 2.7 && slashCd[pid] <= 0;
-      return { ...steerToward(actor, tx, tz, urgency), act };
     },
+    steerAi: () => ({ mx: 0, mz: 0 }),
     update: (ctx, dt) => {
-      // Spawning ramps up.
-      spawnTimer -= dt;
-      const activeCount = fruits.filter((f) => f.active).length;
-      if (spawnTimer <= 0 && activeCount < 11 && ctx.timeLeft > 1.2) {
-        spawnFruit(ctx);
-        if (ctx.timeLeft < 16 && ctx.rng() < 0.55) spawnFruit(ctx);
-        spawnTimer = Math.max(0.5, 1.05 - (38 - ctx.timeLeft) * 0.014);
-      }
-      // Fruit physics.
-      for (const f of fruits) {
-        if (!f.active) continue;
-        f.vy -= 8.6 * dt;
-        f.mesh.position.x += f.vx * dt;
-        f.mesh.position.z += f.vz * dt;
-        f.mesh.position.y += f.vy * dt;
-        f.mesh.rotation.z += f.spin * dt;
-        f.mesh.rotation.x += f.spin * 0.6 * dt;
-        if (f.mesh.position.y < 0.4 && f.vy < 0) {
-          f.active = false;
-          f.mesh.visible = false;
-          if (f.kind !== 'bomb') {
-            ctx.arena.spawnBurst(f.mesh.position.clone(), FRUIT_STYLE[f.kind].color, 7);
-          } else {
-            ctx.arena.spawnBurst(f.mesh.position.clone(), '#94A3B8', 8);
-          }
-        }
-      }
-      fruits = fruits.filter((f) => f.active);
-
-      // Slash rings animation.
-      for (const actor of ctx.actors) {
-        const ring = slashRings.get(actor.participant.playerId)!;
-        if (ring.t > 0) {
-          ring.t -= dt;
-          const k = 1 - Math.max(0, ring.t) / 0.28;
-          ring.mesh.visible = true;
-          ring.mesh.position.set(actor.group.position.x, 0.12 + k * 0.7, actor.group.position.z);
-          ring.mesh.scale.setScalar(0.5 + k * 1.15);
-          (ring.mesh.material as THREE.MeshBasicMaterial).opacity = 0.85 * (1 - k);
-        } else {
-          ring.mesh.visible = false;
-        }
-      }
-
-      // Actions.
       for (const actor of ctx.actors) {
         const pid = actor.participant.playerId;
-        if (slashCd[pid] > 0) slashCd[pid] -= dt;
-        if (comboTimer[pid] > 0) {
-          comboTimer[pid] -= dt;
-          if (comboTimer[pid] <= 0) combo[pid] = 0;
+        const lane = lanes.get(pid)!;
+        const isHuman = actor.participant.controlType === 'human';
+        actor.group.position.set(lane.x - lane.width / 2 + 0.55, LANE_BOTTOM + 0.05, 0.35);
+        actor.headingYaw = 0;
+        if (lane.comboTimer > 0) lane.comboTimer -= dt;
+        if (lane.slashCd > 0) lane.slashCd -= dt;
+        if (lane.swipeTimer > 0) {
+          lane.swipeTimer -= dt;
+          if (lane.swipeTimer <= 0) lane.swipeSlices = 0;
         }
-        ctx.setReady(actor, 1 - Math.max(0, slashCd[pid]) / 0.55);
-        if (!ctx.pressed.has(pid)) continue;
-        if (slashCd[pid] > 0) {
-          if (actor.participant.controlType === 'human' && ctx.feedback.denied(actor)) {
-            audioManager.play('back');
-          }
-          continue;
+        ctx.setReady(actor, 1 - Math.max(0, lane.slashCd) / 0.5);
+
+        // Spawn: fruit tossed up from the bottom of the lane, like the original.
+        lane.spawnTimer -= dt;
+        const activeCount = lane.fruits.filter((f) => f.active).length;
+        if (lane.spawnTimer <= 0 && activeCount < 6 && ctx.timeLeft > 1) {
+          spawnFruit(ctx, lane);
+          if (ctx.timeLeft < 16 && ctx.rng() < 0.5) spawnFruit(ctx, lane);
+          lane.spawnTimer = Math.max(0.55, 1.0 - (38 - ctx.timeLeft) * 0.012) * (0.75 + ctx.rng() * 0.5);
         }
-        slashCd[pid] = 0.55;
-        ctx.feedback.success(actor);
-        slashRings.get(pid)!.t = 0.28;
-        if (actor.participant.controlType === 'human') audioManager.play('switch');
-        // Slice everything in reach (bombs included — watch out!).
-        let sliced = 0;
-        for (const f of [...fruits]) {
+
+        // Fruit physics.
+        for (const f of lane.fruits) {
           if (!f.active) continue;
-          const dist = Math.hypot(
-            f.mesh.position.x - actor.group.position.x,
-            f.mesh.position.z - actor.group.position.z,
-          );
-          if (dist < 1.75 && f.mesh.position.y < 2.9) {
-            sliceFruit(ctx, f, actor);
-            sliced += 1;
-            if (actor.stunTimer > 0) break;
+          f.vy -= 8.8 * dt;
+          f.mesh.position.x += f.vx * dt;
+          f.mesh.position.y += f.vy * dt;
+          f.mesh.rotation.z += f.spin * dt;
+          if (f.mesh.position.y < LANE_BOTTOM - 0.7 && f.vy < 0) {
+            f.active = false;
+            f.mesh.visible = false;
+            if (f.kind !== 'bomb') lane.combo = 0;
           }
         }
-        if (sliced === 0 && actor.participant.controlType === 'human') {
-          ctx.setStatus('揮空了！等水果飛到身邊再切', 0.8);
+        lane.fruits = lane.fruits.filter((f) => f.active);
+
+        // Halves fly apart and fall.
+        for (const h of lane.halves) {
+          h.life -= dt;
+          h.vy -= 9.5 * dt;
+          h.mesh.position.x += h.vx * dt;
+          h.mesh.position.y += h.vy * dt;
+          h.mesh.rotation.z += h.spin * dt;
+          if (h.life <= 0 || h.mesh.position.y < LANE_BOTTOM - 0.8) h.mesh.visible = false;
+        }
+        lane.halves = lane.halves.filter((h) => h.mesh.visible);
+
+        // ----- Blade control: the stick IS the swipe. -----
+        lane.bladePrev.copy(lane.bladePos);
+        if (actor.stunTimer <= 0) {
+          if (isHuman) {
+            // Direct touch: stick carries the finger NDC (moveX=10 = no touch).
+            const stick = ctx.sticks.get(pid) ?? { mx: 10, mz: 10 };
+            if (Math.abs(stick.mx) <= 1.01 && Math.abs(stick.mz) <= 1.01) {
+              const ray = new THREE.Raycaster();
+              ray.setFromCamera(new THREE.Vector2(stick.mx, stick.mz), ctx.arena.camera);
+              const t = (0.85 - ray.ray.origin.z) / ray.ray.direction.z;
+              const hit = ray.ray.origin.clone().add(ray.ray.direction.clone().multiplyScalar(t));
+              lane.bladePos.set(hit.x, hit.y);
+            }
+          } else {
+            // AI blade hunts fruit, sweeping through it; avoids bombs.
+            const diff = actor.participant.aiDifficulty;
+            lane.aiRetarget -= dt;
+            if (!lane.aiTarget?.active || lane.aiRetarget <= 0) {
+              lane.aiRetarget = 0.4;
+              let best: Fruit | null = null;
+              let bestD = Infinity;
+              for (const f of lane.fruits) {
+                if (!f.active || f.kind === 'bomb') continue;
+                const d = Math.hypot(
+                  f.mesh.position.x - lane.bladePos.x,
+                  f.mesh.position.y - lane.bladePos.y,
+                ) - FRUIT_STYLE[f.kind].points;
+                if (d < bestD) { bestD = d; best = f; }
+              }
+              lane.aiTarget = best;
+            }
+            const speed = diff === 'hard' ? 12.5 : diff === 'normal' ? 10 : 7.5;
+            const t = lane.aiTarget;
+            const tx = t ? t.mesh.position.x + t.vx * 0.12 : lane.x;
+            const ty = t ? t.mesh.position.y + t.vy * 0.12 : 3;
+            const dx = tx - lane.bladePos.x;
+            const dy = ty - lane.bladePos.y;
+            const d = Math.hypot(dx, dy) || 1;
+            const step = Math.min(d, speed * dt);
+            lane.bladePos.x += (dx / d) * step;
+            lane.bladePos.y += (dy / d) * step;
+          }
+        }
+        lane.bladePos.x = THREE.MathUtils.clamp(
+          lane.bladePos.x, lane.x - lane.width / 2 + 0.2, lane.x + lane.width / 2 - 0.2,
+        );
+        lane.bladePos.y = THREE.MathUtils.clamp(lane.bladePos.y, LANE_BOTTOM + 0.4, LANE_TOP - 0.2);
+
+        const bladeDelta = lane.bladePos.clone().sub(lane.bladePrev);
+        const bladeSpeed = dt > 0 ? bladeDelta.length() / dt : 0;
+        const bladeDir = bladeDelta.lengthSq() > 0.0001
+          ? bladeDelta.clone().normalize()
+          : new THREE.Vector2(1, 0);
+
+        // Blade mesh follows, angled along the swipe.
+        lane.blade.position.set(lane.bladePos.x, lane.bladePos.y, 0.85);
+        if (bladeSpeed > 1.2) {
+          lane.blade.rotation.z = Math.atan2(bladeDir.y, bladeDir.x);
+        }
+        lane.blade.visible = actor.stunTimer <= 0;
+
+        // Trail ribbon behind the blade.
+        lane.trailPts.unshift(lane.bladePos.clone());
+        if (lane.trailPts.length > lane.trail.length + 1) lane.trailPts.pop();
+        lane.trail.forEach((seg, i) => {
+          const a = lane.trailPts[i];
+          const b = lane.trailPts[i + 1];
+          if (!a || !b || a.distanceTo(b) < 0.03) {
+            seg.visible = false;
+            return;
+          }
+          seg.visible = actor.stunTimer <= 0;
+          seg.position.set((a.x + b.x) / 2, (a.y + b.y) / 2, 0.8);
+          seg.scale.set(a.distanceTo(b), 1 - i / (lane.trail.length + 2), 1);
+          seg.rotation.z = Math.atan2(b.y - a.y, b.x - a.x);
+          (seg.material as THREE.MeshBasicMaterial).opacity = 0.55 * (1 - i / lane.trail.length);
+        });
+
+        // Slice check: blade segment passes through fruit at swipe speed.
+        const swipeCut = bladeSpeed > 4.2 && actor.stunTimer <= 0;
+        const buttonCut = ctx.pressed.has(pid) && lane.slashCd <= 0 && actor.stunTimer <= 0;
+        if (buttonCut) {
+          lane.slashCd = 0.5;
+          ctx.feedback.success(actor);
+          if (isHuman) audioManager.play('switch');
+        }
+        if (swipeCut || buttonCut) {
+          const reach = buttonCut && !swipeCut ? 1.25 : 0.3;
+          for (const f of [...lane.fruits]) {
+            if (!f.active) continue;
+            const fp = new THREE.Vector2(f.mesh.position.x, f.mesh.position.y);
+            // Distance from fruit centre to the blade segment.
+            const ab = bladeDelta;
+            const t = ab.lengthSq() > 0
+              ? THREE.MathUtils.clamp(
+                fp.clone().sub(lane.bladePrev).dot(ab) / ab.lengthSq(), 0, 1,
+              )
+              : 0;
+            const closest = lane.bladePrev.clone().add(ab.clone().multiplyScalar(t));
+            const dist = fp.distanceTo(closest);
+            if (dist < FRUIT_STYLE[f.kind].r + reach) {
+              sliceFruit(ctx, lane, f, bladeDir);
+              if (actor.stunTimer > 0) break;
+            }
+          }
         }
       }
     },

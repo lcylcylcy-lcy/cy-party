@@ -11,6 +11,7 @@ import type {
 } from '../core/types';
 import {
   MultiPlayerJoysticks,
+  MultiPlayerSwipeLayer,
   type CornerScoreInfo,
 } from '../controls/MultiPlayerJoysticks';
 import { MultiPlayerRhythmPads } from '../controls/MultiPlayerRhythmPads';
@@ -259,7 +260,7 @@ export function MinigameFlowOverlay({
     const integratedIds =
       phase === 'playing' &&
       humanPlayers.length > 1 &&
-      (minigame.controlKind === 'joystick-action' || minigame.controlKind === 'rhythm-pads')
+      (minigame.controlKind === 'joystick-action' || minigame.controlKind === 'rhythm-pads' || minigame.controlKind === 'button-only' || minigame.controlKind === 'pin-tap')
         ? new Set(humanPlayers.map((p) => p.playerId))
         : new Set<string>();
     const standaloneBadgePlayers = participants.filter((p) => !integratedIds.has(p.playerId));
@@ -267,7 +268,7 @@ export function MinigameFlowOverlay({
     return (
       <div className="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between pt-safe">
         {standaloneBadgePlayers.map((p) => (
-          <CornerScoreBadge key={p.playerId} participant={p} info={scoreByPlayerId[p.playerId]} raised={phase === 'playing' && humanPlayers.length === 1 && minigame.controlKind === 'joystick-action'} />
+          <CornerScoreBadge key={p.playerId} participant={p} info={scoreByPlayerId[p.playerId]} raised={phase === 'playing' && humanPlayers.length === 1 && minigame.controlKind !== 'swipe-touch' && minigame.controlKind !== 'card-tap' && minigame.controlKind !== 'rhythm-pads'} />
         ))}
 
         {/* Shared info only, small and centered: timer + objective/team score */}
@@ -319,11 +320,24 @@ export function MinigameFlowOverlay({
         {/* Bottom / Corner Simultaneous Controls */}
         {phase === 'playing' && (
           <div className="w-full">
-            {minigame.controlKind === 'joystick-action' && (
+            {(minigame.controlKind === 'joystick-action'
+              || minigame.controlKind === 'button-only'
+              || minigame.controlKind === 'pin-tap') && (
               <MultiPlayerJoysticks
                 humanPlayers={humanPlayers}
                 actionLabel={minigame.actionLabel ?? getActionLabel(minigame.id)}
                 scoreByPlayerId={scoreByPlayerId}
+                onInputChange={onJoystickInput}
+                mode={
+                  minigame.controlKind === 'button-only' ? 'button'
+                    : minigame.controlKind === 'pin-tap' ? 'pin'
+                      : 'joystick'
+                }
+              />
+            )}
+            {minigame.controlKind === 'swipe-touch' && (
+              <MultiPlayerSwipeLayer
+                humanPlayers={humanPlayers}
                 onInputChange={onJoystickInput}
               />
             )}
