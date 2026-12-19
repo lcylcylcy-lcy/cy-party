@@ -81,6 +81,13 @@ import {
   type OnlineMessage,
 } from './online/OnlineSession';
 import {
+  INPUT_DELAY_MS,
+  scheduleInput,
+  seedSimRandom,
+  setSimRandomActive,
+  withSimRandom,
+} from './online/Lockstep';
+import {
   OnlineLobbyScreen,
   type OnlineLobbyState,
 } from './ui/OnlineLobbyScreen';
@@ -581,7 +588,13 @@ export default function App() {
             : minigameSession.participants;
           onlineHostHudRef.current = null;
           onlineSnapshotBufferRef.current = [];
-          const handle = entry.createScene({
+          // Lockstep: identical seed on every device (host included) so
+          // spawns/AI/effects match; sim RNG only swaps in during scene code.
+          if (onlineRef.current) {
+            seedSimRandom(minigameSession.runKey * 7919 + 104729);
+            setSimRandomActive(true);
+          }
+          const handle = withSimRandom(() => entry.createScene({
             container,
             participants: sceneParticipants,
             settings,
@@ -589,32 +602,23 @@ export default function App() {
             localPlayerId: myOnlineId,
             callbacks: {
               onCardTap: (cardIndex) => {
+                const sentAt = Date.now();
                 if (onlineRef.current?.role === 'guest') {
                   onlineSessionRef.current?.sendToHost({
-                    type: 'action', name: 'minigameCardTap', args: [cardIndex],
+                    type: 'action', name: 'minigameCardTap', args: [cardIndex, sentAt],
                   });
                 } else if (onlineRef.current?.role === 'host' && myOnlineId) {
-                  // Relay so guests flip the same card on their screen.
                   onlineSessionRef.current?.broadcast({
-                    type: 'minigame-card', cardIndex, playerId: myOnlineId,
+                    type: 'minigame-card', cardIndex, playerId: myOnlineId, sentAt,
                   });
                 }
               },
               onHudUpdate: (hud) => {
                 if (onlineRef.current?.role === 'guest') {
-                  // Local prediction: show our own scene's timer/status
-                  // instantly (no broker round-trip), host scores correct it.
-                  const hostHud = onlineHostHudRef.current;
-                  setMinigameHudState(
-                    hostHud
-                      ? {
-                          ...hud,
-                          scores: hostHud.scores,
-                          eliminatedIds: hostHud.eliminatedIds,
-                          teamScore: hostHud.teamScore,
-                        }
-                      : hud,
-                  );
+                  // Lockstep: our local simulation IS the same world as the
+                  // host's (same seed/inputs), so show it directly — no
+                  // host correction, no score rollback.
+                  setMinigameHudState(hud);
                   return;
                 }
                 setMinigameHudState(hud);
@@ -667,7 +671,7 @@ export default function App() {
                 );
               },
             },
-          });
+          }));
           minigameHandleRef.current = handle;
           // Guest may first see the session already in 'playing' (host's
           // countdown finished before our copy arrived): start immediately
@@ -689,6 +693,7 @@ export default function App() {
       minigameHandleRef.current.dispose();
       minigameHandleRef.current = null;
       minigameMountedKeyRef.current = 0;
+      setSimRandomActive(false);
     }
 
     if (screen === 'board-select') {
@@ -960,7 +965,17 @@ export default function App() {
       const myId = matchRef.current?.players.find(
         (pl) => pl.config.slotIndex === online.mySlot,
       )?.config.id;
-      arena.applyRemoteSnapshot(target, myId ?? null, 0.55);
+      // Lockstep: local sim is authoritative on this device too — applying
+      // host snapshots caused the rollback guests felt. Only rescue a
+      // truly diverged actor (>4 units away) to avoid a broken game.
+      const diverged = arena.actors.some((a) => {
+        const t = target[a.participant.playerId];
+        if (!t || a.participant.playerId === myId) return false;
+        const dx = a.group.position.x - t[0];
+        const dz = a.group.position.z - t[2];
+        return dx * dx + dz * dz > 16;
+      });
+      if (diverged) arena.applyRemoteSnapshot(target, myId ?? null, 1);
     }, 33);
     return () => window.clearInterval(timer);
   }, [minigameSession?.phase, minigameSession?.runKey]);
@@ -2910,9 +2925,11 @@ export default function App() {
           (pp) => pp.slotIndex === senderSlot,
         );
         if (sender) {
-          minigameHandleRef.current?.tapCard?.(args[0] as number, sender.playerId);
+          const sentAt = typeof args[1] === 'number' ? args[1] : Date.now();
+          scheduleInput(sentAt, () =>
+            minigameHandleRef.current?.tapCard?.(args[0] as number, sender.playerId));
           onlineSessionRef.current?.broadcast({
-            type: 'minigame-card', cardIndex: args[0] as number, playerId: sender.playerId,
+            type: 'minigame-card', cardIndex: args[0] as number, playerId: sender.playerId, sentAt,
           });
         }
         break;
@@ -2926,11 +2943,11 @@ export default function App() {
           (pp) => pp.slotIndex === senderSlot,
         );
         if (sender && sender.playerId === args[0]) {
-          handleMinigameJoystick(args[0] as string, args[1] as MinigameControlInput);
-          // Relay to the other guests so everyone sees this player move
-          // (their local sim + host position snapshots smooth it out).
+          const sentAt = typeof args[2] === 'number' ? args[2] : Date.now();
+          scheduleInput(sentAt, () =>
+            handleMinigameJoystick(args[0] as string, args[1] as MinigameControlInput));
           onlineSessionRef.current?.broadcast({
-            type: 'minigame-input', playerId: args[0] as string, input: args[1],
+            type: 'minigame-input', playerId: args[0] as string, input: args[1], sentAt,
           });
         }
         break;
@@ -2940,9 +2957,11 @@ export default function App() {
           (pp) => pp.slotIndex === senderSlot,
         );
         if (sender && sender.playerId === args[0]) {
-          handleMinigameRhythmPad(args[0] as string, args[1] as RhythmLane);
+          const sentAt = typeof args[2] === 'number' ? args[2] : Date.now();
+          scheduleInput(sentAt, () =>
+            handleMinigameRhythmPad(args[0] as string, args[1] as RhythmLane));
           onlineSessionRef.current?.broadcast({
-            type: 'minigame-rhythm', playerId: args[0] as string, lane: args[1],
+            type: 'minigame-rhythm', playerId: args[0] as string, lane: args[1], sentAt,
           });
         }
         break;
@@ -3143,7 +3162,14 @@ export default function App() {
       } else if (msg.type === 'action') {
         const slot = onlinePeerSlotRef.current.get(peerId);
         if (slot === undefined) return;
-        dispatchOnlineAction(slot, msg.name as string, (msg.args as unknown[]) ?? []);
+        // Board actions carry sentAt (aligned here); minigame inputs carry
+        // their stamp in args and align inside dispatch — don't double-delay.
+        if (typeof msg.sentAt === 'number') {
+          scheduleInput(msg.sentAt, () =>
+            dispatchOnlineAction(slot, msg.name as string, (msg.args as unknown[]) ?? []));
+        } else {
+          dispatchOnlineAction(slot, msg.name as string, (msg.args as unknown[]) ?? []);
+        }
       }
       return;
     }
@@ -3237,15 +3263,8 @@ export default function App() {
         break;
       }
       case 'minigame-hud': {
-        const hud = msg.hud as MinigameLiveHudState;
-        onlineHostHudRef.current = hud;
-        // Host scores correct us; keep the smoother local timer.
-        setMinigameHudState((prev) => ({
-          ...hud,
-          timeRemainingSec: Math.min(prev.timeRemainingSec, hud.timeRemainingSec),
-          statusTag: prev.statusTag ?? hud.statusTag,
-          objectiveLabel: prev.objectiveLabel ?? hud.objectiveLabel,
-        }));
+        // Validation only; local lockstep HUD is what the player sees.
+        onlineHostHudRef.current = msg.hud as MinigameLiveHudState;
         break;
       }
       case 'minigame-input': {
@@ -3255,7 +3274,10 @@ export default function App() {
           (pl) => pl.config.slotIndex === online.mySlot,
         )?.config.id;
         if (!playerId || playerId === myId) break;
-        handleMinigameJoystick(playerId, input);
+        scheduleInput(
+          typeof msg.sentAt === 'number' ? msg.sentAt : Date.now(),
+          () => handleMinigameJoystick(playerId, input),
+        );
         // If their stream stops (disconnect), don't run forever.
         const timers = onlineRemoteInputTimersRef.current;
         const old = timers.get(playerId);
@@ -3276,7 +3298,10 @@ export default function App() {
           (pl) => pl.config.slotIndex === online.mySlot,
         )?.config.id;
         if (playerId && playerId !== myId) {
-          handleMinigameRhythmPad(playerId, msg.lane as RhythmLane);
+          scheduleInput(
+            typeof msg.sentAt === 'number' ? msg.sentAt : Date.now(),
+            () => handleMinigameRhythmPad(playerId, msg.lane as RhythmLane),
+          );
         }
         break;
       }
@@ -3286,7 +3311,10 @@ export default function App() {
           (pl) => pl.config.slotIndex === online.mySlot,
         )?.config.id;
         if (playerId && playerId !== myId) {
-          minigameHandleRef.current?.tapCard?.(msg.cardIndex as number, playerId);
+          scheduleInput(
+            typeof msg.sentAt === 'number' ? msg.sentAt : Date.now(),
+            () => minigameHandleRef.current?.tapCard?.(msg.cardIndex as number, playerId),
+          );
         }
         break;
       }
@@ -3558,7 +3586,15 @@ export default function App() {
               ? a
               : undefined,
         );
-        onlineSessionRef.current?.sendToHost({ type: 'action', name, args: safeArgs });
+        onlineSessionRef.current?.sendToHost({
+          type: 'action', name, args: safeArgs, sentAt: Date.now(),
+        });
+        return;
+      }
+      // Host's own board action waits the same INPUT_DELAY_MS a guest's
+      // action spends in transit — nobody's move lands first.
+      if (onlineRef.current?.role === 'host') {
+        window.setTimeout(() => fn(...args), INPUT_DELAY_MS);
         return;
       }
       fn(...args);
@@ -3758,16 +3794,19 @@ export default function App() {
               )?.config.id;
               if (playerId !== myId) return; // never drive someone else
             }
-            // Local prediction first: own character moves this frame, the
-            // network copy is only for the host/other guests to catch up.
-            handleMinigameJoystick(playerId, input);
+            // Equal experience: NOBODY applies input instantly — host and
+            // guests alike apply at sentAt + INPUT_DELAY_MS, so the same
+            // input lands on every device at the same moment.
+            const sentAt = Date.now();
+            if (online) scheduleInput(sentAt, () => handleMinigameJoystick(playerId, input));
+            else handleMinigameJoystick(playerId, input);
             if (online?.role === 'host') {
               const relay = () => {
                 onlineHostRelaySentRef.current = {
                   at: Date.now(), action: input.actionTriggerCount,
                 };
                 onlineSessionRef.current?.broadcast({
-                  type: 'minigame-input', playerId, input,
+                  type: 'minigame-input', playerId, input, sentAt,
                 });
               };
               const now = Date.now();
@@ -3789,7 +3828,7 @@ export default function App() {
                   at: Date.now(), action: input.actionTriggerCount,
                 };
                 onlineSessionRef.current?.sendToHost({
-                  type: 'action', name: 'minigameJoystick', args: [playerId, input],
+                  type: 'action', name: 'minigameJoystick', args: [playerId, input, sentAt],
                 });
               };
               const now = Date.now();
@@ -3815,14 +3854,16 @@ export default function App() {
               )?.config.id;
               if (playerId !== myId) return;
             }
-            handleMinigameRhythmPad(playerId, lane);
+            const sentAt = Date.now();
+            if (onlineRef.current) scheduleInput(sentAt, () => handleMinigameRhythmPad(playerId, lane));
+            else handleMinigameRhythmPad(playerId, lane);
             if (onlineRef.current?.role === 'guest') {
               onlineSessionRef.current?.sendToHost({
-                type: 'action', name: 'minigameRhythmPad', args: [playerId, lane],
+                type: 'action', name: 'minigameRhythmPad', args: [playerId, lane, sentAt],
               });
             } else if (onlineRef.current?.role === 'host') {
               onlineSessionRef.current?.broadcast({
-                type: 'minigame-rhythm', playerId, lane,
+                type: 'minigame-rhythm', playerId, lane, sentAt,
               });
             }
           }}

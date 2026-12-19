@@ -9,6 +9,7 @@ import { performanceManager } from '../../performance/PerformanceManager';
 import type { EffectId } from '../../visual/EffectRegistry';
 import { ParticleManager } from '../../visual/ParticleManager';
 import type { MinigameParticipant } from '../core/types';
+import { withSimRandom } from '../../online/Lockstep';
 
 export interface MinigameActor {
   participant: MinigameParticipant;
@@ -364,22 +365,35 @@ export class MinigameArenaBase {
     this.frameId = window.setTimeout(poll, 6);
   }
 
+  private simAccumulator = 0;
+  private simElapsed = 0;
+
   private tick = (): void => {
     if (this.disposed) return;
     const now = performance.now();
-    const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTimeMs) / 1000));
-    const elapsed = (now - this.startTimeMs) / 1000;
+    // Fixed 60Hz simulation step: every device advances the world in
+    // identical increments regardless of display refresh rate, so online
+    // simulations stay in lockstep (same inputs => same world/effects).
+    const frameDt = Math.min(0.1, Math.max(0, (now - this.lastTimeMs) / 1000));
     this.lastTimeMs = now;
-
-    this.onUpdateFn?.(elapsed, dt);
-
-    for (let i = 0; i < this.actors.length; i++) {
-      const a = this.actors[i];
-      a.group.rotation.y = dampAngle(a.group.rotation.y, a.headingYaw, 14, dt);
-      a.animator.update(dt);
-    }
-
-    this.particleManager.update(dt);
+    this.simAccumulator += frameDt;
+    const STEP = 1 / 60;
+    let steps = 0;
+    withSimRandom(() => {
+      while (this.simAccumulator >= STEP && steps < 6) {
+        this.simAccumulator -= STEP;
+        this.simElapsed += STEP;
+        steps += 1;
+        this.onUpdateFn?.(this.simElapsed, STEP);
+        for (let i = 0; i < this.actors.length; i++) {
+          const a = this.actors[i];
+          a.group.rotation.y = dampAngle(a.group.rotation.y, a.headingYaw, 14, STEP);
+          a.animator.update(STEP);
+        }
+        this.particleManager.update(STEP);
+      }
+    });
+    if (steps >= 6) this.simAccumulator = 0; // slow device: drop backlog, don't spiral
 
     if (this.customRender) this.customRender();
     else this.renderer.render(this.scene, this.camera);
