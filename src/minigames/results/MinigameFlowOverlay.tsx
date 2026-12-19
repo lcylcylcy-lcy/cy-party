@@ -72,14 +72,24 @@ const CORNER_BADGE_CLASS = [
 function CornerScoreBadge({
   participant,
   info,
+  raised = false,
 }: {
   participant: MinigameParticipant;
   info: CornerScoreInfo;
+  raised?: boolean;
 }) {
   const slot = Math.min(Math.max(participant.slotIndex, 0), 3);
+  // Solo play puts the joystick bottom-left and action button bottom-right,
+  // so bottom score badges lift above the controls instead of covering them.
+  const cornerClass = raised && slot < 2
+    ? CORNER_BADGE_CLASS[slot].replace(
+        'bottom-[max(0.375rem,env(safe-area-inset-bottom))]',
+        'bottom-[calc(max(0.375rem,env(safe-area-inset-bottom))+7.5rem)]',
+      )
+    : CORNER_BADGE_CLASS[slot];
   return (
     <div
-      className={`fixed z-20 pointer-events-none inline-flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-full app-glass-chip text-[13px] font-extrabold text-[#172554] ${CORNER_BADGE_CLASS[slot]} ${
+      className={`fixed z-20 pointer-events-none inline-flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-full app-glass-chip text-[13px] font-extrabold text-[#172554] ${cornerClass} ${
         info.eliminated ? 'opacity-50' : ''
       } ${info.active ? 'ring-2 ring-[#FFB800]' : ''}`}
       style={{
@@ -257,7 +267,7 @@ export function MinigameFlowOverlay({
     return (
       <div className="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between pt-safe">
         {standaloneBadgePlayers.map((p) => (
-          <CornerScoreBadge key={p.playerId} participant={p} info={scoreByPlayerId[p.playerId]} />
+          <CornerScoreBadge key={p.playerId} participant={p} info={scoreByPlayerId[p.playerId]} raised={phase === 'playing' && humanPlayers.length === 1 && minigame.controlKind === 'joystick-action'} />
         ))}
 
         {/* Shared info only, small and centered: timer + objective/team score */}
