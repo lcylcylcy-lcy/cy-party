@@ -243,12 +243,12 @@ function PlayerControlPod({
       }}
       className={`pointer-events-auto relative ${stickOuterSize} rounded-full flex items-center justify-center touch-none cursor-grab active:cursor-grabbing`}
       style={{
-        background: 'radial-gradient(circle at 32% 28%, rgba(255,255,255,0.5) 0%, rgba(255,255,255,0.18) 100%)',
+        background: `radial-gradient(circle at 32% 26%, rgba(255,255,255,0.42) 0%, ${player.colorHex}59 55%, rgba(15,23,42,0.38) 100%)`,
         backdropFilter: 'blur(10px) saturate(1.6)',
         WebkitBackdropFilter: 'blur(10px) saturate(1.6)',
         boxShadow:
           '0 14px 28px rgba(15,23,42,0.22), inset 0 2px 3px rgba(255,255,255,0.95), inset 0 -4px 10px rgba(148,163,184,0.32)',
-        border: `2px solid ${player.colorHex}B3`,
+        border: `2.5px solid ${player.colorHex}`,
       }}
       aria-label={`${player.name} 搖桿`}
     >
@@ -270,7 +270,7 @@ function PlayerControlPod({
       <div
         className={`absolute ${stickCapSize} rounded-full pointer-events-none transition-transform duration-75 flex items-center justify-center`}
         style={{
-          background: `radial-gradient(circle at 32% 28%, rgba(255,255,255,0.95) 0%, ${player.colorHex}D9 52%, ${player.colorHex}B3 100%)`,
+          background: `radial-gradient(circle at 32% 26%, rgba(255,255,255,0.85) 0%, ${player.colorHex} 48%, ${player.colorHex} 100%)`,
           boxShadow:
             '0 8px 16px rgba(15,23,42,0.28), 0 2px 4px rgba(15,23,42,0.16), inset 0 2px 2px rgba(255,255,255,0.75)',
           border: '2px solid rgba(255,255,255,0.92)',
@@ -298,7 +298,7 @@ function PlayerControlPod({
         triggerAction();
       }}
       style={{
-        background: `linear-gradient(180deg, rgba(255,255,255,0.55) 0%, ${player.colorHex}CC 45%, ${player.colorHex}B3 100%)`,
+        background: `linear-gradient(180deg, ${player.colorHex}F2 0%, ${player.colorHex} 55%, ${player.colorHex}D9 100%)`,
         backdropFilter: 'blur(10px) saturate(1.6)',
         WebkitBackdropFilter: 'blur(10px) saturate(1.6)',
         borderColor: `${player.colorHex}E6`,
@@ -311,10 +311,10 @@ function PlayerControlPod({
       }`}
       aria-label={`${player.name} ${actionLabel}`}
     >
-      <svg viewBox="0 0 24 24" className={compact ? 'w-5 h-5 fill-current' : 'w-6 h-6 fill-current'}>
+      <svg viewBox="0 0 24 24" className={compact ? 'w-4.5 h-4.5 fill-current drop-shadow' : 'w-6 h-6 fill-current drop-shadow'}>
         <path d="M12 3.5l6.5 7h-4v7.5h-5v-7.5h-4L12 3.5z" />
       </svg>
-      <span>{actionLabel}</span>
+      <span className="text-[11px] leading-none whitespace-nowrap" style={{ textShadow: '0 1px 2px rgba(0,0,0,0.35)' }}>{actionLabel}</span>
     </button>
   );
 
@@ -334,7 +334,7 @@ function PlayerControlPod({
   const domMirrorRight = rotated ? !mirrorRight : mirrorRight;
   return (
     <div
-      className={`flex flex-col gap-1 pointer-events-none select-none ${rotated ? 'rotate-180' : ''}`}
+      className={`flex flex-col gap-2 pointer-events-none select-none ${rotated ? 'rotate-180' : ''}`}
     >
       <div
         className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-xl bg-white/95 shadow-md text-[13px] font-extrabold text-[#172554] ${
