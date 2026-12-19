@@ -213,16 +213,16 @@ export const MINIGAME_INTRO_GUIDES: Record<PlayableMinigameId, MinigameIntroGuid
     teamNote: '隊友同分同獎勵；傳球後 4 秒內進球有助攻，合作更賺！',
   },
   'team-carry': {
-    goal: '兩人一起把重寶搬回自己基地，隊伍總分高獲勝！',
-    controlTitle: '搖桿移動＋抬起／放下',
-    controlText: '靠近寶物按鍵抬起；搬運中按鍵放下；沒搬時按鍵衝刺撞人。',
+    goal: '和隊友一起把五官貼到臉上，隊伍總分高獲勝！',
+    controlTitle: '搖桿移動手＋抓取／貼上',
+    controlText: '搖桿移動自己顏色的手，靠近五官按鍵抓起，拖到臉上再按鍵貼上。',
     steps: [
-      { icon: 'team', title: '兩人一起抬', text: '紅隊基地在左、藍隊在右；兩位隊友都要靠近寶物按鍵。' },
-      { icon: 'move', title: '同方向推', text: '兩人搖桿推同方向搬最快，方向相反會互相拖住。' },
-      { icon: 'action', title: '撞掉敵隊寶物', text: '敵隊在搬時衝過去按鍵撞人，讓他們把寶物掉下來。' },
+      { icon: 'team', title: '兩人分工', text: '紅隊貼左邊的臉、藍隊貼右邊；一人貼左半邊、一人貼右半邊最快。' },
+      { icon: 'target', title: '對準虛線框', text: '臉上有淡淡的五官位置框，貼得越準分越高，貼歪可以抓起來重貼。' },
+      { icon: 'sparkle', title: '完成換新臉', text: '眉毛、眼睛、鼻子、嘴巴、腮紅共 8 個全貼完，兩人各 +3 並換下一張臉。' },
     ],
-    scoreTips: ['寶物價值 6／8／10 分', '一人拖回只拿一半', '同步搬運有默契獎勵'],
-    teamNote: '隊友同分同獎勵；兩人一起抬、同方向推才搬得快！',
+    scoreTips: ['PERFECT +5', '很準 +3／貼上 +1', '完成一張臉兩人各 +3'],
+    teamNote: '隊友同分同獎勵；兩隻手同時各貼一邊，默契分工拚張數！',
   },
   'king-hunt': {
     goal: '王者抓人關籠，挑戰者撿金幣救援，總分高獲勝！',
@@ -269,6 +269,17 @@ export const MINIGAME_INTRO_GUIDES: Record<PlayableMinigameId, MinigameIntroGuid
       { icon: 'warning', title: '歪掉會切掉', text: '沒對準的部分會被切掉掉下去，塔越疊越窄。' },
     ],
     scoreTips: ['PERFECT +3', '疊上 +2／好險 +1', '完全沒疊上沒分'],
+  },
+  'dubai-qmochi': {
+    goal: '一步一步製作杜拜巧克力Q餅，做越多顆、越完美分越高！',
+    controlTitle: '搖桿手勢＋按鍵時機',
+    controlText: '每一步操作不同，看製作台上方的步驟提示跟著做。',
+    steps: [
+      { icon: 'move', title: '拌餡揉麵', text: '搖桿轉圈拌開心果餡，再左右來回搓揉麵團。' },
+      { icon: 'target', title: '包餡裹醬', text: '封口指針停在綠區按鍵；裹巧克力時搖桿下壓浸醬，厚度到甜區往上拉。' },
+      { icon: 'sparkle', title: '撒料完成', text: '連按按鍵撒開心果碎，完成一顆立刻做下一顆。' },
+    ],
+    scoreTips: ['每步完成 +2', '封口／裹醬完美 +3', '完美工藝額外 +2'],
   },
 };
 
