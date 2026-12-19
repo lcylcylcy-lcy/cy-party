@@ -3363,7 +3363,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setOnlineNotice(null)}
-            className="rounded-full bg-[#9F1239] text-white text-[13px] font-extrabold px-4 py-2 shadow-lg"
+            className="app-glass-dark rounded-full text-white text-[13px] font-extrabold px-4 py-2"
           >
             {onlineNotice}（點我關閉）
           </button>
@@ -3537,7 +3537,7 @@ export default function App() {
         <div className="relative z-10 w-full h-full pointer-events-none flex flex-col justify-between pt-safe pb-safe">
           {/* Top Bar */}
           <header className="w-full px-safe pt-2 [@media(orientation:landscape)_and_(max-height:500px)]:pt-1 flex items-center justify-between gap-3">
-            <div className="pointer-events-auto game-title-banner rounded-2xl px-4 py-2 min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[36px] [@media(orientation:landscape)_and_(max-height:500px)]:px-3 [@media(orientation:landscape)_and_(max-height:500px)]:py-1 flex items-center gap-2.5 text-white min-w-0">
+            <div className="pointer-events-auto game-title-banner rounded-[16px] px-4 py-2 min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[36px] [@media(orientation:landscape)_and_(max-height:500px)]:px-3 [@media(orientation:landscape)_and_(max-height:500px)]:py-1 flex items-center gap-2.5 text-white min-w-0">
               <LogoCrownStarIcon3D className="w-6 h-6 [@media(orientation:landscape)_and_(max-height:500px)]:w-5 [@media(orientation:landscape)_and_(max-height:500px)]:h-5 shrink-0" />
               <h1 className="font-display text-base sm:text-xl [@media(orientation:landscape)_and_(max-height:500px)]:text-sm font-extrabold tracking-wide whitespace-nowrap">
                 cyparty
