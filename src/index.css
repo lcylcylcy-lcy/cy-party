@@ -237,8 +237,8 @@
 .app-chip { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 800; line-height: 1.5; white-space: nowrap; }
 .app-input { border-radius: var(--r-control); border: 1.5px solid var(--hairline); background: rgba(255,255,255,0.92); color: var(--ink); font-weight: 800; outline: none; transition: border-color 140ms ease, box-shadow 140ms ease; }
 .app-input:focus { border-color: #1689ff; box-shadow: 0 0 0 3.5px rgba(22,137,255,0.18); }
-.app-seg { display: flex; gap: 2px; padding: 2.5px; border-radius: 12px; background: rgba(23,37,84,0.08); }
-.app-seg > button { flex: 1; min-height: 32px; border-radius: 9.5px; font-size: 12.5px; font-weight: 800; color: var(--ink-2); transition: all 160ms var(--spring); }
+.app-seg { display: flex; min-width: 0; overflow: hidden; gap: 2px; padding: 2.5px; border-radius: 12px; background: rgba(23,37,84,0.08); }
+.app-seg > button { flex: 1; min-width: 0; white-space: nowrap; padding: 0 2px; overflow: hidden; text-overflow: ellipsis; min-height: 32px; border-radius: 9.5px; font-size: 12.5px; font-weight: 800; color: var(--ink-2); transition: all 160ms var(--spring); }
 .app-seg > button[data-active='true'] { background: #fff; color: var(--ink); box-shadow: 0 2px 8px rgba(15,23,42,0.14), inset 0 1px 0 #fff; }
 .app-seg > button:active { transform: scale(0.96); }
 .app-icon-btn { display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; background: rgba(255,255,255,0.85); border: 1px solid var(--hairline); box-shadow: var(--shadow-card); color: var(--ink); transition: transform 140ms var(--spring), background 140ms ease; }
