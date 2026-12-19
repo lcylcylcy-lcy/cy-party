@@ -60,15 +60,25 @@ const CALL_COOLDOWN = 1.6;
 const ASSIST_WINDOW = 4.0;
 const DEFENSE_CREDIT_CD = 5.0;
 
-// Spawn corners match joystick corners (camera looks from +Z, so screen
-// bottom = +Z): P1 bottom-left, P2 bottom-right, P3 top-left, P4 top-right.
-// Keyed by slotIndex, not by team — corner pads wear the team colour.
-const SPAWN_BY_SLOT: [number, number][] = [
-  [-6.7, 3.8],
-  [6.7, 3.8],
-  [-6.7, -3.8],
-  [6.7, -3.8],
-];
+// Both teammates spawn in front of their OWN goal (red west, blue east),
+// one on each side of it. Spawning by joystick corner put a teammate next
+// to the opponent's goal, so the opening pass was already a tap-in.
+function spawnFor(participants: MinigameParticipant[]): Map<string, [number, number]> {
+  const out = new Map<string, [number, number]>();
+  for (const team of [0, 1] as const) {
+    const members = participants.filter((p) => p.teamIndex === team);
+    const usedZ = new Set<number>();
+    members.forEach((p, i) => {
+      // Keep the player's own half (bottom slots +Z, top slots -Z) when free.
+      let z = p.slotIndex <= 1 ? 2.6 : -2.6;
+      if (usedZ.has(z)) z = -z;
+      if (usedZ.has(z)) z = i === 0 ? 2.6 : -2.6;
+      usedZ.add(z);
+      out.set(p.playerId, [(team === 0 ? -1 : 1) * 6.55, z]);
+    });
+  }
+  return out;
+}
 
 type BallMode = 'owned' | 'pass' | 'shot' | 'loose' | 'dead';
 
@@ -161,8 +171,9 @@ export const createTeamSoccerScene: MinigameSceneFactory = (options) => {
       -8 + i * 2, 0.31, -BOUND_Z - 0.85, 0.55,
     ));
   }
+  const spawnById = spawnFor(participants);
   participants.forEach((p) => {
-    const [sx, sz] = SPAWN_BY_SLOT[Math.min(Math.max(p.slotIndex, 0), 3)];
+    const [sx, sz] = spawnById.get(p.playerId)!;
     const pad = cyl(arena, 0.85, 0.95, 0.06, TEAM_COLORS[p.teamIndex!], sx, 0.06, sz, 22, 0.5);
     pad.castShadow = false;
     arena.scene.add(pad);
@@ -265,7 +276,7 @@ export const createTeamSoccerScene: MinigameSceneFactory = (options) => {
 
   // ---------- Actors ----------
   const spawnCoords: [number, number, number][] = participants.map((p) => {
-    const [sx, sz] = SPAWN_BY_SLOT[Math.min(Math.max(p.slotIndex, 0), 3)];
+    const [sx, sz] = spawnById.get(p.playerId)!;
     return [sx, 0.06, sz];
   });
   const actors = arena.spawnActors(participants, spawnCoords, 0.92);
@@ -308,7 +319,7 @@ export const createTeamSoccerScene: MinigameSceneFactory = (options) => {
   ballRing.rotation.x = -Math.PI / 2;
   ballRing.position.y = -0.3;
   ball.add(ballRing);
-  ball.position.set(0, 0.4, 0);
+  ball.position.set(-1.35, 0.4, 0);
   arena.scene.add(ball);
 
   // Aim arrow previewing pass (team colour, toward teammate) vs shot
@@ -631,6 +642,21 @@ export const createTeamSoccerScene: MinigameSceneFactory = (options) => {
     if (humanParticipants.some((p) => p.teamIndex === scoringTeam)) audioManager.play('star');
   }
 
+  // Kickoff ball sits loose at centre, nudged toward the kickoff team's
+  // own half — nobody starts holding it, so no instant pass-and-score.
+  function placeKickoffBall(team: 0 | 1): void {
+    ballMode = 'loose';
+    ballOwnerId = null;
+    passFromId = null;
+    passToId = null;
+    shotById = null;
+    assistFromId = null;
+    assistTimer = 0;
+    ballVx = 0;
+    ballVz = 0;
+    ball.position.set(-attackDir(team) * 1.35, 0.4, 0);
+  }
+
   function resetKickoff(): void {
     actors.forEach((actor, idx) => {
       const sp = spawnCoords[idx];
@@ -640,13 +666,8 @@ export const createTeamSoccerScene: MinigameSceneFactory = (options) => {
       actor.stunTimer = 0;
       actor.headingYaw = Math.atan2(-sp[0], -sp[2]);
     });
-    // Conceding team kicks off: their player nearer halfway gets the ball.
-    const kickoff = actors
-      .filter((a) => a.participant.teamIndex === kickoffTeam)
-      .sort((a, b) => Math.abs(a.group.position.x) - Math.abs(b.group.position.x))[0];
-    ball.position.set(kickoff.group.position.x, 0.4, kickoff.group.position.z);
-    gainPossession(kickoff, null);
-    setStatus(`⚽ ${teamName(kickoffTeam)}開球，傳起來！`, 1.4);
+    placeKickoffBall(kickoffTeam);
+    setStatus(`⚽ ${teamName(kickoffTeam)}開球，衝去拿球！`, 1.4);
   }
 
   // ---------- AI ----------
@@ -1172,13 +1193,8 @@ export const createTeamSoccerScene: MinigameSceneFactory = (options) => {
         a.vx = 0;
         a.vz = 0;
       });
-      // Opening kickoff to the team whose player is nearest halfway.
       kickoffTeam = 0;
-      const kickoff = actors
-        .filter((a) => a.participant.teamIndex === kickoffTeam)
-        .sort((a, b) => Math.abs(a.group.position.x) - Math.abs(b.group.position.x))[0];
-      ball.position.set(kickoff.group.position.x, 0.4, kickoff.group.position.z);
-      gainPossession(kickoff, null);
+      placeKickoffBall(kickoffTeam);
       callbacks.onHudUpdate({
         timeRemainingSec: MATCH_DURATION,
         scores: { ...scores },
