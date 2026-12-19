@@ -27,7 +27,7 @@ const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 // Cloudflare Worker relay (preferred). Fill after `wrangler deploy`, e.g.
 // 'wss://cyparty-online.<your-subdomain>.workers.dev'. Empty = MQTT only.
 // Overrides: ?server=wss://... or localStorage 'cyparty-online-server'.
-export const DEFAULT_SERVER_URL = '';
+export const DEFAULT_SERVER_URL = 'wss://cyparty-online.s410338.workers.dev';
 function serverUrl(): string {
   try {
     const q = new URLSearchParams(window.location.search).get('server');
