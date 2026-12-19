@@ -50,10 +50,19 @@ export interface AdContext {
   stun: (actor: MinigameActor, seconds: number) => void;
   /** Action-button readiness 0..1 shown on the player's ring. */
   setReady: (actor: MinigameActor, frac: number) => void;
+  /** Send a direct-tap index to the online host (no-op offline). */
+  sendDirectTap: (index: number) => void;
+  /** This device's player id online; null offline. */
+  localPlayerId: string | null;
 }
 
 export interface AdGameConfig {
   duration: number;
+  /** Side-view camera for the ad-original station layouts. */
+  camera?: { y: number; z: number; lookY: number };
+  /** Actors stay in their station (no arena running); sticks drive the game. */
+  stationaryActors?: boolean;
+  hideCornerPads?: boolean;
   skyTop: string;
   skyBottom: string;
   fogColor: string;
@@ -67,6 +76,10 @@ export interface AdGameConfig {
   spawnFor?: (p: MinigameParticipant) => [number, number];
   boundsFor?: (actor: MinigameActor) => { minX: number; maxX: number; minZ: number; maxZ: number };
   setup: (ctx: AdContext) => void;
+  /** Direct-tap games: local tap index -> online host (card-tap channel). */
+  onDirectTap?: (index: number) => void;
+  /** Host side: apply a remote human's direct tap. */
+  applyRemoteTap?: (index: number, playerId?: string) => void;
   steerAi: (ctx: AdContext, actor: MinigameActor, dt: number) => AdSteer;
   update: (ctx: AdContext, dt: number, elapsed: number) => void;
 }
@@ -121,7 +134,7 @@ export function createAdGame(
     arena.scene.add(stripe);
   }
   // Corner pads in player colours (match joystick corners).
-  for (const p of participants) {
+  for (const p of config.hideCornerPads ? [] : participants) {
     const [cx, cz] = CORNER_POS[Math.min(Math.max(p.slotIndex, 0), 3)];
     const pad = cyl(arena, 0.95, 1.05, 0.06, p.colorHex, cx, 0.05, cz, 22, 0.5);
     pad.castShadow = false;
@@ -195,6 +208,10 @@ export function createAdGame(
     setReady: (actor, frac) => {
       readyFrac[actor.participant.playerId] = THREE.MathUtils.clamp(frac, 0, 1);
     },
+    sendDirectTap: (index) => {
+      options.callbacks.onCardTap?.(index);
+    },
+    localPlayerId: options.localPlayerId ?? null,
   };
 
   actors.forEach((actor, idx) => {
@@ -203,8 +220,11 @@ export function createAdGame(
     actor.headingYaw = Math.atan2(-sp[0], -sp[2]);
     arena.setActorAnimation(actor, 'idle');
   });
-  arena.camera.position.set(0, 13.4, 13.2);
-  arena.camera.lookAt(0, 0.2, 0.1);
+  const camY = config.camera?.y ?? 13.4;
+  const camZ = config.camera?.z ?? 13.2;
+  const camLookY = config.camera?.lookY ?? 0.2;
+  arena.camera.position.set(0, camY, camZ);
+  arena.camera.lookAt(0, camLookY, 0.1);
 
   config.setup(ctx);
 
@@ -224,10 +244,14 @@ export function createAdGame(
   arena.startLoop((elapsed, dt) => {
     if (finished) return;
     arena.camera.position.lerp(
-      new THREE.Vector3(0, multiHuman ? 14.1 : 13.4, multiHuman ? 13.8 : 13.1),
+      new THREE.Vector3(
+        0,
+        config.camera ? camY : multiHuman ? 14.1 : 13.4,
+        config.camera ? camZ + (multiHuman ? 0.7 : 0) : multiHuman ? 13.8 : 13.1,
+      ),
       1 - Math.exp(-4 * dt),
     );
-    arena.camera.lookAt(0, 0.2, 0.1);
+    arena.camera.lookAt(0, camLookY, 0.1);
     if (!running) return;
 
     dt = Math.min(dt, timeLeft);
@@ -267,6 +291,14 @@ export function createAdGame(
       if (act) ctx.pressed.add(pid);
 
       // ----- Movement -----
+      if (config.stationaryActors) {
+        actor.vx = 0;
+        actor.vz = 0;
+        if (actor.boostTimer > 0) actor.boostTimer -= dt;
+        arena.setActorAnimation(actor, actor.stunTimer > 0.12 ? 'fall' : 'idle');
+        feedback.update(actor, dt, readyFrac[pid], isHuman ? 1.15 : 0.95);
+        continue;
+      }
       const moveLen = Math.hypot(mx, mz);
       const boost = actor.boostTimer > 0;
       if (boost) actor.boostTimer -= dt;
@@ -334,11 +366,58 @@ export function createAdGame(
     setHumanInput: (playerId, input) => {
       humanInputs.set(playerId, input);
     },
+    tapCard: (index, playerId) => {
+      config.applyRemoteTap?.(index, playerId);
+    },
     dispose: () => {
       finished = true;
       arena.dispose();
     },
   };
+}
+
+/** Side-view station layout: one station per player across the screen. */
+export function stationLayout(count: number): { xs: number[]; width: number } {
+  if (count <= 1) return { xs: [0], width: 4.4 };
+  if (count === 2) return { xs: [-3.3, 3.3], width: 4.1 };
+  if (count === 3) return { xs: [-5.1, 0, 5.1], width: 3.6 };
+  return { xs: [-5.85, -1.95, 1.95, 5.85], width: 3.3 };
+}
+
+/** Rounded text pill sprite (always faces camera), used for station labels. */
+export function makeLabelSprite(
+  arena: MinigameArenaBase,
+  text: string,
+  bg: string,
+  fg = '#FFFFFF',
+  w = 1.5,
+): THREE.Sprite {
+  const canvas = document.createElement('canvas');
+  canvas.width = 384;
+  canvas.height = 112;
+  const c = canvas.getContext('2d');
+  if (c) {
+    c.beginPath();
+    c.roundRect(6, 10, 372, 92, 46);
+    c.fillStyle = bg;
+    c.fill();
+    c.lineWidth = 6;
+    c.strokeStyle = 'rgba(255,255,255,0.9)';
+    c.stroke();
+    c.fillStyle = fg;
+    c.font = '800 52px system-ui, "PingFang TC", "Microsoft JhengHei", sans-serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText(text, 192, 60, 340);
+  }
+  const tex = arena.trackTexture(new THREE.CanvasTexture(canvas));
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  const sprite = new THREE.Sprite(arena.trackMaterial(new THREE.SpriteMaterial({
+    map: tex, transparent: true, depthWrite: false,
+  })));
+  sprite.scale.set(w, w * 112 / 384, 1);
+  return sprite;
 }
 
 export function steerToward(
