@@ -320,8 +320,8 @@ export class PartyStageScene {
         this.desiredTarget.set(0, -0.45, 0.15);
         this.desiredCamPos.set(0, 2.55, 9.5);
       } else {
-        this.desiredTarget.set(0, -0.34, 0.1);
-        this.desiredCamPos.set(0, 2.35, 8.35);
+        this.desiredTarget.set(0, -1.05, 0.1);
+        this.desiredCamPos.set(0, 2.1, 9.2);
       }
     } else if (this.currentScreen === 'online') {
       if (isNarrowMobile) {

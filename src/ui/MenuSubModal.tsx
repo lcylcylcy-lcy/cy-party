@@ -176,7 +176,7 @@ export function MenuSubModal({
     <div
       className={`pointer-events-auto fixed z-20 left-[max(0.5rem,env(safe-area-inset-left))] right-[max(0.5rem,env(safe-area-inset-right))] bottom-[max(0.5rem,env(safe-area-inset-bottom))] mx-auto w-auto max-w-[480px] max-h-[72dvh] flex flex-col animate-pop-in landscape:inset-x-auto landscape:right-[max(0.75rem,env(safe-area-inset-right))] landscape:top-[max(0.5rem,env(safe-area-inset-top))] landscape:bottom-[max(0.5rem,env(safe-area-inset-bottom))] landscape:mx-0 landscape:max-h-none ${
         screen === 'settings'
-          ? 'landscape:w-[min(560px,68vw)]'
+          ? 'landscape:w-[min(620px,74vw)]'
           : screen === 'records'
             ? 'landscape:w-[min(440px,54vw)]'
             : 'landscape:w-[min(400px,48vw)]'
@@ -474,7 +474,7 @@ export function MenuSubModal({
           )}
 
           {screen === 'settings' && (
-            <div className="grid landscape:grid-cols-2 gap-3 landscape:gap-3 items-start">
+            <div className="grid landscape:grid-cols-[1fr_1.15fr] gap-3 landscape:gap-3 items-start">
               {/* Audio */}
               <div>
                 <h3 className="app-section-label mb-1.5">音訊</h3>
@@ -591,11 +591,11 @@ export function MenuSubModal({
                   <div className="app-group" style={{ background: 'rgba(255,255,255,0.5)' }}>
                     {/* 3D Quality (Low / Medium / High) */}
                     <div className="app-row" style={{ minHeight: 42 }}>
-                      <span className="flex items-center gap-1.5 flex-1 min-w-0">
+                      <span className="flex items-center gap-1.5 w-[92px] shrink-0">
                         <GearSettingsIcon3D className="w-[18px] h-[18px] shrink-0" />
                         <span className="text-[13px] font-extrabold text-[#172554] whitespace-nowrap">3D 畫質</span>
                       </span>
-                      <div className="app-seg w-[140px] shrink-0" role="group" aria-label="3D 畫質">
+                      <div className="app-seg flex-1 min-w-0" role="group" aria-label="3D 畫質">
                         {(['low', 'medium', 'high'] as const).map((q) => (
                           <button
                             key={q}
@@ -615,11 +615,11 @@ export function MenuSubModal({
 
                     {/* Effects Quality (Low / Medium / High) */}
                     <div className="app-row" style={{ minHeight: 42 }}>
-                      <span className="flex items-center gap-1.5 flex-1 min-w-0">
+                      <span className="flex items-center gap-1.5 w-[92px] shrink-0">
                         <SparkleMagicIcon3D className="w-[18px] h-[18px] shrink-0" />
                         <span className="text-[13px] font-extrabold text-[#172554] whitespace-nowrap">特效品質</span>
                       </span>
-                      <div className="app-seg w-[140px] shrink-0" role="group" aria-label="特效品質">
+                      <div className="app-seg flex-1 min-w-0" role="group" aria-label="特效品質">
                         {(['low', 'medium', 'high'] as const).map((q) => (
                           <button
                             key={q}
@@ -639,11 +639,11 @@ export function MenuSubModal({
 
                     {/* Camera Shake */}
                     <div className="app-row" style={{ minHeight: 42 }}>
-                      <span className="flex items-center gap-1.5 flex-1 min-w-0">
+                      <span className="flex items-center gap-1.5 w-[92px] shrink-0">
                         <CameraModeIcon3D className="w-[18px] h-[18px] shrink-0" />
                         <span className="text-[13px] font-extrabold text-[#172554] whitespace-nowrap">鏡頭晃動</span>
                       </span>
-                      <div className="app-seg w-[140px] shrink-0" role="group" aria-label="鏡頭晃動">
+                      <div className="app-seg flex-1 min-w-0" role="group" aria-label="鏡頭晃動">
                         {(['off', 'subtle', 'normal'] as const).map((lvl) => (
                           <button
                             key={lvl}

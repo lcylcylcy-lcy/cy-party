@@ -84,13 +84,14 @@ export function MainMenu({
           a landscape phone in one screen with no scrolling, so the 3D
           lobby stays visible on the left. Safe-area insets come from the
           parent shell (px-safe / pt-safe / pb-safe). */}
-      <div className="game-panel app-sheet flex-1 min-h-0 p-3.5 sm:p-4 [@media(orientation:landscape)_and_(max-height:500px)]:p-2.5 flex flex-col gap-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:gap-1.5">
-        <div className="flex items-center justify-between gap-2 px-1 shrink-0">
+      <div className="flex-1 min-h-0 p-1 flex flex-col gap-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:gap-2">
+        <div className="flex items-center justify-between gap-2 px-1 shrink-0"><div className="app-glass-chip flex items-center gap-2 pl-2 pr-3 py-1 rounded-full">
           <div className="flex items-center gap-2 min-w-0">
             <StarIcon3D className="w-5 h-5 [@media(orientation:landscape)_and_(max-height:500px)]:w-4 [@media(orientation:landscape)_and_(max-height:500px)]:h-4 shrink-0" />
             <span className="app-title text-base [@media(orientation:landscape)_and_(max-height:500px)]:text-sm">
               派對大廳
             </span>
+            </div>
           </div>
 
           {leadPlayer && (
@@ -216,41 +217,27 @@ export function MainMenu({
             a mode the list folds away so the sheet stays short, reveals the
             3D lobby behind it, and fits a landscape phone with no scrolling. */}
         {!choosingMode && (
-          <>
-            <div className="app-section-label shrink-0 pt-0.5 [@media(orientation:landscape)_and_(max-height:500px)]:hidden">
-              更多功能
-            </div>
-            <div className="grid grid-cols-2 gap-2 [@media(orientation:landscape)_and_(max-height:500px)]:gap-1.5 items-start shrink-0">
-            {[SECONDARY_ITEMS.slice(0, 3), SECONDARY_ITEMS.slice(3)].map((column, colIdx) => (
-              <div key={colIdx} className="app-group flex flex-col">
-                {column.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      onPlaySfx('tap');
-                      onNavigate(item.id);
-                    }}
-                    className="app-row app-selectable w-full text-left min-w-0"
-                  >
-                    <span
-                      className="w-8 h-8 rounded-[9px] flex items-center justify-center shrink-0 ring-1 ring-white/60"
-                      style={{ backgroundColor: item.badgeBg }}
-                    >
-                      {item.renderIcon()}
-                    </span>
-                    <span className="text-[14px] font-extrabold text-[#172554] truncate min-w-0">
-                      {item.title}
-                    </span>
-                    <span aria-hidden="true" className="ml-auto shrink-0 text-[#172554]/30 font-black">
-                      ›
-                    </span>
-                  </button>
-                ))}
-              </div>
-              ))}
-            </div>
-          </>
+          <div className="grid grid-cols-2 gap-2 [@media(orientation:landscape)_and_(max-height:500px)]:gap-1.5 shrink-0">
+            {SECONDARY_ITEMS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  onPlaySfx('tap');
+                  onNavigate(item.id);
+                }}
+                className="game-btn min-h-[52px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[44px] rounded-[18px] px-3 py-2 flex items-center gap-2.5 text-left text-white min-w-0"
+                style={{ background: `linear-gradient(180deg, ${item.badgeBg} 0%, ${item.badgeBg}DD 100%)`, boxShadow: `0 4px 0 ${item.badgeBg}88, 0 10px 20px rgba(15,23,42,0.22), inset 0 1px 0 rgba(255,255,255,0.45)` }}
+              >
+                <span className="w-9 h-9 [@media(orientation:landscape)_and_(max-height:500px)]:w-8 [@media(orientation:landscape)_and_(max-height:500px)]:h-8 rounded-[12px] bg-white/25 border border-white/40 flex items-center justify-center shrink-0">
+                  {item.renderIcon()}
+                </span>
+                <span className="font-display text-[15px] [@media(orientation:landscape)_and_(max-height:500px)]:text-[13.5px] font-extrabold truncate min-w-0" style={{ textShadow: '0 1px 2px rgba(0,0,0,0.25)' }}>
+                  {item.title}
+                </span>
+              </button>
+            ))}
+          </div>
         )}
       </div>
     </div>

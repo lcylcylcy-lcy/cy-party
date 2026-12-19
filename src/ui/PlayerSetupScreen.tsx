@@ -143,9 +143,9 @@ export function PlayerSetupScreen({
           visible above it. Landscape (844x390) fits in one screen with no
           scrolling; notch/home-indicator insets come from the parent shell
           (px-safe / pb-safe) plus pb-safe above. */}
-      <div className="game-panel app-sheet overflow-hidden flex flex-col max-h-[76dvh] sm:max-h-[62dvh] [@media(orientation:landscape)_and_(max-height:500px)]:max-h-none">
+      <div style={{ background: 'rgba(255,255,255,0.55)' }} className="game-panel app-sheet overflow-hidden flex flex-col max-h-[76dvh] sm:max-h-[62dvh] [@media(orientation:landscape)_and_(max-height:500px)]:max-h-none">
         {/* Header: back (left thumb) · step segmented control · action */}
-        <div className="flex flex-wrap [@media(orientation:landscape)_and_(max-height:500px)]:flex-nowrap items-center justify-between gap-2 [@media(orientation:landscape)_and_(max-height:500px)]:gap-1.5 px-3 sm:px-4 [@media(orientation:landscape)_and_(max-height:500px)]:px-3 pt-3 [@media(orientation:landscape)_and_(max-height:500px)]:pt-2 pb-2 [@media(orientation:landscape)_and_(max-height:500px)]:pb-1.5 shrink-0">
+        <div className="flex flex-wrap [@media(orientation:landscape)_and_(max-height:500px)]:flex-nowrap items-center justify-between gap-2 [@media(orientation:landscape)_and_(max-height:500px)]:gap-1.5 px-3 sm:px-4 [@media(orientation:landscape)_and_(max-height:500px)]:px-3 pt-3 [@media(orientation:landscape)_and_(max-height:500px)]:pt-1.5 pb-2 [@media(orientation:landscape)_and_(max-height:500px)]:pb-1 shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -156,7 +156,7 @@ export function PlayerSetupScreen({
                 onBack();
               }
             }}
-            className="app-pill-btn game-btn game-btn-cream order-1 min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[36px] px-3.5 [@media(orientation:landscape)_and_(max-height:500px)]:px-3 text-sm [@media(orientation:landscape)_and_(max-height:500px)]:text-[13px] whitespace-nowrap"
+            className="app-pill-btn game-btn game-btn-cream order-1 min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[32px] px-3.5 [@media(orientation:landscape)_and_(max-height:500px)]:px-3 text-sm [@media(orientation:landscape)_and_(max-height:500px)]:text-[13px] whitespace-nowrap"
           >
             <BackArrowIcon3D className="w-4 h-4 shrink-0" />
             <span>{step === 'rules' ? '玩家設定' : '返回'}</span>
@@ -197,7 +197,7 @@ export function PlayerSetupScreen({
                 onPlaySfx('confirm');
                 onAddPlayer();
               }}
-              className="app-pill-btn game-btn game-btn-sky order-2 sm:order-none min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[36px] px-3.5 [@media(orientation:landscape)_and_(max-height:500px)]:px-3 text-sm [@media(orientation:landscape)_and_(max-height:500px)]:text-[13px] whitespace-nowrap"
+              className="app-pill-btn game-btn game-btn-sky order-2 sm:order-none min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[32px] px-3.5 [@media(orientation:landscape)_and_(max-height:500px)]:px-3 text-sm [@media(orientation:landscape)_and_(max-height:500px)]:text-[13px] whitespace-nowrap"
             >
               <PlusBadgeIcon3D className="w-4 h-4 shrink-0" />
               <span>新增玩家</span>
@@ -214,7 +214,7 @@ export function PlayerSetupScreen({
                     PartyModeManager.getBoardSelectionRuleUpdate(picked),
                   );
                 }}
-                className="app-pill-btn game-btn game-btn-gold min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[36px] px-3 text-[13px] whitespace-nowrap"
+                className="app-pill-btn game-btn game-btn-gold min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[32px] px-3 text-[13px] whitespace-nowrap"
               >
                 <Shuffle className="w-3.5 h-3.5 shrink-0" />
                 <span>隨機</span>
@@ -226,7 +226,7 @@ export function PlayerSetupScreen({
                     onPlaySfx('tap');
                     onOpenBoardPreview(rules.boardId);
                   }}
-                  className="app-pill-btn game-btn game-btn-cream min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[36px] px-3 text-[13px] whitespace-nowrap"
+                  className="app-pill-btn game-btn game-btn-cream min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[32px] px-3 text-[13px] whitespace-nowrap"
                 >
                   <Eye className="w-3.5 h-3.5 shrink-0" />
                   <span>3D 預覽</span>
@@ -249,7 +249,7 @@ export function PlayerSetupScreen({
                     onPlaySfx('tap');
                     onSelectSlot(idx);
                   }}
-                  className={`app-card app-selectable p-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:p-2 cursor-pointer flex flex-col gap-2 [@media(orientation:landscape)_and_(max-height:500px)]:gap-1.5 min-w-0 ${
+                  className={`app-card app-selectable p-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:p-1.5 cursor-pointer flex flex-col gap-2 [@media(orientation:landscape)_and_(max-height:500px)]:gap-1 min-w-0 ${
                     isSelected ? '' : 'opacity-90'
                   }`}
                   style={
@@ -278,7 +278,7 @@ export function PlayerSetupScreen({
                       onFocus={() => onSelectSlot(idx)}
                       onChange={(e) => onUpdatePlayerName(idx, e.target.value)}
                       placeholder={`玩家 ${idx + 1}`}
-                      className="app-input min-w-0 flex-1 min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[32px] px-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:px-2 py-1 text-base sm:text-sm [@media(orientation:landscape)_and_(max-height:500px)]:text-sm"
+                      className="app-input min-w-0 flex-1 min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[28px] px-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:px-2 py-1 text-base sm:text-sm [@media(orientation:landscape)_and_(max-height:500px)]:text-sm"
                     />
                     {canRemove && (
                       <button
@@ -459,7 +459,7 @@ export function PlayerSetupScreen({
                         PartyModeManager.getBoardSelectionRuleUpdate(board.id),
                       );
                     }}
-                    className="app-card app-selectable text-left p-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:p-2 flex flex-col gap-1 min-w-0"
+                    className="app-card app-selectable text-left p-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:p-1.5 flex flex-col gap-1 [@media(orientation:landscape)_and_(max-height:500px)]:gap-0.5 min-w-0"
                     style={
                       selected
                         ? {
@@ -556,7 +556,7 @@ export function PlayerSetupScreen({
         )}
 
         {/* Footer bar: one-line summary left, primary CTA bottom-right */}
-        <div className="app-footer-bar shrink-0 flex flex-wrap [@media(orientation:landscape)_and_(max-height:500px)]:flex-nowrap items-center justify-between gap-2 px-3 sm:px-4 [@media(orientation:landscape)_and_(max-height:500px)]:px-3 py-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:py-2">
+        <div className="app-footer-bar shrink-0 flex flex-wrap [@media(orientation:landscape)_and_(max-height:500px)]:flex-nowrap items-center justify-between gap-2 px-3 sm:px-4 [@media(orientation:landscape)_and_(max-height:500px)]:px-3 py-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:py-1.5">
           <div className="flex items-center gap-2 min-w-0 text-[12px] font-extrabold text-[#172554]/65 tabular-nums">
             {step === 'players' ? (
               <>
@@ -592,7 +592,7 @@ export function PlayerSetupScreen({
                   onPlaySfx('tap');
                   switchStep('rules');
                 }}
-                className="app-pill-btn game-btn game-btn-sky min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[38px] px-4 [@media(orientation:landscape)_and_(max-height:500px)]:px-3.5 text-sm [@media(orientation:landscape)_and_(max-height:500px)]:text-[13px] whitespace-nowrap"
+                className="app-pill-btn game-btn game-btn-sky min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[34px] px-4 [@media(orientation:landscape)_and_(max-height:500px)]:px-3.5 text-sm [@media(orientation:landscape)_and_(max-height:500px)]:text-[13px] whitespace-nowrap"
               >
                 <IslandMapIcon3D className="w-4 h-4 shrink-0" />
                 <span>棋盤與規則</span>
@@ -605,7 +605,7 @@ export function PlayerSetupScreen({
                 onPlaySfx('confirm');
                 onStartBoardMatch();
               }}
-              className="app-pill-btn game-btn game-btn-coral min-h-[48px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[40px] px-5 [@media(orientation:landscape)_and_(max-height:500px)]:px-4 font-display text-base [@media(orientation:landscape)_and_(max-height:500px)]:text-[15px] whitespace-nowrap max-w-full"
+              className="app-pill-btn game-btn game-btn-coral min-h-[48px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[36px] px-5 [@media(orientation:landscape)_and_(max-height:500px)]:px-4 font-display text-base [@media(orientation:landscape)_and_(max-height:500px)]:text-[15px] whitespace-nowrap max-w-full"
             >
               <PlayBadgeIcon3D className="w-5 h-5 [@media(orientation:landscape)_and_(max-height:500px)]:w-4 [@media(orientation:landscape)_and_(max-height:500px)]:h-4 shrink-0" />
               <span className="truncate">進入{activeBoard?.name ?? '派對棋盤'}</span>
