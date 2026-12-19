@@ -261,7 +261,7 @@ export function MinigameFlowOverlay({
     const integratedIds =
       phase === 'playing' &&
       humanPlayers.length > 1 &&
-      (minigame.controlKind === 'joystick-action' || minigame.controlKind === 'rhythm-pads' || minigame.controlKind === 'button-only')
+      (minigame.controlKind === 'joystick-action' || minigame.controlKind === 'joystick-only' || minigame.controlKind === 'rhythm-pads' || minigame.controlKind === 'button-only')
         ? new Set(humanPlayers.map((p) => p.playerId))
         : new Set<string>();
     const standaloneBadgePlayers = participants.filter((p) => !integratedIds.has(p.playerId));
@@ -330,6 +330,7 @@ export function MinigameFlowOverlay({
         {phase === 'playing' && (
           <div className="w-full">
             {(minigame.controlKind === 'joystick-action'
+              || minigame.controlKind === 'joystick-only'
               || minigame.controlKind === 'button-only'
              ) && (
               <MultiPlayerJoysticks
@@ -337,7 +338,7 @@ export function MinigameFlowOverlay({
                 actionLabel={minigame.actionLabel ?? getActionLabel(minigame.id)}
                 scoreByPlayerId={scoreByPlayerId}
                 onInputChange={onJoystickInput}
-                mode={minigame.controlKind === 'button-only' ? 'button' : 'joystick'}
+                mode={minigame.controlKind === 'button-only' ? 'button' : minigame.controlKind === 'joystick-only' ? 'joystick-only' : 'joystick'}
               />
             )}
             {(minigame.controlKind === 'swipe-touch'
