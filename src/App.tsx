@@ -40,9 +40,7 @@ import {
   MAX_PLAYERS,
   MIN_PLAYERS,
   createPlayerSlot,
-  getCharacterPreset,
   getColorOption,
-  pickNextUnusedCharacter,
   pickNextUnusedColor,
 } from './players/PlayerManager';
 import type { AiDifficulty, PlayerConfig, PlayerControlType, PlayerCosmetics } from './players/types';
@@ -1112,7 +1110,6 @@ export default function App() {
             pickNextUnusedColor(practiceConfigs),
             'ai',
             'normal',
-            pickNextUnusedCharacter(practiceConfigs).id,
           ),
         );
       }
@@ -1821,7 +1818,6 @@ export default function App() {
   const handleAddPlayer = () => {
     if (players.length >= MAX_PLAYERS) return;
     const nextColor = pickNextUnusedColor(players);
-    const nextCharacter = pickNextUnusedCharacter(players);
     const newIdx = players.length;
     const newSlot = createPlayerSlot(
       newIdx,
@@ -1829,7 +1825,6 @@ export default function App() {
       nextColor,
       'ai',
       'normal',
-      nextCharacter.id,
     );
     updatePlayersAndSave([...players, newSlot]);
     setSelectedSlotIndex(newIdx);
@@ -1852,26 +1847,6 @@ export default function App() {
   const handleUpdatePlayerName = (index: number, name: string) => {
     const next = players.map((p, i) => (i === index ? { ...p, name } : p));
     updatePlayersAndSave(next);
-  };
-
-  const handleUpdatePlayerCharacter = (index: number, characterId: string) => {
-    const preset = getCharacterPreset(characterId);
-    const next = players.map((p, i) =>
-      i === index
-        ? {
-            ...p,
-            characterId: preset.id,
-            cosmeticIds: {
-              ...preset.defaultCosmetics,
-              outfitColorId: p.colorId,
-            },
-          }
-        : p,
-    );
-    const saved = updatePlayersAndSave(next);
-    if (saved[index]) {
-      previewPlayerOnStage(saved[index]);
-    }
   };
 
   const handleUpdatePlayerControl = (index: number, control: PlayerControlType) => {
@@ -2880,7 +2855,7 @@ export default function App() {
       } else if (msg.type === 'lobby-config') {
         const slot = onlinePeerSlotRef.current.get(peerId);
         if (slot === undefined || online.started) return;
-        applyOnlineLobbyConfig(slot, msg as { name?: unknown; colorId?: unknown; characterId?: unknown }, peerId);
+        applyOnlineLobbyConfig(slot, msg as { name?: unknown; colorId?: unknown }, peerId);
       } else if (msg.type === 'lobby-ready') {
         const slot = onlinePeerSlotRef.current.get(peerId);
         if (slot === undefined || online.started) return;
@@ -3088,9 +3063,8 @@ export default function App() {
       while (roster.length < 4) {
         const slot = roster.length;
         const color = pickNextUnusedColor(roster);
-        const character = pickNextUnusedCharacter(roster);
         roster.push({
-          ...createPlayerSlot(slot, `AI 玩家 ${slot + 1}`, color, 'ai', 'normal', character.id),
+          ...createPlayerSlot(slot, `AI 玩家 ${slot + 1}`, color, 'ai', 'normal'),
           id: `online-player-${slot + 1}`,
         });
       }
@@ -3110,10 +3084,10 @@ export default function App() {
     }
   };
 
-  /** Host: apply a lobby appearance change (name / color / character). */
+  /** Host: apply a lobby name/color change. */
   const applyOnlineLobbyConfig = (
     slot: number,
-    patch: { name?: unknown; colorId?: unknown; characterId?: unknown },
+    patch: { name?: unknown; colorId?: unknown },
     peerId?: string,
   ) => {
     const roster = onlineHostPlayersRef.current;
@@ -3141,20 +3115,13 @@ export default function App() {
         };
       }
     }
-    if (typeof patch.characterId === 'string') {
-      const preset = getCharacterPreset(patch.characterId);
-      next = {
-        ...next, characterId: preset.id,
-        cosmeticIds: { ...preset.defaultCosmetics, outfitColorId: next.colorId },
-      };
-    }
     onlineHostPlayersRef.current = roster.map((pl, idx) => (idx === slot ? next : pl));
     broadcastLobby();
   };
 
-  /** Lobby: change my own name/color/character (host direct, guest via host). */
+  /** Lobby: change my own name/color (host direct, guest via host). */
   const updateMyOnlineLobbyConfig = (patch: {
-    name?: string; colorId?: string; characterId?: string;
+    name?: string; colorId?: string;
   }) => {
     const online = onlineRef.current;
     if (!online || online.started) return;
@@ -3168,13 +3135,6 @@ export default function App() {
         mine = {
           ...mine, colorId: color.id, colorHex: color.hex,
           cosmeticIds: { ...mine.cosmeticIds, outfitColorId: color.id },
-        };
-      }
-      if (patch.characterId) {
-        const preset = getCharacterPreset(patch.characterId);
-        mine = {
-          ...mine, characterId: preset.id,
-          cosmeticIds: { ...preset.defaultCosmetics, outfitColorId: mine.colorId },
         };
       }
       const nextPlayers = [mine, ...prev.slice(1)];
@@ -3566,7 +3526,6 @@ export default function App() {
                       onAddPlayer={handleAddPlayer}
                       onRemovePlayer={handleRemovePlayer}
                       onUpdatePlayerName={handleUpdatePlayerName}
-                      onUpdatePlayerCharacter={handleUpdatePlayerCharacter}
                       onUpdatePlayerControl={handleUpdatePlayerControl}
                       onUpdatePlayerDifficulty={handleUpdatePlayerDifficulty}
                       onUpdatePlayerColor={handleUpdatePlayerColor}

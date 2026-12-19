@@ -1,6 +1,5 @@
 import type {
   AiDifficulty,
-  CharacterPreset,
   PlayerColorOption,
   PlayerConfig,
   PlayerControlType,
@@ -52,108 +51,20 @@ export const PLAYER_COLORS: PlayerColorOption[] = [
   },
 ];
 
-export const CHARACTER_PRESETS: CharacterPreset[] = [
-  {
-    id: 'coco-party',
-    name: '可可星',
-    tagline: '派對慶典隊長',
-    defaultColorId: 'coral',
-    defaultCosmetics: {
-      hatId: 'party-cone',
-      outfitId: 'vest-jacket',
-      pantsId: 'party-shorts',
-      shoesId: 'sport-sneakers',
-      accessoryId: null,
-      backId: null,
-      handId: 'party-flag',
-      specialId: null,
-    },
-  },
-  {
-    id: 'pipi-berry',
-    name: '皮皮莓',
-    tagline: '糖果探險家',
-    defaultColorId: 'sky',
-    defaultCosmetics: {
-      hatId: 'candy-beret',
-      outfitId: 'neck-scarf',
-      pantsId: 'striped-pants',
-      shoesId: 'star-boots',
-      accessoryId: null,
-      backId: 'mini-backpack',
-      handId: null,
-      specialId: null,
-    },
-  },
-  {
-    id: 'kiki-royal',
-    name: '琪琪皇',
-    tagline: '星光小王子',
-    defaultColorId: 'sunny',
-    defaultCosmetics: {
-      hatId: 'crown',
-      outfitId: 'star-cape',
-      pantsId: 'royal-trousers',
-      shoesId: 'wing-shoes',
-      accessoryId: null,
-      backId: null,
-      handId: 'star-wand',
-      specialId: 'floating-halo',
-    },
-  },
-  {
-    id: 'momo-bunny',
-    name: '桃桃兔',
-    tagline: '甜蜜跳跳兔',
-    defaultColorId: 'mint',
-    defaultCosmetics: {
-      hatId: 'bunny-ears',
-      outfitId: 'bow-tie',
-      pantsId: 'party-shorts',
-      shoesId: 'sport-sneakers',
-      accessoryId: null,
-      backId: 'angel-wings',
-      handId: 'candy-lollipop',
-      specialId: null,
-    },
-  },
-  {
-    id: 'leo-dash',
-    name: '雷歐風',
-    tagline: '閃電衝刺手',
-    defaultColorId: 'tangerine',
-    defaultCosmetics: {
-      hatId: null,
-      outfitId: 'vest-jacket',
-      pantsId: 'party-shorts',
-      shoesId: 'wing-shoes',
-      accessoryId: 'visor-goggles',
-      backId: 'windup-key',
-      handId: null,
-      specialId: 'orbit-stars',
-    },
-  },
-  {
-    id: 'luna-glow',
-    name: '露娜夢',
-    tagline: '星空魔術師',
-    defaultColorId: 'lavender',
-    defaultCosmetics: {
-      hatId: 'candy-beret',
-      outfitId: 'star-cape',
-      pantsId: 'royal-trousers',
-      shoesId: 'star-boots',
-      accessoryId: 'round-glasses',
-      backId: null,
-      handId: 'star-wand',
-      specialId: 'floating-halo',
-    },
-  },
-];
-
-export function getCharacterPreset(characterId?: string | null): CharacterPreset {
-  return CHARACTER_PRESETS.find((c) => c.id === characterId) ?? CHARACTER_PRESETS[0];
-}
+/**
+ * Neutral starting outfit for brand-new players (appearance is name +
+ * color + wardrobe cosmetics only). Existing saves keep their cosmetics.
+ */
+export const DEFAULT_COSMETICS: Omit<PlayerCosmetics, 'outfitColorId'> = {
+  hatId: null,
+  outfitId: 'vest-jacket',
+  pantsId: 'party-shorts',
+  shoesId: 'sport-sneakers',
+  accessoryId: null,
+  backId: null,
+  handId: null,
+  specialId: null,
+};
 
 export const MIN_PLAYERS = 1;
 export const MAX_PLAYERS = 4;
@@ -178,8 +89,8 @@ export function getColorOption(colorId: string): PlayerColorOption {
 
 export function createDefaultPlayers(): PlayerConfig[] {
   return [
-    createPlayerSlot(0, '玩家 1', PLAYER_COLORS[0], 'human', 'normal', CHARACTER_PRESETS[0].id),
-    createPlayerSlot(1, '玩家 2', PLAYER_COLORS[1], 'ai', 'normal', CHARACTER_PRESETS[1].id),
+    createPlayerSlot(0, '玩家 1', PLAYER_COLORS[0], 'human', 'normal'),
+    createPlayerSlot(1, '玩家 2', PLAYER_COLORS[1], 'ai', 'normal'),
   ];
 }
 
@@ -189,37 +100,31 @@ export function createPlayerSlot(
   color: PlayerColorOption,
   controlType: PlayerControlType = 'human',
   aiDifficulty: AiDifficulty = 'normal',
-  characterId?: string,
 ): PlayerConfig {
-  const preset = characterId
-    ? getCharacterPreset(characterId)
-    : CHARACTER_PRESETS[slotIndex % CHARACTER_PRESETS.length];
   return {
     id: `player-${slotIndex + 1}-${Date.now().toString(36)}-${Math.floor(Math.random() * 999)}`,
     slotIndex,
     name,
-    characterId: preset.id,
     colorId: color.id,
     colorHex: color.hex,
     controlType,
     aiDifficulty,
     cosmeticIds: {
-      ...preset.defaultCosmetics,
+      ...DEFAULT_COSMETICS,
       outfitColorId: color.id,
     },
   };
 }
 
 export function normalizePlayerConfig(p: Partial<PlayerConfig>, idx: number): PlayerConfig {
-  const defaultPreset = CHARACTER_PRESETS[idx % CHARACTER_PRESETS.length];
-  const preset = p.characterId ? getCharacterPreset(p.characterId) : defaultPreset;
+  // Legacy saves may carry a characterId from the removed preset system;
+  // it is ignored and their saved cosmetics below are preserved as-is.
   const color = getColorOption(p.colorId ?? PLAYER_COLORS[idx % PLAYER_COLORS.length].id);
   const rawCosmetics = (p.cosmeticIds ?? {}) as Partial<PlayerCosmetics>;
   return {
     id: p.id ?? `player-${idx + 1}`,
     slotIndex: idx,
     name: p.name?.trim() ? p.name.trim() : `玩家 ${idx + 1}`,
-    characterId: preset.id,
     colorId: color.id,
     colorHex: color.hex,
     controlType: p.controlType === 'ai' ? 'ai' : 'human',
@@ -233,37 +138,37 @@ export function normalizePlayerConfig(p: Partial<PlayerConfig>, idx: number): Pl
           ? 'naidan-hood'
           : rawCosmetics.hatId !== undefined
             ? rawCosmetics.hatId
-            : preset.defaultCosmetics.hatId ?? null,
+            : DEFAULT_COSMETICS.hatId ?? null,
       outfitId:
         rawCosmetics.outfitId === 'naidan-suit'
           ? null
           : rawCosmetics.outfitId !== undefined
             ? rawCosmetics.outfitId
-            : preset.defaultCosmetics.outfitId ?? null,
+            : DEFAULT_COSMETICS.outfitId ?? null,
       pantsId:
         rawCosmetics.pantsId !== undefined
           ? rawCosmetics.pantsId
-          : preset.defaultCosmetics.pantsId ?? null,
+          : DEFAULT_COSMETICS.pantsId ?? null,
       shoesId:
         rawCosmetics.shoesId !== undefined
           ? rawCosmetics.shoesId
-          : preset.defaultCosmetics.shoesId ?? null,
+          : DEFAULT_COSMETICS.shoesId ?? null,
       accessoryId:
         rawCosmetics.accessoryId !== undefined
           ? rawCosmetics.accessoryId
-          : preset.defaultCosmetics.accessoryId ?? null,
+          : DEFAULT_COSMETICS.accessoryId ?? null,
       backId:
         rawCosmetics.backId !== undefined
           ? rawCosmetics.backId
-          : preset.defaultCosmetics.backId ?? null,
+          : DEFAULT_COSMETICS.backId ?? null,
       handId:
         rawCosmetics.handId !== undefined
           ? rawCosmetics.handId
-          : preset.defaultCosmetics.handId ?? null,
+          : DEFAULT_COSMETICS.handId ?? null,
       specialId:
         rawCosmetics.specialId !== undefined
           ? rawCosmetics.specialId
-          : preset.defaultCosmetics.specialId ?? null,
+          : DEFAULT_COSMETICS.specialId ?? null,
       outfitColorId: rawCosmetics.outfitColorId ?? color.id,
     },
   };
@@ -277,10 +182,3 @@ export function pickNextUnusedColor(existingPlayers: PlayerConfig[]): PlayerColo
   );
 }
 
-export function pickNextUnusedCharacter(existingPlayers: PlayerConfig[]): CharacterPreset {
-  const usedIds = new Set(existingPlayers.map((p) => p.characterId));
-  return (
-    CHARACTER_PRESETS.find((c) => !usedIds.has(c.id)) ??
-    CHARACTER_PRESETS[existingPlayers.length % CHARACTER_PRESETS.length]
-  );
-}

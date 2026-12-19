@@ -336,7 +336,7 @@ export function WardrobeScreen({
         {savedToast && (
           <div className="px-3 py-1.5 rounded-xl bg-emerald-50 shrink-0 text-[13px] font-extrabold text-emerald-900 flex items-center gap-1.5">
             <CheckBadgeIcon3D className="w-4 h-4 shrink-0" />
-            <span>已儲存 {activePlayer.name} 造型</span>
+            <span>已儲存 {activePlayer.name} 換裝</span>
           </div>
         )}
 
