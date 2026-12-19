@@ -258,14 +258,28 @@ export function MinigameCoverArt({ minigameId, className = 'w-14 h-14' }: Miniga
         </svg>
       );
     case 'team-carry':
+      // 雙人拼臉大作戰 cover (id kept for compatibility).
       return (
         <svg viewBox="0 0 64 64" className={className}>
-          <rect x="4" y="4" width="56" height="56" rx="16" fill="#D97706" />
-          <rect x="20" y="20" width="24" height="18" rx="4" fill="#78350F" stroke="#FDE68A" strokeWidth="2.5" />
-          <circle cx="32" cy="29" r="4" fill="#FFD21F" />
-          <circle cx="16" cy="44" r="5" fill="#FF2E54" stroke="#FFFFFF" strokeWidth="2" />
-          <circle cx="48" cy="44" r="5" fill="#FF2E54" stroke="#FFFFFF" strokeWidth="2" />
-          <path d="M18 40l6-4M46 40l-6-4" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round" />
+          <defs>
+            <linearGradient id="mgFaceBg" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#FF8FAB" />
+              <stop offset="100%" stopColor="#A855F7" />
+            </linearGradient>
+          </defs>
+          <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#mgFaceBg)" />
+          <ellipse cx="32" cy="33" rx="17" ry="19" fill="#FFE3C2" stroke="#FFFFFF" strokeWidth="2.5" />
+          <path d="M15 28c1-11 8-17 17-17s16 6 17 17c-5-6-11-8-17-8s-12 2-17 8z" fill="#5B3A29" />
+          <path d="M20 29c2-2 6-2 8 0M36 29c2-2 6-2 8 0" stroke="#5B3A29" strokeWidth="2.5" strokeLinecap="round" fill="none" />
+          <circle cx="24" cy="35" r="3.2" fill="#FFFFFF" />
+          <circle cx="24" cy="35" r="1.7" fill="#14141F" />
+          <ellipse cx="41" cy="35" rx="3.4" ry="2.6" fill="none" stroke="#B07B54" strokeWidth="1.8" strokeDasharray="3 2.5" />
+          <path d="M25 45c3 3 11 3 14 0" stroke="#FF5C7A" strokeWidth="3" strokeLinecap="round" fill="none" />
+          <ellipse cx="19" cy="42" rx="3.6" ry="2.2" fill="#FF9EBB" />
+          <circle cx="50" cy="46" r="6" fill="#FFFFFF" stroke="#2563EB" strokeWidth="2.5" />
+          <circle cx="50" cy="46" r="2.4" fill="#2563EB" />
+          <circle cx="13" cy="52" r="4.5" fill="#FF2E54" stroke="#FFFFFF" strokeWidth="2" />
+          <circle cx="52" cy="14" r="4.5" fill="#2563EB" stroke="#FFFFFF" strokeWidth="2" />
         </svg>
       );
     case 'king-hunt':
@@ -311,6 +325,27 @@ export function MinigameCoverArt({ minigameId, className = 'w-14 h-14' }: Miniga
           <rect x="22" y="26" width="20" height="9" rx="3" fill="#22C55E" stroke="#FFFFFF" strokeWidth="2.5" />
           <rect x="25" y="12" width="14" height="9" rx="3" fill="#A855F7" stroke="#FFFFFF" strokeWidth="2.5" />
           <line x1="32" y1="4" x2="32" y2="12" stroke="#FFFFFF" strokeWidth="2.5" strokeDasharray="3 3" />
+        </svg>
+      );
+    case 'dubai-qmochi':
+      return (
+        <svg viewBox="0 0 64 64" className={className}>
+          <defs>
+            <linearGradient id="mgDubaiBg" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#A7C957" />
+              <stop offset="100%" stopColor="#588157" />
+            </linearGradient>
+          </defs>
+          <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#mgDubaiBg)" />
+          <ellipse cx="32" cy="50" rx="19" ry="5" fill="#FFFFFF" />
+          <ellipse cx="32" cy="36" rx="18" ry="14" fill="#5C3317" stroke="#FFFFFF" strokeWidth="2.5" />
+          <ellipse cx="32" cy="29" rx="13" ry="7" fill="#6F4518" />
+          <path d="M20 30c6-4 18-4 24 0M23 25c5-3 13-3 18 0" stroke="#A7C957" strokeWidth="2.5" strokeLinecap="round" fill="none" />
+          <circle cx="24" cy="33" r="2" fill="#A7C957" />
+          <circle cx="34" cy="27" r="2" fill="#DDE8CB" />
+          <circle cx="42" cy="34" r="2" fill="#A7C957" />
+          <circle cx="29" cy="38" r="1.7" fill="#588157" />
+          <path d="M48 8l1.8 3.8 4.2.6-3 3 1 4.1-4-2-4 2 1-4.1-3-3 4.2-.6z" fill="#FFD21F" />
         </svg>
       );
   }

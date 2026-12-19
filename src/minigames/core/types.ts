@@ -23,7 +23,8 @@ export type MinigameId =
   | 'king-stomp'
   | 'pin-pull' // 已移除（拉針救寶不好玩），保留 id 相容舊存檔，抽選池不再出現
   | 'fruit-slice'
-  | 'stack-tower';
+  | 'stack-tower'
+  | 'dubai-qmochi';
 
 export type MinigameCategory =
   | 'all-vs-all'
