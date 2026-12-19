@@ -53,7 +53,7 @@ export function OnlineChatDanmaku({
         {items.map((item) => (
           <div
             key={item.id}
-            className="danmaku-item absolute left-0 flex items-center gap-1.5 max-w-[92vw] rounded-full bg-slate-900/55 backdrop-blur-[2px] pl-1.5 pr-3 py-1 shadow-md"
+            className="danmaku-item absolute left-0 flex items-center gap-1.5 max-w-[92vw] rounded-full app-glass-dark pl-1.5 pr-3.5 py-1"
             style={{
               top: `calc(env(safe-area-inset-top, 0px) + ${10 + item.lane * 36}px)`,
               animationDuration: `${item.durationSec}s`,
@@ -84,7 +84,7 @@ export function OnlineChatDanmaku({
           type="button"
           aria-label="聊天"
           onClick={() => setOpen(true)}
-          className="pointer-events-auto absolute right-2 top-1/2 -translate-y-1/2 z-40 w-11 h-11 rounded-full bg-slate-900/55 backdrop-blur text-white flex items-center justify-center shadow-lg active:scale-95 transition cursor-pointer"
+          className="pointer-events-auto absolute right-2 top-1/2 -translate-y-1/2 z-40 w-11 h-11 rounded-full app-glass-dark text-white flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
         >
           <MessageCircle className="w-5 h-5" />
         </button>
@@ -92,15 +92,15 @@ export function OnlineChatDanmaku({
 
       {/* Input bar */}
       {open && (
-        <div className="pointer-events-auto absolute inset-x-0 bottom-0 z-50 px-3 pb-[max(env(safe-area-inset-bottom),10px)] pt-2 bg-gradient-to-t from-slate-900/70 to-transparent">
-          <div className="mx-auto max-w-xl">
-            <div className="flex gap-1.5 mb-2 overflow-x-auto no-scrollbar">
+        <div className="pointer-events-auto absolute inset-x-0 bottom-0 z-50 px-3 pb-[max(env(safe-area-inset-bottom),10px)] pt-2">
+          <div className="mx-auto max-w-xl game-panel app-sheet animate-pop-in p-2.5">
+            <div className="flex flex-wrap gap-1.5 mb-2">
               {QUICK_PHRASES.map((phrase) => (
                 <button
                   key={phrase}
                   type="button"
                   onClick={() => submit(phrase)}
-                  className="shrink-0 rounded-full bg-white/90 text-slate-800 text-[13px] font-extrabold px-3 py-1.5 shadow cursor-pointer active:scale-95 transition"
+                  className="app-pill-btn shrink-0 min-h-[36px] bg-white/85 border border-[rgba(23,37,84,0.09)] shadow-sm text-[#172554] text-[13px] px-3.5 cursor-pointer"
                 >
                   {phrase}
                 </button>
@@ -117,7 +117,7 @@ export function OnlineChatDanmaku({
                 type="button"
                 aria-label="關閉聊天"
                 onClick={() => setOpen(false)}
-                className="shrink-0 w-11 h-11 rounded-full bg-white/90 text-slate-700 flex items-center justify-center shadow cursor-pointer"
+                className="app-icon-btn shrink-0 w-11 h-11 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -128,13 +128,13 @@ export function OnlineChatDanmaku({
                 placeholder="打字聊天，訊息會飄過大家畫面…"
                 enterKeyHint="send"
                 autoComplete="off"
-                className="flex-1 min-w-0 h-11 rounded-full bg-white px-4 text-base font-bold text-slate-800 placeholder:text-slate-400 shadow outline-none"
+                className="app-input flex-1 min-w-0 h-11 px-4 text-base placeholder:font-bold placeholder:text-[rgba(23,37,84,0.42)]"
               />
               <button
                 type="submit"
                 aria-label="送出"
                 disabled={!draft.trim()}
-                className="shrink-0 w-11 h-11 rounded-full bg-[#FF2E54] disabled:opacity-40 text-white flex items-center justify-center shadow cursor-pointer active:scale-95 transition"
+                className="game-btn game-btn-coral shrink-0 w-11 h-11 rounded-full flex items-center justify-center cursor-pointer"
               >
                 <Send className="w-5 h-5" />
               </button>

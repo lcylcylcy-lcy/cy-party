@@ -79,17 +79,19 @@ export function BoardSelectScreen({
   };
 
   return (
-    <div className="pointer-events-none w-full h-full min-h-0 flex flex-col justify-between gap-2 animate-pop-in">
-      {/* Top Bar: Back + 3D Camera Presets + Random Map (leaves center 3D island totally open!) */}
-      <div className="flex flex-wrap landscape:flex-nowrap items-center justify-between gap-2 shrink-0">
-        <div className="pointer-events-auto flex items-center gap-2 shrink-0">
+    <div className="pointer-events-none w-full h-full min-h-0 flex flex-col gap-2 animate-pop-in">
+      {/* Top bar: back + random (left thumb), camera presets (right thumb).
+          The centre stays open so the 3D island preview is never covered.
+          Safe-area insets come from the parent shell (px-safe/pt/pb-safe). */}
+      <div className="flex flex-wrap [@media(orientation:landscape)_and_(max-height:500px)]:flex-nowrap items-center justify-between gap-2 shrink-0">
+        <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => {
               onPlaySfx('tap');
               onBack();
             }}
-            className="game-btn game-btn-cream min-h-[44px] px-3 landscape:px-2.5 rounded-2xl text-[13px] font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            className="app-pill-btn game-btn game-btn-cream min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[38px] px-3.5 [@media(orientation:landscape)_and_(max-height:500px)]:px-3 text-[13px] whitespace-nowrap"
           >
             <BackArrowIcon3D className="w-4 h-4 shrink-0" />
             <span>返回大廳</span>
@@ -98,16 +100,15 @@ export function BoardSelectScreen({
           <button
             type="button"
             onClick={handlePickRandom}
-            className="game-btn game-btn-gold min-h-[44px] px-3 landscape:px-2.5 rounded-2xl text-[13px] font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            className="app-pill-btn game-btn game-btn-gold min-h-[44px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[38px] px-3.5 [@media(orientation:landscape)_and_(max-height:500px)]:px-3 text-[13px] whitespace-nowrap"
           >
             <Shuffle className="w-4 h-4 shrink-0" />
             <span>隨機地圖</span>
           </button>
         </div>
 
-        {/* 3D Camera Angle Preset Strip */}
-        <div className="pointer-events-auto game-panel rounded-2xl p-1 flex flex-nowrap items-center gap-1 max-w-full min-w-0 overflow-x-auto no-scrollbar">
-          <span className="hidden lg:inline px-2 text-[13px] font-extrabold text-slate-500 shrink-0">
+        <div className="pointer-events-auto app-glass-chip rounded-full p-1 flex flex-nowrap items-center gap-1 max-w-full min-w-0 overflow-x-auto no-scrollbar [@media(orientation:landscape)_and_(max-height:500px)]:overflow-visible">
+          <span className="app-section-label hidden lg:inline px-1.5 shrink-0">
             3D 視角
           </span>
           {activeConfig.previewPresets.map((preset) => (
@@ -118,7 +119,7 @@ export function BoardSelectScreen({
                 onPlaySfx('tap');
                 onSelectCameraPreset(preset.target, preset.position);
               }}
-              className="game-btn game-btn-cream min-h-[44px] px-2.5 rounded-xl text-[13px] font-extrabold cursor-pointer whitespace-nowrap shrink-0"
+              className="app-pill-btn game-btn game-btn-cream min-h-[40px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[34px] px-3 [@media(orientation:landscape)_and_(max-height:500px)]:px-2.5 text-[13px] [@media(orientation:landscape)_and_(max-height:500px)]:text-[12px] whitespace-nowrap shrink-0"
             >
               {preset.label}
             </button>
@@ -126,23 +127,25 @@ export function BoardSelectScreen({
         </div>
       </div>
 
-      {/* Bottom Docked Interactive Map Selector & Details Strip */}
-      <div className="pointer-events-auto grid grid-cols-1 md:grid-cols-12 gap-2.5 items-stretch min-h-0 overflow-y-auto">
-        {/* Left/Bottom: 4 Board Cards Strip */}
-        <div className="md:col-span-7 game-panel rounded-[28px] p-3 landscape:p-2.5 min-h-0 md:overflow-y-auto">
-          <div className="flex items-center justify-between gap-2 mb-2 landscape:mb-1.5 px-1">
-            <div className="flex items-center gap-1.5">
-              <IslandMapIcon3D className="w-5 h-5 shrink-0" />
-              <h2 className="font-display text-sm sm:text-base font-extrabold text-[#0f172a]">
+      {/* Bottom edge panels: narrow board list on the left, compact detail
+          on the right, 3D preview open in the middle. Landscape fits one
+          screen with no scrolling. */}
+      <div className="flex-1 min-h-0 flex flex-col [@media(orientation:landscape)_and_(max-height:500px)]:flex-row [@media(orientation:landscape)_and_(max-height:500px)]:items-end [@media(orientation:landscape)_and_(max-height:500px)]:justify-between gap-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:gap-2 overflow-y-auto [@media(orientation:landscape)_and_(max-height:500px)]:overflow-visible">
+        {/* Board list */}
+        <div className="pointer-events-auto game-panel app-sheet p-3 [@media(orientation:landscape)_and_(max-height:500px)]:p-2 w-full [@media(orientation:landscape)_and_(max-height:500px)]:w-[196px] shrink-0">
+          <div className="flex items-center justify-between gap-2 px-1 pb-2 [@media(orientation:landscape)_and_(max-height:500px)]:pb-1.5">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <IslandMapIcon3D className="w-5 h-5 [@media(orientation:landscape)_and_(max-height:500px)]:w-4 [@media(orientation:landscape)_and_(max-height:500px)]:h-4 shrink-0" />
+              <h2 className="app-title text-sm [@media(orientation:landscape)_and_(max-height:500px)]:text-[13px]">
                 棋盤選擇
               </h2>
             </div>
-            <span className="text-[13px] font-extrabold text-slate-500 tabular-nums">
-              {configs.length} 張 · 全部開放
+            <span className="app-chip bg-white/70 text-[#172554]/60 tabular-nums">
+              {configs.length} 張
             </span>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-5 [@media(orientation:landscape)_and_(max-height:500px)]:grid-cols-1 gap-1.5 [@media(orientation:landscape)_and_(max-height:500px)]:gap-0 [@media(orientation:landscape)_and_(max-height:500px)]:divide-y [@media(orientation:landscape)_and_(max-height:500px)]:divide-[color:var(--hairline)]">
             {configs.map((cfg) => {
               const isInspected = cfg.id === activeConfig.id;
               const isRulesSelected = cfg.id === selectedRulesBoardId;
@@ -151,131 +154,126 @@ export function BoardSelectScreen({
                 <button
                   key={cfg.id}
                   type="button"
+                  aria-pressed={isInspected}
                   onClick={() => {
                     onPlaySfx('tap');
                     onInspectBoard(cfg.id);
                   }}
-                  className={`game-card-soft text-left p-2.5 landscape:p-2 rounded-2xl transition cursor-pointer flex flex-col justify-between gap-1.5 landscape:gap-1 min-h-[90px] landscape:min-h-[74px] ${
-                    isInspected ? 'bg-amber-50/75 shadow-md' : 'bg-white/95 hover:bg-white'
-                  }`}
+                  className="app-selectable text-left rounded-[16px] [@media(orientation:landscape)_and_(max-height:500px)]:rounded-[12px] p-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:px-2 [@media(orientation:landscape)_and_(max-height:500px)]:py-1.5 flex flex-col [@media(orientation:landscape)_and_(max-height:500px)]:flex-row [@media(orientation:landscape)_and_(max-height:500px)]:items-center gap-1.5 [@media(orientation:landscape)_and_(max-height:500px)]:gap-2 min-h-[84px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[40px] min-w-0 border border-transparent"
                   style={
                     isInspected
-                      ? { borderColor: cfg.themeColor, boxShadow: `0 6px 18px ${cfg.themeColor}26` }
-                      : undefined
+                      ? {
+                          borderColor: cfg.themeColor,
+                          backgroundColor: `${cfg.themeColor}14`,
+                          boxShadow: `0 0 0 1.5px ${cfg.themeColor}`,
+                        }
+                      : { backgroundColor: 'rgba(255,255,255,0.55)' }
                   }
                 >
-                  <div className="flex items-center justify-between gap-1">
+                  <span className="flex items-center gap-1.5 [@media(orientation:landscape)_and_(max-height:500px)]:contents">
                     <span
-                      className="w-3 h-3 rounded-full shrink-0"
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
                       style={{ backgroundColor: cfg.themeColor }}
                     />
-                    <span
-                      className={`px-1 py-0.5 rounded-md text-[10px] font-extrabold whitespace-nowrap ${DIFFICULTY_STYLES[cfg.difficulty]}`}
-                    >
+                    <span className={`app-chip [@media(orientation:landscape)_and_(max-height:500px)]:order-3 [@media(orientation:landscape)_and_(max-height:500px)]:ml-auto ${DIFFICULTY_STYLES[cfg.difficulty]}`}>
                       {cfg.difficultyLabel}
                     </span>
-                  </div>
+                  </span>
 
-                  <div className="min-w-0">
-                    <div className="font-display text-[13px] leading-tight font-extrabold text-[#0f172a] break-words min-h-[2.2em]">
+                  <span className="min-w-0 [@media(orientation:landscape)_and_(max-height:500px)]:flex-1">
+                    <span className="app-title block text-[13px] [@media(orientation:landscape)_and_(max-height:500px)]:truncate">
                       {cfg.name}
-                    </div>
-                    <div className="text-[11px] leading-snug font-bold text-slate-500 tabular-nums mt-0.5">
-                      {cfg.tileCount} 格
-                      <br />
-                      固定 {cfg.fixedRounds} 輪
-                    </div>
-                  </div>
+                    </span>
+                    <span className="block text-[11px] font-bold text-[#172554]/55 tabular-nums [@media(orientation:landscape)_and_(max-height:500px)]:hidden">
+                      {cfg.tileCount} 格 · 固定 {cfg.fixedRounds} 輪
+                    </span>
+                  </span>
 
-                  <div className="flex items-center gap-1 pt-0.5 min-h-[18px]">
-                    {isRulesSelected ? (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-emerald-700 whitespace-nowrap">
-                        <CheckBadgeIcon3D className="w-3.5 h-3.5 shrink-0" />
-                        <span>已選用</span>
-                      </span>
-                    ) : (
-                      <span className="text-[11px] font-bold text-slate-400 tabular-nums whitespace-nowrap">
-                        起始 {cfg.startingCoins} 金幣
-                      </span>
-                    )}
-                  </div>
+                  {isRulesSelected ? (
+                    <span className="flex items-center gap-1 text-[11px] font-extrabold text-emerald-700 whitespace-nowrap [@media(orientation:landscape)_and_(max-height:500px)]:order-2 shrink-0">
+                      <CheckBadgeIcon3D className="w-3.5 h-3.5 shrink-0" />
+                      <span className="[@media(orientation:landscape)_and_(max-height:500px)]:hidden">已選用</span>
+                    </span>
+                  ) : (
+                    <span className="text-[11px] font-bold text-[#172554]/45 tabular-nums whitespace-nowrap [@media(orientation:landscape)_and_(max-height:500px)]:hidden">
+                      起始 {cfg.startingCoins} 金幣
+                    </span>
+                  )}
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* Right/Bottom: Inspected board details & CTA (all maps open) */}
-        <div className="md:col-span-5 game-panel rounded-[28px] p-3.5 landscape:p-3 flex flex-col gap-2 landscape:gap-1.5 min-h-0">
-          <div className="flex items-start justify-between gap-2">
+        {/* Inspected board detail + CTA (bottom-right thumb) */}
+        <div className="pointer-events-auto game-panel app-sheet w-full [@media(orientation:landscape)_and_(max-height:500px)]:w-[308px] shrink-0 overflow-hidden flex flex-col">
+          <div className="p-3.5 [@media(orientation:landscape)_and_(max-height:500px)]:p-3 pb-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:pb-2 flex flex-col gap-2 [@media(orientation:landscape)_and_(max-height:500px)]:gap-1.5">
             <div className="min-w-0">
+              <div className="app-section-label [@media(orientation:landscape)_and_(max-height:500px)]:hidden pb-0.5">
+                地圖詳情
+              </div>
               <div className="flex items-center gap-1.5 flex-wrap">
                 <span
-                  className="w-3 h-3 rounded-full shrink-0"
+                  className="w-2.5 h-2.5 rounded-full shrink-0"
                   style={{ backgroundColor: activeConfig.themeColor }}
                 />
-                <h3 className="font-display text-base sm:text-lg leading-tight font-extrabold text-[#0f172a]">
+                <h3 className="app-title text-base [@media(orientation:landscape)_and_(max-height:500px)]:text-[15px]">
                   {activeConfig.name}
                 </h3>
-                <span
-                  className={`px-2 py-0.5 rounded-lg text-[11px] font-extrabold shrink-0 ${DIFFICULTY_STYLES[activeConfig.difficulty]}`}
-                >
+                <span className={`app-chip ${DIFFICULTY_STYLES[activeConfig.difficulty]}`}>
                   {activeConfig.difficultyLabel}
                 </span>
               </div>
-              <p className="text-[11px] font-bold text-slate-400 mt-0.5">
-                {activeConfig.subtitle}
-              </p>
+              <p className="app-subtitle truncate pt-0.5">{activeConfig.subtitle}</p>
+            </div>
+
+            {/* Fixed values as one row of chips, not stat cards. */}
+            <div className="flex flex-wrap items-center gap-1 tabular-nums">
+              {[
+                `${activeConfig.tileCount} 格`,
+                `固定 ${activeConfig.fixedRounds} 輪`,
+                `起始 ${activeConfig.startingCoins}`,
+                `星星 ${activeConfig.starPrice}`,
+              ].map((stat) => (
+                <span
+                  key={stat}
+                  className="app-chip bg-white/75 border border-[color:var(--hairline)] text-[#172554]"
+                >
+                  {stat}
+                </span>
+              ))}
+            </div>
+
+            <p className="text-[12px] [@media(orientation:landscape)_and_(max-height:500px)]:text-[11.5px] font-bold text-[#172554]/65 leading-snug line-clamp-2">
+              {activeConfig.mechanicSummary}
+            </p>
+
+            <div className="flex flex-wrap items-center gap-1">
+              {activeConfig.features.map((feat) => (
+                <span
+                  key={feat.label}
+                  className="app-chip bg-white/70 border border-[color:var(--hairline)] text-[#172554]"
+                >
+                  {renderFeatureIcon(feat.icon)}
+                  <span>{feat.label}</span>
+                </span>
+              ))}
             </div>
           </div>
 
-          {/* Fixed rules at a glance */}
-          <div className="grid grid-cols-4 gap-1.5 text-center">
-            {[
-              { label: '格子', value: `${activeConfig.tileCount}` },
-              { label: '固定輪數', value: `${activeConfig.fixedRounds} 輪` },
-              { label: '起始金幣', value: `${activeConfig.startingCoins}` },
-              { label: '星星價格', value: `${activeConfig.starPrice}` },
-            ].map((stat) => (
-              <div key={stat.label} className="game-card-soft rounded-xl px-1 py-1.5 landscape:py-1">
-                <div className="text-[13px] font-extrabold text-[#0f172a] tabular-nums leading-tight">
-                  {stat.value}
-                </div>
-                <div className="text-[10px] font-bold text-slate-400 leading-tight">
-                  {stat.label}
-                </div>
-              </div>
-            ))}
+          <div className="app-footer-bar px-3.5 [@media(orientation:landscape)_and_(max-height:500px)]:px-3 py-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:py-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                onPlaySfx('confirm');
+                onConfirmBoardToSetup(activeConfig.id);
+              }}
+              className="app-pill-btn game-btn game-btn-coral w-full min-h-[48px] [@media(orientation:landscape)_and_(max-height:500px)]:min-h-[42px] px-4 font-display text-base [@media(orientation:landscape)_and_(max-height:500px)]:text-[15px]"
+            >
+              <PlayBadgeIcon3D className="w-5 h-5 shrink-0" />
+              <span className="truncate">選用「{activeConfig.name}」</span>
+            </button>
           </div>
-
-          <p className="text-xs landscape:text-[11px] font-bold text-slate-500 leading-snug">
-            {activeConfig.mechanicSummary}
-          </p>
-
-          {/* Feature Icons */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            {activeConfig.features.map((feat) => (
-              <span
-                key={feat.label}
-                className="game-card-soft inline-flex items-center gap-1 px-2.5 landscape:px-2 py-1 landscape:py-0.5 rounded-xl text-[13px] landscape:text-[12px] font-extrabold text-[#0f172a] whitespace-nowrap"
-              >
-                {renderFeatureIcon(feat.icon)}
-                <span>{feat.label}</span>
-              </span>
-            ))}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              onPlaySfx('confirm');
-              onConfirmBoardToSetup(activeConfig.id);
-            }}
-            className="game-btn game-btn-coral w-full min-h-[48px] landscape:min-h-[44px] rounded-2xl font-display text-base font-extrabold flex items-center justify-center gap-2 cursor-pointer px-3 mt-auto shrink-0"
-          >
-            <PlayBadgeIcon3D className="w-5 h-5 shrink-0" />
-            <span>選用「{activeConfig.name}」</span>
-          </button>
         </div>
       </div>
     </div>

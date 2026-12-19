@@ -52,6 +52,39 @@ const SCREEN_TITLES: Record<MenuSubModalProps['screen'], string> = {
   settings: '遊戲設定',
 };
 
+function ToggleSwitch({
+  checked,
+  onClick,
+  label,
+}: {
+  checked: boolean;
+  onClick: () => void;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={onClick}
+      className="app-selectable relative w-12 h-9 shrink-0 rounded-full"
+    >
+      <span
+        className={`absolute inset-x-0 top-1/2 -translate-y-1/2 h-7 rounded-full transition-colors duration-200 ${
+          checked ? 'bg-[#34c759]' : 'bg-[#172554]/20'
+        }`}
+      >
+        <span
+          className={`absolute top-[2px] left-[2px] w-6 h-6 rounded-full bg-white shadow-[0_2px_6px_rgba(15,23,42,0.25)] transition-transform duration-200 ${
+            checked ? 'translate-x-5' : 'translate-x-0'
+          }`}
+        />
+      </span>
+    </button>
+  );
+}
+
 export function MenuSubModal({
   screen,
   settings,
@@ -129,19 +162,30 @@ export function MenuSubModal({
   const renderIcon = () => {
     switch (screen) {
       case 'minigames':
-        return <GamepadIcon3D className="w-7 h-7" />;
+        return <GamepadIcon3D className="w-6 h-6" />;
       case 'collection':
-        return <TrophyIcon3D className="w-7 h-7" />;
+        return <TrophyIcon3D className="w-6 h-6" />;
       case 'records':
-        return <ScrollRecordIcon3D className="w-7 h-7" />;
+        return <ScrollRecordIcon3D className="w-6 h-6" />;
       case 'settings':
-        return <GearSettingsIcon3D className="w-7 h-7" />;
+        return <GearSettingsIcon3D className="w-6 h-6" />;
     }
   };
 
   return (
-    <div className="pointer-events-auto fixed z-20 inset-x-2 bottom-[max(0.5rem,env(safe-area-inset-bottom))] mx-auto w-auto max-w-[520px] max-h-[76dvh] flex flex-col animate-pop-in landscape:inset-x-auto landscape:right-[max(0.75rem,env(safe-area-inset-right))] landscape:top-[4.25rem] landscape:bottom-[max(0.5rem,env(safe-area-inset-bottom))] landscape:mx-0 landscape:w-[48vw] landscape:max-w-[500px] landscape:max-h-[min(860px,calc(100dvh-4.75rem))]">
-      <div className="game-panel rounded-[30px] p-3.5 sm:p-5 landscape:p-3.5 flex flex-col gap-3 landscape:gap-2.5 overflow-hidden flex-1 min-h-0">
+    <div
+      className={`pointer-events-auto fixed z-20 left-[max(0.5rem,env(safe-area-inset-left))] right-[max(0.5rem,env(safe-area-inset-right))] bottom-[max(0.5rem,env(safe-area-inset-bottom))] mx-auto w-auto max-w-[480px] max-h-[72dvh] flex flex-col animate-pop-in landscape:inset-x-auto landscape:right-[max(0.75rem,env(safe-area-inset-right))] landscape:top-[max(0.5rem,env(safe-area-inset-top))] landscape:bottom-[max(0.5rem,env(safe-area-inset-bottom))] landscape:mx-0 landscape:max-h-none ${
+        screen === 'settings'
+          ? 'landscape:w-[min(560px,68vw)]'
+          : screen === 'records'
+            ? 'landscape:w-[min(440px,54vw)]'
+            : 'landscape:w-[min(400px,48vw)]'
+      }`}
+    >
+      <div
+        className="game-panel app-sheet p-3.5 sm:p-5 landscape:p-3 flex flex-col gap-3 landscape:gap-2 overflow-hidden flex-1 min-h-0"
+        style={{ background: 'linear-gradient(180deg, rgba(255,255,255,0.72), rgba(248,250,255,0.6))' }}
+      >
         <div className="flex items-center justify-between gap-2 shrink-0">
           <button
             type="button"
@@ -149,28 +193,32 @@ export function MenuSubModal({
               onPlaySfx('tap');
               onBack();
             }}
-            className="game-btn game-btn-cream min-h-[44px] px-3.5 rounded-xl text-[13px] font-extrabold flex items-center gap-1.5 cursor-pointer"
+            className="app-pill-btn game-btn game-btn-cream min-h-[44px] landscape:min-h-[40px] px-3.5 text-[13px] shrink-0"
           >
             <BackArrowIcon3D className="w-4 h-4" />
             <span>返回</span>
           </button>
 
           <div className="flex items-center gap-2 text-right">
-            <h2 className="font-display text-base sm:text-lg landscape:text-base font-extrabold text-[#172554] leading-tight whitespace-nowrap">
+            <h2 className="app-title text-[17px] landscape:text-[16px] whitespace-nowrap">
               {title}
             </h2>
-            <span className="w-10 h-10 landscape:w-9 landscape:h-9 rounded-2xl bg-[#1689FF]/12 border-2 border-slate-200 flex items-center justify-center shrink-0">
+            <span className="w-10 h-10 landscape:w-8 landscape:h-8 rounded-[12px] bg-white/70 border border-[#172554]/10 shadow-sm flex items-center justify-center shrink-0">
               {renderIcon()}
             </span>
           </div>
         </div>
 
-        <div className="space-y-3 landscape:space-y-2 overflow-y-auto pr-1 -mr-1 flex-1 min-h-0">
+        <div
+          className={`space-y-3 landscape:space-y-2.5 overflow-y-auto overscroll-contain no-scrollbar pr-1 -mr-1 flex-1 min-h-0 ${
+            screen === 'settings' || screen === 'records' ? 'landscape:overflow-hidden' : ''
+          }`}
+        >
 
           {screen === 'minigames' && (
             <div className="space-y-2.5">
               {/* Compact Category Filter Strip */}
-              <div className="flex items-center gap-1.5 flex-nowrap overflow-x-auto no-scrollbar pb-1 -mx-0.5 px-0.5">
+              <div className="flex items-center gap-1.5 flex-nowrap overflow-x-auto no-scrollbar overscroll-x-contain pb-1 -mx-0.5 px-0.5">
                 {MINIGAME_FILTERS.map((tab) => {
                   const active = minigameFilter === tab.id;
                   return (
@@ -181,10 +229,11 @@ export function MenuSubModal({
                         onPlaySfx('tap');
                         setMinigameFilter(tab.id);
                       }}
-                      className={`min-h-[44px] px-2.5 rounded-xl text-[13px] font-extrabold cursor-pointer transition shrink-0 whitespace-nowrap ${
+                      aria-pressed={active}
+                      className={`app-pill-btn app-selectable min-h-[38px] landscape:min-h-[36px] px-3 text-[13px] shrink-0 whitespace-nowrap ${
                         active
-                          ? 'bg-[#1689FF] text-white shadow-xs'
-                          : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                          ? 'bg-[#1689FF] text-white shadow-[0_4px_14px_rgba(22,137,255,0.35)]'
+                          : 'bg-white/55 text-[#172554] shadow-sm hover:bg-white/80'
                       }`}
                     >
                       {tab.label}
@@ -196,27 +245,27 @@ export function MenuSubModal({
               {filteredMinigames.map((mg) => (
                 <div
                   key={mg.id}
-                  className="game-card-soft p-2.5 sm:p-3 rounded-2xl flex items-center justify-between gap-2.5"
+                  className="app-card p-2 sm:p-2.5 flex items-center justify-between gap-2.5" style={{ background: 'rgba(255,255,255,0.5)' }}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <MinigameCoverArt minigameId={mg.id} className="w-12 h-12 shrink-0" />
+                    <MinigameCoverArt minigameId={mg.id} className="w-11 h-11 shrink-0 rounded-[12px] overflow-hidden" />
                     <div className="min-w-0">
-                      <h3 className="font-display text-sm font-extrabold text-[#0f172a] truncate">
+                      <h3 className="app-title text-[15px] truncate">
                         {mg.name}
                       </h3>
                       <div className="flex items-center gap-1.5 flex-wrap mt-1">
                         <span
-                          className="px-2 py-0.5 rounded-lg text-white text-[11px] font-extrabold"
+                          className="app-chip text-white"
                           style={{ backgroundColor: mg.accentHex }}
                         >
                           {mg.categoryLabel}
                         </span>
-                        <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-extrabold">
+                        <span className="app-chip bg-[#172554]/6 text-slate-600">
                           {mg.minPlayers}-{mg.maxPlayers}人
                         </span>
                         {mg.teamMode && (
-                          <span className="px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[11px] font-extrabold">
-                            試玩自動補 AI 到 4 人
+                          <span className="app-chip bg-amber-100 text-amber-800">
+                            試玩補 AI
                           </span>
                         )}
                       </div>
@@ -228,7 +277,7 @@ export function MenuSubModal({
                       onPlaySfx('confirm');
                       onLaunchPracticeMinigame(mg.id);
                     }}
-                    className="game-btn game-btn-coral min-h-[44px] px-3.5 rounded-xl text-[13px] font-extrabold shrink-0 cursor-pointer"
+                    className="app-pill-btn game-btn game-btn-coral min-h-[44px] landscape:min-h-[40px] px-3.5 text-[13px] shrink-0"
                   >
                     試玩
                   </button>
@@ -240,42 +289,42 @@ export function MenuSubModal({
           {screen === 'collection' && (
             <>
               <div>
-                <h3 className="font-display text-sm font-extrabold text-[#172554] mb-2">
+                <h3 className="app-section-label mb-1.5">
                   派對道具圖鑑（{items.length} 種）
                 </h3>
-                <div className="space-y-2">
+                <div className="app-group" style={{ background: 'rgba(255,255,255,0.5)' }}>
                   {items.map((item) => {
                     const catMeta = ITEM_CATEGORY_META[item.category];
                     return (
                       <div
                         key={item.id}
-                        className="p-2.5 rounded-2xl bg-white border-2 border-slate-200/80 flex items-center gap-3 shadow-sm"
+                        className="app-row"
                       >
-                        <span className="w-11 h-11 rounded-2xl bg-sky-50 border border-sky-200 flex items-center justify-center shrink-0">
+                        <span className="w-10 h-10 rounded-[12px] bg-sky-50/80 border border-sky-100 flex items-center justify-center shrink-0">
                           <ItemArtIcon itemId={item.id} className="w-8 h-8" />
                         </span>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="font-display text-sm font-extrabold text-[#172554]">
+                              <span className="app-title text-[15px]">
                                 {item.name}
                               </span>
                               <span
-                                className="px-1.5 py-0.5 rounded-md text-[11px] font-extrabold text-white"
+                                className="app-chip text-white"
                                 style={{ backgroundColor: catMeta.color }}
                               >
                                 {item.categoryLabel}
                               </span>
-                              <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-extrabold">
+                              <span className="app-chip bg-[#172554]/6 text-slate-600">
                                 {item.rarityLabel}
                               </span>
                             </div>
-                            <span className="px-2 py-0.5 rounded-lg bg-amber-100 text-amber-800 text-[13px] font-extrabold tabular-nums flex items-center gap-1 shrink-0">
+                            <span className="app-chip bg-amber-100 text-amber-800 text-[12.5px] tabular-nums shrink-0">
                               <CoinIcon3D className="w-3.5 h-3.5" />
                               <span>{item.price}</span>
                             </span>
                           </div>
-                          <p className="text-[13px] font-medium text-slate-600 mt-1">
+                          <p className="app-subtitle mt-0.5 line-clamp-1">
                             {item.effectSummary}
                           </p>
                         </div>
@@ -286,49 +335,47 @@ export function MenuSubModal({
               </div>
 
               <div>
-                <h3 className="font-display text-sm font-extrabold text-[#172554] mb-2">
+                <h3 className="app-section-label mb-1.5">
                   成就獎章
                 </h3>
-                <div className="space-y-2 mb-3">
+                <div className="app-group mb-3" style={{ background: 'rgba(255,255,255,0.5)' }}>
                   {achievements.map((ach) => (
                     <div
                       key={ach.id}
-                      className={`p-2.5 rounded-2xl border-2 flex items-center justify-between gap-2.5 shadow-sm ${
-                        ach.unlocked
-                          ? 'bg-emerald-50 border-emerald-300'
-                          : 'bg-white border-slate-200/80'
+                      className={`app-row justify-between ${
+                        ach.unlocked ? 'bg-emerald-50/80' : ''
                       }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="w-8 h-8 rounded-xl bg-white border border-slate-200 flex items-center justify-center shrink-0">
+                        <span className="w-8 h-8 rounded-[10px] bg-white border border-[#172554]/10 shadow-sm flex items-center justify-center shrink-0">
                           {ach.unlocked ? (
                             <CheckBadgeIcon3D className="w-5 h-5" />
                           ) : (
                             <Lock className="w-4 h-4 text-slate-400" />
                           )}
                         </span>
-                        <div className="font-display text-sm font-extrabold text-[#172554] truncate">
+                        <div className="app-title text-[15px] truncate">
                           {ach.title}
                         </div>
                       </div>
-                      <span className="px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-[13px] font-extrabold text-[#172554] tabular-nums shrink-0">
+                      <span className="app-chip bg-white/85 border border-[#172554]/10 text-[12.5px] text-[#172554] tabular-nums shrink-0">
                         {Math.min(ach.currentValue, ach.targetValue)}/{ach.targetValue}
                       </span>
                     </div>
                   ))}
                 </div>
 
-                <h3 className="font-display text-sm font-extrabold text-[#172554] mb-2">
+                <h3 className="app-section-label mb-1.5">
                   榮譽獎章
                 </h3>
-                <div className="space-y-2">
+                <div className="app-group" style={{ background: 'rgba(255,255,255,0.5)' }}>
                   {awards.map((award, idx) => (
                     <div
                       key={award.id}
-                      className="p-2.5 rounded-2xl bg-white border-2 border-slate-200/80 flex items-center gap-2.5 shadow-sm"
+                      className="app-row"
                     >
                       <RankMedalIcon rank={idx + 1} className="w-8 h-8 shrink-0" />
-                      <div className="font-display text-sm font-extrabold text-[#172554]">
+                      <div className="app-title text-[15px]">
                         {award.name}
                       </div>
                     </div>
@@ -341,337 +388,344 @@ export function MenuSubModal({
           {screen === 'records' && (
             <>
               <div>
-                <h3 className="font-display text-sm font-extrabold text-[#172554] mb-2">
-                  目前派對名單
-                </h3>
-                <div className="space-y-1.5">
+                <h3 className="app-section-label mb-1.5">目前派對名單</h3>
+                <div className="flex flex-wrap gap-1.5">
                   {savedPlayers.map((p, idx) => (
-                    <div
+                    <span
                       key={p.id}
-                      className="px-3 py-2 rounded-2xl bg-white border-2 border-slate-200/80 flex items-center justify-between"
+                      className="app-glass-chip inline-flex items-center gap-1.5 rounded-full pl-1.5 pr-2.5 py-1"
                     >
-                      <div className="flex items-center gap-2.5">
-                        <PlayerBadgeAvatar
-                          colorHex={p.colorHex}
-                          hatId={p.cosmeticIds.hatId}
-                          slotNumber={idx + 1}
-                          className="w-7 h-7 shrink-0"
-                        />
-                        <span className="text-sm font-extrabold text-[#172554]">{p.name}</span>
-                      </div>
-                      <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-[13px] font-extrabold text-slate-600 flex items-center gap-1">
-                        {p.controlType === 'human' ? (
-                          <HumanControlIcon3D className="w-3.5 h-3.5 text-[#FF2E54]" />
-                        ) : (
-                          <AiBotIcon3D className="w-3.5 h-3.5 text-[#1689FF]" />
-                        )}
-                        <span>{p.controlType === 'human' ? '人類玩家' : 'AI 電腦'}</span>
+                      <PlayerBadgeAvatar
+                        colorHex={p.colorHex}
+                        hatId={p.cosmeticIds.hatId}
+                        slotNumber={idx + 1}
+                        className="w-6 h-6 shrink-0"
+                      />
+                      <span className="text-[13px] font-extrabold text-[#172554]">{p.name}</span>
+                      {p.controlType === 'human' ? (
+                        <HumanControlIcon3D className="w-3.5 h-3.5 text-[#FF2E54]" />
+                      ) : (
+                        <AiBotIcon3D className="w-3.5 h-3.5 text-[#1689FF]" />
+                      )}
+                      <span className="text-[11px] font-extrabold text-slate-500">
+                        {p.controlType === 'human' ? '人類' : 'AI'}
                       </span>
-                    </div>
+                    </span>
                   ))}
                 </div>
               </div>
 
               <div>
-                <h3 className="font-display text-sm font-extrabold text-[#172554] mb-2">
-                  歷史派對戰績
-                </h3>
-                {records.length === 0 ? (
-                  <div className="p-5 rounded-2xl bg-white border-2 border-slate-200 text-center flex flex-col items-center gap-2">
-                    <TrophyIcon3D className="w-10 h-10 opacity-75" />
-                    <div className="text-sm font-extrabold text-[#172554]">尚無對戰紀錄</div>
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    {records.map((rec) => (
-                      <div
-                        key={rec.id}
-                        className="p-3 rounded-2xl bg-white border-2 border-slate-200 flex items-center justify-between gap-2 shadow-sm"
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <RankMedalIcon rank={1} className="w-8 h-8 shrink-0" />
-                          <div className="min-w-0">
-                            <div className="font-display text-sm font-extrabold text-[#172554] truncate">
-                              冠軍：{rec.winnerName}
-                            </div>
-                            <div className="text-[13px] font-bold text-slate-500">
-                              {rec.boardName} · {rec.playerCount} 人 · {rec.turns} 輪
-                            </div>
-                          </div>
-                        </div>
-                        <span className="text-[13px] font-bold text-slate-400 shrink-0">
-                          {rec.playedAt}
-                        </span>
-                      </div>
-                    ))}
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <h3 className="app-section-label">歷史派對戰績</h3>
+                  {records.length > 0 && (
                     <button
                       type="button"
                       onClick={() => {
                         onPlaySfx('tap');
                         onClearRecords();
                       }}
-                      className="game-btn game-btn-cream w-full min-h-[44px] rounded-xl text-rose-600 text-[13px] font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="app-pill-btn game-btn game-btn-cream min-h-[32px] px-2.5 text-[12px] text-rose-600 shrink-0"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                      <span>清除對戰紀錄</span>
+                      <span>清除</span>
                     </button>
+                  )}
+                </div>
+                {records.length === 0 ? (
+                  <div
+                    className="app-card p-4 text-center flex flex-col items-center gap-1.5"
+                    style={{ background: 'rgba(255,255,255,0.5)' }}
+                  >
+                    <TrophyIcon3D className="w-9 h-9 opacity-75" />
+                    <div className="app-title text-[15px]">尚無對戰紀錄</div>
                   </div>
+                ) : (
+                  <>
+                    <div className="app-group" style={{ background: 'rgba(255,255,255,0.5)' }}>
+                      {records.slice(0, 4).map((rec) => (
+                        <div key={rec.id} className="app-row justify-between" style={{ minHeight: 40 }}>
+                          <div className="flex items-center gap-2 min-w-0">
+                            <RankMedalIcon rank={1} className="w-7 h-7 shrink-0" />
+                            <div className="min-w-0">
+                              <div className="app-title text-[14px] truncate">
+                                冠軍：{rec.winnerName}
+                              </div>
+                              <div className="app-subtitle truncate">
+                                {rec.boardName} · {rec.playerCount} 人 · {rec.turns} 輪
+                              </div>
+                            </div>
+                          </div>
+                          <span className="text-[12px] font-bold text-slate-400 tabular-nums shrink-0">
+                            {rec.playedAt}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                    {records.length > 4 && (
+                      <div className="app-subtitle text-center mt-1.5">
+                        另有 {records.length - 4} 筆更早紀錄
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
             </>
           )}
 
           {screen === 'settings' && (
-            <div className="space-y-2.5">
-              {/* Master Volume */}
-              <div className="game-card-soft p-3 landscape:p-2.5 rounded-2xl space-y-1.5">
-                <div className="flex items-center justify-between text-[13px] sm:text-sm font-extrabold text-[#0f172a]">
-                  <span className="flex items-center gap-2">
-                    <SoundSpeakerIcon3D enabled={settings.masterVolume > 0} className="w-5 h-5 shrink-0" />
-                    <span>主音量</span>
-                  </span>
-                  <span className="tabular-nums text-[#FF2E54]">
-                    {Math.round(settings.masterVolume * 100)}%
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={1}
-                  step={0.05}
-                  aria-label="主音量"
-                  value={settings.masterVolume}
-                  onChange={(e) =>
-                    onUpdateSettings({ ...settings, masterVolume: Number(e.target.value) })
-                  }
-                  className="w-full h-11 landscape:h-9 accent-[#FF2E54] cursor-pointer"
-                />
-              </div>
-
-              {/* BGM Toggle + Volume */}
-              <div className="game-card-soft p-3 landscape:p-2.5 rounded-2xl space-y-2 landscape:space-y-1.5">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <MusicNoteIcon3D className="w-5 h-5 shrink-0" />
-                    <span className="font-display text-[13px] sm:text-sm font-extrabold text-[#0f172a]">背景音樂</span>
+            <div className="grid landscape:grid-cols-2 gap-3 landscape:gap-3 items-start">
+              {/* Audio */}
+              <div>
+                <h3 className="app-section-label mb-1.5">音訊</h3>
+                <div className="app-group" style={{ background: 'rgba(255,255,255,0.5)' }}>
+                  {/* Master Volume */}
+                  <div className="app-row">
+                    <div className="flex-1 min-w-0 py-0.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-2 min-w-0">
+                          <SoundSpeakerIcon3D enabled={settings.masterVolume > 0} className="w-5 h-5 shrink-0" />
+                          <span className="text-[13.5px] font-extrabold text-[#172554]">主音量</span>
+                        </span>
+                        <span className="app-chip bg-rose-50/90 text-[#FF2E54] tabular-nums shrink-0">
+                          {Math.round(settings.masterVolume * 100)}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        aria-label="主音量"
+                        value={settings.masterVolume}
+                        onChange={(e) =>
+                          onUpdateSettings({ ...settings, masterVolume: Number(e.target.value) })
+                        }
+                        className="w-full h-8 accent-[#FF2E54] cursor-pointer"
+                      />
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onPlaySfx('tap');
-                      onUpdateSettings({ ...settings, bgmEnabled: !settings.bgmEnabled });
-                    }}
-                    className={`game-btn min-h-[44px] px-3.5 rounded-xl text-[13px] font-extrabold cursor-pointer ${
-                      settings.bgmEnabled ? 'game-btn-sky' : 'game-btn-cream'
-                    }`}
-                  >
-                    {settings.bgmEnabled ? '開啟' : '靜音'}
-                  </button>
-                </div>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    aria-label="背景音樂音量"
-                    disabled={!settings.bgmEnabled}
-                    value={settings.bgmVolume}
-                    onChange={(e) =>
-                      onUpdateSettings({ ...settings, bgmVolume: Number(e.target.value) })
-                    }
-                    className="flex-1 min-w-0 h-11 landscape:h-9 accent-[#1689FF] cursor-pointer disabled:opacity-45"
-                  />
-                  <span className="text-[13px] font-extrabold tabular-nums text-[#1689FF] w-10 text-right">
-                    {Math.round(settings.bgmVolume * 100)}%
-                  </span>
-                </div>
-              </div>
 
-              {/* SFX Toggle + Volume */}
-              <div className="game-card-soft p-3 landscape:p-2.5 rounded-2xl space-y-2 landscape:space-y-1.5">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <SoundSpeakerIcon3D enabled={settings.sfxEnabled} className="w-5 h-5 shrink-0" />
-                    <span className="font-display text-[13px] sm:text-sm font-extrabold text-[#0f172a]">派對音效</span>
+                  {/* BGM Toggle + Volume */}
+                  <div className="app-row">
+                    <div className="flex-1 min-w-0 py-0.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-2 min-w-0">
+                          <MusicNoteIcon3D className="w-5 h-5 shrink-0" />
+                          <span className="text-[13.5px] font-extrabold text-[#172554]">背景音樂</span>
+                        </span>
+                        <ToggleSwitch
+                          checked={settings.bgmEnabled}
+                          label="背景音樂"
+                          onClick={() => {
+                            onPlaySfx('tap');
+                            onUpdateSettings({ ...settings, bgmEnabled: !settings.bgmEnabled });
+                          }}
+                        />
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="range"
+                          min={0}
+                          max={1}
+                          step={0.05}
+                          aria-label="背景音樂音量"
+                          disabled={!settings.bgmEnabled}
+                          value={settings.bgmVolume}
+                          onChange={(e) =>
+                            onUpdateSettings({ ...settings, bgmVolume: Number(e.target.value) })
+                          }
+                          className="flex-1 min-w-0 h-8 accent-[#1689FF] cursor-pointer disabled:opacity-45"
+                        />
+                        <span className="text-[13px] font-extrabold tabular-nums text-[#1689FF] w-10 text-right shrink-0">
+                          {Math.round(settings.bgmVolume * 100)}%
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onPlaySfx('tap');
-                      onUpdateSettings({ ...settings, sfxEnabled: !settings.sfxEnabled });
-                    }}
-                    className={`game-btn min-h-[44px] px-3.5 rounded-xl text-[13px] font-extrabold cursor-pointer ${
-                      settings.sfxEnabled ? 'game-btn-mint' : 'game-btn-cream'
-                    }`}
+
+                  {/* SFX Toggle + Volume */}
+                  <div className="app-row">
+                    <div className="flex-1 min-w-0 py-0.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-2 min-w-0">
+                          <SoundSpeakerIcon3D enabled={settings.sfxEnabled} className="w-5 h-5 shrink-0" />
+                          <span className="text-[13.5px] font-extrabold text-[#172554]">派對音效</span>
+                        </span>
+                        <ToggleSwitch
+                          checked={settings.sfxEnabled}
+                          label="派對音效"
+                          onClick={() => {
+                            onPlaySfx('tap');
+                            onUpdateSettings({ ...settings, sfxEnabled: !settings.sfxEnabled });
+                          }}
+                        />
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="range"
+                          min={0}
+                          max={1}
+                          step={0.05}
+                          aria-label="派對音效音量"
+                          disabled={!settings.sfxEnabled}
+                          value={settings.sfxVolume}
+                          onChange={(e) =>
+                            onUpdateSettings({ ...settings, sfxVolume: Number(e.target.value) })
+                          }
+                          className="flex-1 min-w-0 h-8 accent-[#0AC470] cursor-pointer disabled:opacity-45"
+                        />
+                        <span className="text-[13px] font-extrabold tabular-nums text-[#0AC470] w-10 text-right shrink-0">
+                          {Math.round(settings.sfxVolume * 100)}%
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-3 landscape:space-y-2.5">
+                {/* Graphics */}
+                <div>
+                  <h3 className="app-section-label mb-1.5">畫面</h3>
+                  <div className="app-group" style={{ background: 'rgba(255,255,255,0.5)' }}>
+                    {/* 3D Quality (Low / Medium / High) */}
+                    <div className="app-row" style={{ minHeight: 42 }}>
+                      <span className="flex items-center gap-1.5 flex-1 min-w-0">
+                        <GearSettingsIcon3D className="w-[18px] h-[18px] shrink-0" />
+                        <span className="text-[13px] font-extrabold text-[#172554] whitespace-nowrap">3D 畫質</span>
+                      </span>
+                      <div className="app-seg w-[140px] shrink-0" role="group" aria-label="3D 畫質">
+                        {(['low', 'medium', 'high'] as const).map((q) => (
+                          <button
+                            key={q}
+                            type="button"
+                            data-active={settings.graphicsQuality === q}
+                            aria-pressed={settings.graphicsQuality === q}
+                            onClick={() => {
+                              onPlaySfx('tap');
+                              onUpdateSettings({ ...settings, graphicsQuality: q });
+                            }}
+                          >
+                            {q === 'low' ? '低' : q === 'medium' ? '中' : '高'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Effects Quality (Low / Medium / High) */}
+                    <div className="app-row" style={{ minHeight: 42 }}>
+                      <span className="flex items-center gap-1.5 flex-1 min-w-0">
+                        <SparkleMagicIcon3D className="w-[18px] h-[18px] shrink-0" />
+                        <span className="text-[13px] font-extrabold text-[#172554] whitespace-nowrap">特效品質</span>
+                      </span>
+                      <div className="app-seg w-[140px] shrink-0" role="group" aria-label="特效品質">
+                        {(['low', 'medium', 'high'] as const).map((q) => (
+                          <button
+                            key={q}
+                            type="button"
+                            data-active={settings.effectsQuality === q}
+                            aria-pressed={settings.effectsQuality === q}
+                            onClick={() => {
+                              onPlaySfx('tap');
+                              onUpdateSettings({ ...settings, effectsQuality: q });
+                            }}
+                          >
+                            {q === 'low' ? '低' : q === 'medium' ? '中' : '高'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Camera Shake */}
+                    <div className="app-row" style={{ minHeight: 42 }}>
+                      <span className="flex items-center gap-1.5 flex-1 min-w-0">
+                        <CameraModeIcon3D className="w-[18px] h-[18px] shrink-0" />
+                        <span className="text-[13px] font-extrabold text-[#172554] whitespace-nowrap">鏡頭晃動</span>
+                      </span>
+                      <div className="app-seg w-[140px] shrink-0" role="group" aria-label="鏡頭晃動">
+                        {(['off', 'subtle', 'normal'] as const).map((lvl) => (
+                          <button
+                            key={lvl}
+                            type="button"
+                            data-active={settings.cameraShake === lvl}
+                            aria-pressed={settings.cameraShake === lvl}
+                            onClick={() => {
+                              onPlaySfx('tap');
+                              onUpdateSettings({ ...settings, cameraShake: lvl });
+                            }}
+                          >
+                            {lvl === 'off' ? '關閉' : lvl === 'subtle' ? '輕微' : '標準'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Display & Controls */}
+                <div>
+                  <h3 className="app-section-label mb-1.5">顯示與操作</h3>
+                  <div className="flex gap-1.5">
+                    {(
+                      [
+                        { label: '舞台旋轉', checked: settings.autoRotateStage, toggle: () => onUpdateSettings({ ...settings, autoRotateStage: !settings.autoRotateStage }), onClass: 'bg-[#1689FF] text-white shadow-[0_4px_14px_rgba(22,137,255,0.35)]' },
+                        { label: '操作提示', checked: settings.showControlHints, toggle: () => onUpdateSettings({ ...settings, showControlHints: !settings.showControlHints }), onClass: 'bg-[#09aa61] text-white shadow-[0_4px_14px_rgba(9,170,97,0.35)]' },
+                        { label: '震動回饋', checked: settings.hapticsEnabled, toggle: () => onUpdateSettings({ ...settings, hapticsEnabled: !settings.hapticsEnabled }), onClass: 'bg-[#f59e0b] text-white shadow-[0_4px_14px_rgba(245,158,11,0.35)]' },
+                      ] as const
+                    ).map((t) => (
+                      <button
+                        key={t.label}
+                        type="button"
+                        aria-pressed={t.checked}
+                        onClick={() => {
+                          onPlaySfx('tap');
+                          t.toggle();
+                        }}
+                        className={`app-pill-btn app-selectable flex-1 min-w-0 min-h-[38px] px-1 text-[12.5px] whitespace-nowrap ${
+                          t.checked ? t.onClass : 'bg-white/55 text-[#172554] shadow-sm'
+                        }`}
+                      >
+                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${t.checked ? 'bg-white' : 'bg-[#172554]/25'}`} />
+                        <span>{t.label}</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Fullscreen */}
+                  <div
+                    className="app-group mt-2"
+                    style={{ background: 'rgba(255,255,255,0.5)' }}
                   >
-                    {settings.sfxEnabled ? '開啟' : '靜音'}
-                  </button>
+                    <div className="app-row" style={{ minHeight: 46 }}>
+                      <span className="flex items-center gap-2 flex-1 min-w-0">
+                        {isFullscreen ? (
+                          <Minimize className="w-5 h-5 shrink-0 text-[#172554]" />
+                        ) : (
+                          <Maximize className="w-5 h-5 shrink-0 text-[#172554]" />
+                        )}
+                        <span className="min-w-0">
+                          <span className="block text-[13.5px] font-extrabold text-[#172554]">全螢幕</span>
+                          {!fullscreenSupported && (
+                            <span className="app-subtitle block truncate">
+                              此裝置瀏覽器不支援，可加入主畫面開啟
+                            </span>
+                          )}
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        disabled={!fullscreenSupported}
+                        onClick={toggleFullscreen}
+                        className={`app-pill-btn game-btn min-h-[38px] px-3 text-[13px] shrink-0 disabled:cursor-not-allowed ${
+                          isFullscreen ? 'game-btn-coral' : 'game-btn-cream'
+                        }`}
+                      >
+                        {isFullscreen ? '離開' : '進入'}
+                      </button>
+                    </div>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    aria-label="派對音效音量"
-                    disabled={!settings.sfxEnabled}
-                    value={settings.sfxVolume}
-                    onChange={(e) =>
-                      onUpdateSettings({ ...settings, sfxVolume: Number(e.target.value) })
-                    }
-                    className="flex-1 min-w-0 h-11 landscape:h-9 accent-[#0AC470] cursor-pointer disabled:opacity-45"
-                  />
-                  <span className="text-[13px] font-extrabold tabular-nums text-[#0AC470] w-10 text-right">
-                    {Math.round(settings.sfxVolume * 100)}%
-                  </span>
-                </div>
-              </div>
-
-              {/* 3D Quality (Low / Medium / High) */}
-              <div className="game-card-soft p-3 landscape:p-2.5 rounded-2xl flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <GearSettingsIcon3D className="w-5 h-5 shrink-0" />
-                  <span className="font-display text-[13px] sm:text-sm font-extrabold text-[#0f172a]">3D 畫質</span>
-                </div>
-                <div className="flex items-center gap-1">
-                  {(['low', 'medium', 'high'] as const).map((q) => (
-                    <button
-                      key={q}
-                      type="button"
-                      onClick={() => {
-                        onPlaySfx('tap');
-                        onUpdateSettings({ ...settings, graphicsQuality: q });
-                      }}
-                      className={`game-btn min-h-[44px] px-2.5 rounded-xl text-[13px] font-extrabold cursor-pointer ${
-                        settings.graphicsQuality === q ? 'game-btn-coral' : 'game-btn-cream'
-                      }`}
-                    >
-                      {q === 'low' ? '低' : q === 'medium' ? '中' : '高'}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Effects Quality (Low / Medium / High) */}
-              <div className="game-card-soft p-3 landscape:p-2.5 rounded-2xl flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <SparkleMagicIcon3D className="w-5 h-5 shrink-0" />
-                  <span className="font-display text-[13px] sm:text-sm font-extrabold text-[#0f172a]">特效品質</span>
-                </div>
-                <div className="flex items-center gap-1">
-                  {(['low', 'medium', 'high'] as const).map((q) => (
-                    <button
-                      key={q}
-                      type="button"
-                      onClick={() => {
-                        onPlaySfx('tap');
-                        onUpdateSettings({ ...settings, effectsQuality: q });
-                      }}
-                      className={`game-btn min-h-[44px] px-2.5 rounded-xl text-[13px] font-extrabold cursor-pointer ${
-                        settings.effectsQuality === q ? 'game-btn-gold' : 'game-btn-cream'
-                      }`}
-                    >
-                      {q === 'low' ? '低' : q === 'medium' ? '中' : '高'}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Camera Shake */}
-              <div className="game-card-soft p-3 landscape:p-2.5 rounded-2xl flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <CameraModeIcon3D className="w-5 h-5 shrink-0" />
-                  <span className="font-display text-[13px] sm:text-sm font-extrabold text-[#0f172a]">鏡頭晃動</span>
-                </div>
-                <div className="flex items-center gap-1">
-                  {(['off', 'subtle', 'normal'] as const).map((lvl) => (
-                    <button
-                      key={lvl}
-                      type="button"
-                      onClick={() => {
-                        onPlaySfx('tap');
-                        onUpdateSettings({ ...settings, cameraShake: lvl });
-                      }}
-                      className={`game-btn min-h-[44px] px-2.5 rounded-xl text-[13px] font-extrabold cursor-pointer ${
-                        settings.cameraShake === lvl ? 'game-btn-sky' : 'game-btn-cream'
-                      }`}
-                    >
-                      {lvl === 'off' ? '關閉' : lvl === 'subtle' ? '輕微' : '標準'}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Quick Toggles: Stage Auto Rotate, Control Hints, Haptics */}
-              <div className="grid grid-cols-3 gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onPlaySfx('tap');
-                    onUpdateSettings({ ...settings, autoRotateStage: !settings.autoRotateStage });
-                  }}
-                  className={`game-btn min-h-[44px] px-2 rounded-2xl text-[13px] font-extrabold cursor-pointer ${
-                    settings.autoRotateStage ? 'game-btn-sky' : 'game-btn-cream'
-                  }`}
-                >
-                  舞台旋轉：{settings.autoRotateStage ? '開' : '關'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    onPlaySfx('tap');
-                    onUpdateSettings({ ...settings, showControlHints: !settings.showControlHints });
-                  }}
-                  className={`game-btn min-h-[44px] px-2 rounded-2xl text-[13px] font-extrabold cursor-pointer ${
-                    settings.showControlHints ? 'game-btn-mint' : 'game-btn-cream'
-                  }`}
-                >
-                  操作提示：{settings.showControlHints ? '開' : '關'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    onPlaySfx('tap');
-                    onUpdateSettings({ ...settings, hapticsEnabled: !settings.hapticsEnabled });
-                  }}
-                  className={`game-btn min-h-[44px] px-2 rounded-2xl text-[13px] font-extrabold cursor-pointer ${
-                    settings.hapticsEnabled ? 'game-btn-gold' : 'game-btn-cream'
-                  }`}
-                >
-                  震動回饋：{settings.hapticsEnabled ? '開' : '關'}
-                </button>
-              </div>
-
-              {/* Fullscreen */}
-              <div className="game-card-soft p-3 landscape:p-2.5 rounded-2xl flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  {isFullscreen ? (
-                    <Minimize className="w-5 h-5 shrink-0 text-[#0f172a]" />
-                  ) : (
-                    <Maximize className="w-5 h-5 shrink-0 text-[#0f172a]" />
-                  )}
-                  <span className="font-display text-[13px] sm:text-sm font-extrabold text-[#0f172a]">
-                    全螢幕
-                  </span>
-                  {!fullscreenSupported && (
-                    <span className="text-[11px] font-bold text-[#64748b]">
-                      此裝置瀏覽器不支援，可加入主畫面開啟
-                    </span>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  disabled={!fullscreenSupported}
-                  onClick={toggleFullscreen}
-                  className={`game-btn min-h-[44px] px-3.5 rounded-xl text-[13px] font-extrabold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
-                    isFullscreen ? 'game-btn-coral' : 'game-btn-cream'
-                  }`}
-                >
-                  {isFullscreen ? '離開全螢幕' : '進入全螢幕'}
-                </button>
               </div>
             </div>
           )}
