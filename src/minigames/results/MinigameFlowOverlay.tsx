@@ -204,6 +204,7 @@ export function MinigameFlowOverlay({
         practiceMode={practiceMode}
         currentRound={currentRound}
         onStart={onStartFromIntro}
+        onExitPractice={practiceMode ? onExitPractice : undefined}
         onlineReady={onlineReady}
         onForceStart={onForceStart}
       />
@@ -273,6 +274,13 @@ export function MinigameFlowOverlay({
 
         {/* Shared info only, small and centered: timer + objective/team score */}
         <div className="w-full px-safe pt-[max(0.25rem,env(safe-area-inset-top))] flex flex-col items-center gap-1">
+          <div className="flex items-center gap-2">
+          {practiceMode && onExitPractice && (
+            <button type="button" onClick={onExitPractice} aria-label="退出試玩回圖鑑"
+              className="relative z-40 pointer-events-auto app-glass-chip app-selectable min-h-[36px] px-3 rounded-full text-[13px] font-extrabold text-rose-600 cursor-pointer">
+              ✕ 退出試玩
+            </button>
+          )}
           <div
             className={`px-3 py-1 rounded-full font-display text-sm font-extrabold tabular-nums shrink-0 ${
               Math.max(0, Math.ceil(hudState.timeRemainingSec)) <= 5
@@ -281,6 +289,7 @@ export function MinigameFlowOverlay({
             }`}
           >
             {Math.max(0, Math.ceil(hudState.timeRemainingSec))}s
+          </div>
           </div>
           {(hudState.objectiveLabel || hudState.statusTag || (hudState.comboCount ?? 0) >= 2) && (
             <div className="flex flex-wrap items-center justify-center gap-1.5 max-w-[92vw]">
