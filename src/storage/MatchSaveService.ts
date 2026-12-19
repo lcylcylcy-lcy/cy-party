@@ -198,7 +198,6 @@ export class MatchSaveService {
           config: configs[idx],
           playerId: configs[idx].id,
           name: configs[idx].name,
-          characterId: configs[idx].characterId,
           controlType: configs[idx].controlType,
           aiDifficulty: configs[idx].aiDifficulty,
           currentTileId: tileIds.has(p.currentTileId) ? p.currentTileId : board.startTileId,
