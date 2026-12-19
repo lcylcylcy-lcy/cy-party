@@ -205,7 +205,7 @@ export const MINIGAME_INTRO_GUIDES: Record<PlayableMinigameId, MinigameIntroGuid
     controlTitle: '搖桿移動＋傳球／射門',
     controlText: '按鍵依持球狀態變成射門、傳球、要球、滑鏟或搶自由球。',
     steps: [
-      { icon: 'move', title: '帶球會變慢', text: '搖桿移動；紅隊攻右邊藍門，藍隊攻左邊紅門。' },
+      { icon: 'move', title: '帶球會變慢', text: '開球時球在中間靠自己一邊，隊友都在自己球門前；紅隊攻右、藍隊攻左。' },
       { icon: 'team', title: '傳給隊友', text: '靠近球門時推向球門按鍵射門，其他情況按鍵傳給隊友。' },
       { icon: 'shield', title: '沒球也要幫忙', text: '隊友持球按鍵要球；敵隊持球靠近按鍵滑鏟搶球。' },
     ],
@@ -247,6 +247,39 @@ export const MINIGAME_INTRO_GUIDES: Record<PlayableMinigameId, MinigameIntroGuid
     ],
     scoreTips: ['震暈 +3／直接踩中 +4', '星星 +2／金星 +4', '鐵砧砸中 +6'],
     teamNote: '王者更大、跳更高、震波大且分數 ×2；可跳皇冠反彈得分。',
+  },
+  'pin-pull': {
+    goal: '拔針噴寶搶金幣，炸彈針千萬別拔！',
+    controlTitle: '搖桿移動＋拔針',
+    controlText: '跑到紅色針頭旁按「拔針」；沒針可拔時按鍵是衝刺。',
+    steps: [
+      { icon: 'move', title: '衝向針頭', text: '寶箱櫃兩邊有 6 根拉針，跑到紅色圓環針頭旁。' },
+      { icon: 'action', title: '按鍵拔針', text: '金幣針噴金幣、寶石針噴寶石，噴出來大家都能撿。' },
+      { icon: 'warning', title: '小心炸彈針', text: '有 2 根是炸彈針，拔到 -2 分還會暈眩！' },
+    ],
+    scoreTips: ['金幣 +1', '寶石 +3', '炸彈針 -2'],
+  },
+  'fruit-slice': {
+    goal: '揮刀切水果連擊得分，炸彈千萬別切！',
+    controlTitle: '搖桿移動＋揮刀切',
+    controlText: '跑到水果落點旁按「揮刀切」，身邊的水果一次全切。',
+    steps: [
+      { icon: 'move', title: '看水果飛來', text: '水果從左右拋進場，跑到它的落點附近等。' },
+      { icon: 'action', title: '到身邊就切', text: '水果飛到身邊時按鍵揮刀，太早揮會揮空。' },
+      { icon: 'warning', title: '黑色是炸彈', text: '炸彈切到 -2 分暈眩，看到就閃開不要切。' },
+    ],
+    scoreTips: ['蘋果／橘子 +1', '西瓜 +2／金水果 +3', '連切 3 次獎勵 +2'],
+  },
+  'stack-tower': {
+    goal: '把方塊一層層疊高，對準中心得分最高！',
+    controlTitle: '搖桿移動＋放下方塊',
+    controlText: '搖桿移動頭上吊著的方塊，按「放下方塊」疊上去。',
+    steps: [
+      { icon: 'move', title: '移動對準', text: '地上有半透明預覽影，變綠色就是對準中心了。' },
+      { icon: 'action', title: '按鍵放下', text: '對準後按鍵放下方塊，疊穩了才有下一塊。' },
+      { icon: 'warning', title: '歪太多會掉', text: '偏離中心太多方塊會掉下去沒分，塔也會晃。' },
+    ],
+    scoreTips: ['PERFECT +3', '疊穩 +2／好險 +1', '方塊越疊越小'],
   },
 };
 

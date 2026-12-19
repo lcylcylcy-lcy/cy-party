@@ -289,5 +289,43 @@ export function MinigameCoverArt({ minigameId, className = 'w-14 h-14' }: Miniga
           <ellipse cx="32" cy="50" rx="12" ry="3.5" fill="none" stroke="#FFFFFF" strokeWidth="2" />
         </svg>
       );
+    case 'pin-pull':
+      return (
+        <svg viewBox="0 0 64 64" className={className}>
+          <rect x="4" y="4" width="56" height="56" rx="16" fill="#7C3AED" />
+          <rect x="20" y="12" width="24" height="34" rx="4" fill="#BDEBFF" opacity="0.85" stroke="#FFFFFF" strokeWidth="2.5" />
+          <path d="M24 42l8-12 8 12z" fill="#FFC21F" />
+          <line x1="8" y1="24" x2="30" y2="24" stroke="#E2E8F0" strokeWidth="4" strokeLinecap="round" />
+          <circle cx="10" cy="24" r="5" fill="none" stroke="#FF2E54" strokeWidth="3.5" />
+          <line x1="34" y1="36" x2="54" y2="36" stroke="#E2E8F0" strokeWidth="4" strokeLinecap="round" />
+          <circle cx="54" cy="36" r="5" fill="none" stroke="#FF2E54" strokeWidth="3.5" />
+          <circle cx="18" cy="52" r="4" fill="#FFC21F" stroke="#FFFFFF" strokeWidth="2" />
+          <circle cx="46" cy="52" r="4" fill="#FF4D8D" stroke="#FFFFFF" strokeWidth="2" />
+        </svg>
+      );
+    case 'fruit-slice':
+      return (
+        <svg viewBox="0 0 64 64" className={className}>
+          <rect x="4" y="4" width="56" height="56" rx="16" fill="#FF8A3D" />
+          <path d="M14 44a18 18 0 0 1 36 0z" fill="#22C55E" stroke="#FFFFFF" strokeWidth="2.5" />
+          <path d="M19 44a13 13 0 0 1 26 0z" fill="#FF2E54" />
+          <circle cx="27" cy="38" r="1.8" fill="#1E293B" />
+          <circle cx="37" cy="38" r="1.8" fill="#1E293B" />
+          <path d="M12 14l34 22" stroke="#FFFFFF" strokeWidth="4" strokeLinecap="round" />
+          <path d="M42 12l6 6-4 4-6-6z" fill="#3A4356" />
+          <circle cx="50" cy="48" r="5" fill="#FFC21F" stroke="#FFFFFF" strokeWidth="2" />
+        </svg>
+      );
+    case 'stack-tower':
+      return (
+        <svg viewBox="0 0 64 64" className={className}>
+          <rect x="4" y="4" width="56" height="56" rx="16" fill="#00C2FF" />
+          <rect x="16" y="46" width="32" height="9" rx="3" fill="#FF2E54" stroke="#FFFFFF" strokeWidth="2.5" />
+          <rect x="19" y="36" width="26" height="9" rx="3" fill="#FFC21F" stroke="#FFFFFF" strokeWidth="2.5" />
+          <rect x="22" y="26" width="20" height="9" rx="3" fill="#22C55E" stroke="#FFFFFF" strokeWidth="2.5" />
+          <rect x="25" y="12" width="14" height="9" rx="3" fill="#A855F7" stroke="#FFFFFF" strokeWidth="2.5" />
+          <line x1="32" y1="4" x2="32" y2="12" stroke="#FFFFFF" strokeWidth="2.5" strokeDasharray="3 3" />
+        </svg>
+      );
   }
 }
