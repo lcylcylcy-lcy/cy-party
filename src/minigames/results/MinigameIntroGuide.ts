@@ -253,7 +253,7 @@ export const MINIGAME_INTRO_GUIDES: Record<PlayableMinigameId, MinigameIntroGuid
     controlTitle: '手指滑動揮刀',
     controlText: '手指在畫面上快速滑動就是揮刀，刀光劃過水果就切成兩半。',
     steps: [
-      { icon: 'move', title: '水果拋上來', text: '每人一個自己的切水果畫面，水果從下方拋起再落下。' },
+      { icon: 'move', title: '水果拋上來', text: '只看自己的切水果大畫面，其他人只顯示切了幾顆；水果從下方拋起再落下。' },
       { icon: 'action', title: '滑過去切', text: '刀要劃過水果才切得開，慢慢碰到不算。' },
       { icon: 'warning', title: '黑色是炸彈', text: '炸彈切到 -2 分暈眩，看到就閃開不要切。' },
     ],
@@ -272,12 +272,12 @@ export const MINIGAME_INTRO_GUIDES: Record<PlayableMinigameId, MinigameIntroGuid
   },
   'dubai-qmochi': {
     goal: '一步一步製作杜拜巧克力Q餅，做越多顆、越完美分越高！',
-    controlTitle: '搖桿手勢＋按鍵時機',
-    controlText: '每一步操作不同，看製作台上方的步驟提示跟著做。',
+    controlTitle: '全觸控手勢製作',
+    controlText: '只看自己的製作台大畫面，其他人只顯示進度；每一步看上方提示用手指做。',
     steps: [
-      { icon: 'move', title: '拌餡揉麵', text: '搖桿轉圈拌開心果餡，再左右來回搓揉麵團。' },
-      { icon: 'target', title: '包餡裹醬', text: '封口指針停在綠區按鍵；裹巧克力時搖桿下壓浸醬，厚度到甜區往上拉。' },
-      { icon: 'sparkle', title: '撒料完成', text: '連按按鍵撒開心果碎，完成一顆立刻做下一顆。' },
+      { icon: 'move', title: '拌餡揉麵', text: '手指在畫面上轉圈拌開心果餡，再左右來回搓揉麵團。' },
+      { icon: 'target', title: '包餡裹醬', text: '封口指針跑到綠區時點一下畫面；裹巧克力時手指往下拖浸醬，厚度到甜區往上拉起。' },
+      { icon: 'sparkle', title: '撒料完成', text: '連點畫面撒開心果碎，完成一顆立刻做下一顆。' },
     ],
     scoreTips: ['每步完成 +2', '封口／裹醬完美 +3', '完美工藝額外 +2'],
   },
