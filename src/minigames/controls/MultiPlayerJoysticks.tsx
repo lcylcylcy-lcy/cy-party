@@ -454,9 +454,13 @@ export function MultiPlayerJoysticks({
 export function MultiPlayerSwipeLayer({
   humanPlayers,
   onInputChange,
+  tapAction = false,
 }: {
   humanPlayers: MinigameParticipant[];
   onInputChange: (playerId: string, input: MinigameControlInput) => void;
+  /** Touch-maker games: every finger-down also counts as an action press
+   *  (tap to seal / rapid-tap sprinkle), synced online like a button. */
+  tapAction?: boolean;
 }) {
   const pointersRef = useRef<Map<number, string>>(new Map());
   const actionCountsRef = useRef<Map<string, number>>(new Map());
@@ -504,7 +508,15 @@ export function MultiPlayerSwipeLayer({
       }
       raf = requestAnimationFrame(loop);
     };
-    const down = (e: KeyboardEvent) => keysRef.current.add(e.code);
+    const down = (e: KeyboardEvent) => {
+      if (tapAction && (e.code === 'Space' || e.code === 'Enter') && !e.repeat) {
+        e.preventDefault();
+        actionCountsRef.current.set(pid, (actionCountsRef.current.get(pid) ?? 0) + 1);
+        emit(pid, keyPointRef.current.x, keyPointRef.current.y);
+        return;
+      }
+      keysRef.current.add(e.code);
+    };
     const up = (e: KeyboardEvent) => keysRef.current.delete(e.code);
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
@@ -525,11 +537,17 @@ export function MultiPlayerSwipeLayer({
   return (
     <div
       className="fixed inset-0 z-10 touch-none select-none pointer-events-auto"
-      aria-label="滑動揮刀區"
+      aria-label={tapAction ? '觸控製作區' : '滑動揮刀區'}
       onPointerDown={(e) => {
         e.preventDefault();
         const player = playerForX(e.clientX);
         if (!player) return;
+        if (tapAction) {
+          actionCountsRef.current.set(
+            player.playerId,
+            (actionCountsRef.current.get(player.playerId) ?? 0) + 1,
+          );
+        }
         pointersRef.current.set(e.pointerId, player.playerId);
         e.currentTarget.setPointerCapture(e.pointerId);
         const ndc = toNdc(e);
