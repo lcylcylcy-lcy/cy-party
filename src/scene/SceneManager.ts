@@ -1,6 +1,7 @@
 import type { CharacterAnimationId, GameSettings, ScreenId } from '../core/types';
 import type { PlayerConfig, PlayerCosmetics } from '../players/types';
 import { PartyStageScene } from './PartyStageScene';
+import type { RoomInteractionKind, RoomPick } from './OnlineRoomScene';
 
 export class SceneManager {
   private stage: PartyStageScene | null = null;
@@ -48,6 +49,14 @@ export class SceneManager {
 
   setOnlineRoomPlayers(players: PlayerConfig[], readySlots: boolean[] = []): void {
     this.stage?.setOnlineRoomPlayers(players, readySlots);
+  }
+
+  playOnlineRoomInteraction(slot: number, kind: RoomInteractionKind, targetSlot?: number): void {
+    this.stage?.playOnlineRoomInteraction(slot, kind, targetSlot);
+  }
+
+  pickOnlineRoom(clientX: number, clientY: number): RoomPick | null {
+    return this.stage?.pickOnlineRoom(clientX, clientY) ?? null;
   }
 
   setOnSelectLobbyPlayer(cb: ((slotIndex: number) => void) | null): void {

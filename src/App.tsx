@@ -84,6 +84,7 @@ import {
   OnlineChatDanmaku,
   type ChatDanmakuItem,
 } from './ui/OnlineChatDanmaku';
+import type { RoomInteractionKind } from './scene/OnlineRoomScene';
 
 export default function App() {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
@@ -171,6 +172,9 @@ export default function App() {
   const chatSeenIdsRef = useRef<Set<string>>(new Set());
   const chatLastSentAtRef = useRef(0);
   const chatLastBySlotRef = useRef<Map<number, number>>(new Map());
+  const roomInteractSeenRef = useRef<Set<string>>(new Set());
+  const roomInteractLastRef = useRef(0);
+  const roomInteractLastBySlotRef = useRef<Map<number, number>>(new Map());
   const onlineSessionRef = useRef<OnlineSession | null>(null);
   const onlineRef = useRef<{
     role: 'host' | 'guest';
@@ -2830,6 +2834,11 @@ export default function App() {
     window.setTimeout(() => {
       setChatDanmaku((prev) => prev.filter((d) => d.id !== item.id));
     }, durationSec * 1000 + 300);
+    // Danmaku linkage: keywords make the sender's seated character react.
+    if (onlineRef.current && !onlineRef.current.started) {
+      const kind = chatRoomInteraction(item.text);
+      if (kind) playRoomInteraction(`chat-${item.id}`, item.slot, kind);
+    }
   };
 
   const onlineChatIdentity = (slot: number): { name: string; colorHex: string } => {
@@ -2841,6 +2850,50 @@ export default function App() {
       name: cfg?.name ?? `P${slot + 1}`,
       colorHex: cfg?.colorHex ?? '#FF2E54',
     };
+  };
+
+
+  const ROOM_INTERACTION_KINDS: RoomInteractionKind[] = [
+    'wave', 'dance', 'spin', 'pillow', 'heart', 'lamp', 'plant', 'table', 'window', 'sofa',
+  ];
+
+  const playRoomInteraction = (
+    id: string, slot: number, kind: RoomInteractionKind, targetSlot?: number,
+  ) => {
+    if (roomInteractSeenRef.current.has(id)) return;
+    roomInteractSeenRef.current.add(id);
+    if (roomInteractSeenRef.current.size > 200) {
+      roomInteractSeenRef.current = new Set([...roomInteractSeenRef.current].slice(-100));
+    }
+    sceneManagerRef.current?.playOnlineRoomInteraction(slot, kind, targetSlot);
+    audioManager.play(kind === 'pillow' ? 'confirm' : 'tap');
+  };
+
+  const sendRoomInteraction = (kind: RoomInteractionKind, targetSlot?: number) => {
+    const online = onlineRef.current;
+    const session = onlineSessionRef.current;
+    if (!online || !session || online.started || online.mySlot < 0) return;
+    const now = Date.now();
+    if (now - roomInteractLastRef.current < 350) return;
+    roomInteractLastRef.current = now;
+    const id = `room-${online.mySlot}-${now}-${Math.random().toString(36).slice(2, 7)}`;
+    playRoomInteraction(id, online.mySlot, kind, targetSlot);
+    if (online.role === 'host') {
+      session.broadcast({ type: 'room-interact', id, slot: 0, kind, targetSlot });
+    } else {
+      session.sendToHost({ type: 'room-interact', id, kind, targetSlot });
+    }
+  };
+
+  const chatRoomInteraction = (text: string): RoomInteractionKind | null => {
+    if (/跳舞|舞|dance/i.test(text)) return 'dance';
+    if (/枕頭|丟/.test(text)) return 'pillow';
+    if (/愛心|喜歡|❤|♥/.test(text)) return 'heart';
+    if (/轉圈|旋轉/.test(text)) return 'spin';
+    if (/揮手|哈囉|你好|hi|hello/i.test(text)) return 'wave';
+    if (/哈哈|666|好厲害|衝啊/.test(text)) return 'dance';
+    if (/哭哭|等等我/.test(text)) return 'wave';
+    return null;
   };
 
   const sendOnlineChat = (rawText: string) => {
@@ -2931,6 +2984,18 @@ export default function App() {
           idx === slot ? Boolean(msg.ready) : r,
         );
         broadcastLobby();
+      } else if (msg.type === 'room-interact') {
+        const slot = onlinePeerSlotRef.current.get(peerId);
+        if (slot === undefined || online.started) return;
+        const kind = msg.kind as RoomInteractionKind;
+        if (!ROOM_INTERACTION_KINDS.includes(kind)) return;
+        const now = Date.now();
+        if (now - (roomInteractLastBySlotRef.current.get(slot) ?? 0) < 300) return;
+        roomInteractLastBySlotRef.current.set(slot, now);
+        const id = String(msg.id ?? `room-${slot}-${now}`);
+        const targetSlot = typeof msg.targetSlot === 'number' ? msg.targetSlot : undefined;
+        playRoomInteraction(id, slot, kind, targetSlot);
+        onlineSessionRef.current?.broadcast({ type: 'room-interact', id, slot, kind, targetSlot });
       } else if (msg.type === 'chat') {
         const slot = onlinePeerSlotRef.current.get(peerId);
         if (slot === undefined) return;
@@ -2965,6 +3030,16 @@ export default function App() {
           readySlots: (msg.readySlots as boolean[] | undefined) ?? [],
           boardId: (msg.boardId as string | undefined) ?? 'sunny-candy-island',
         });
+        break;
+      }
+      case 'room-interact': {
+        const kind = msg.kind as RoomInteractionKind;
+        if (ROOM_INTERACTION_KINDS.includes(kind) && typeof msg.slot === 'number') {
+          playRoomInteraction(
+            String(msg.id ?? `room-${msg.slot}-${Date.now()}`), msg.slot, kind,
+            typeof msg.targetSlot === 'number' ? msg.targetSlot : undefined,
+          );
+        }
         break;
       }
       case 'chat':
@@ -3142,6 +3217,7 @@ export default function App() {
     onlineLobbyReadyRef.current = [true];
     setChatDanmaku([]);
     chatSeenIdsRef.current = new Set();
+    roomInteractSeenRef.current = new Set();
     setOnlineLobby(null);
   };
 
@@ -3335,7 +3411,15 @@ export default function App() {
     screen === 'settings';
 
   return (
-    <div className="relative w-full h-dvh overflow-hidden bg-[#5BB7FF]">
+    <div
+      className="relative w-full h-dvh overflow-hidden bg-[#5BB7FF]"
+      onPointerDown={(e) => {
+        if (screen !== 'online' || !onlineLobby || onlineRef.current?.started) return;
+        if ((e.target as HTMLElement).closest('button,input,textarea,select,a')) return;
+        const pick = sceneManagerRef.current?.pickOnlineRoom(e.clientX, e.clientY);
+        if (pick) sendRoomInteraction(pick.kind, pick.targetSlot);
+      }}
+    >
       {/* Isolated 3D WebGL Canvas Mount */}
       <div ref={canvasMountRef} className="absolute inset-0 z-0" />
 
@@ -3655,6 +3739,7 @@ export default function App() {
                       onUpdateMyConfig={updateMyOnlineLobbyConfig}
                       onSelectBoard={selectOnlineBoard}
                       onKick={kickOnlinePlayer}
+                      onInteract={(kind) => sendRoomInteraction(kind)}
                       onLeave={() => leaveOnlineRoom()}
                       onBack={() => handleNavigate('main-menu')}
                     />

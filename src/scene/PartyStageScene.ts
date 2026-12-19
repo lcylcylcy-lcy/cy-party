@@ -10,7 +10,7 @@ import { performanceManager } from '../performance/PerformanceManager';
 import type { PlayerConfig, PlayerCosmetics } from '../players/types';
 import { ParticleManager } from '../visual/ParticleManager';
 import { createPartyEnvironment, type PartyEnvironmentHandles } from './PartyEnvironment';
-import { OnlineRoomScene } from './OnlineRoomScene';
+import { OnlineRoomScene, type RoomInteractionKind, type RoomPick } from './OnlineRoomScene';
 
 import type { ScreenId } from '../core/types';
 
@@ -328,8 +328,8 @@ export class PartyStageScene {
         this.desiredTarget.set(0, -0.55, -0.3);
         this.desiredCamPos.set(0, 1.9, 9.6);
       } else {
-        this.desiredTarget.set(1.45, -0.05, -0.3);
-        this.desiredCamPos.set(1.45, 1.45, 7.9);
+        this.desiredTarget.set(0, -0.12, -0.3);
+        this.desiredCamPos.set(0, 1.5, 7.55);
       }
     } else if (this.currentScreen === 'wardrobe') {
       if (isNarrowMobile) {
@@ -380,6 +380,20 @@ export class PartyStageScene {
   /** Online lobby room: seated players in slot order (cosmetics synced). */
   setOnlineRoomPlayers(players: PlayerConfig[], readySlots: boolean[] = []): void {
     this.onlineRoom.setPlayers(players, readySlots);
+  }
+
+  playOnlineRoomInteraction(slot: number, kind: RoomInteractionKind, targetSlot?: number): void {
+    this.onlineRoom.playInteraction(slot, kind, targetSlot);
+  }
+
+  pickOnlineRoom(clientX: number, clientY: number): RoomPick | null {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    const ndc = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    return this.onlineRoom.pick(this.camera, ndc);
   }
 
   setScreen(screen: ScreenId): void {

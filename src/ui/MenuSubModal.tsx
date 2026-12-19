@@ -176,7 +176,7 @@ export function MenuSubModal({
     <div
       className={`pointer-events-auto fixed z-20 left-[max(0.5rem,env(safe-area-inset-left))] right-[max(0.5rem,env(safe-area-inset-right))] bottom-[max(0.5rem,env(safe-area-inset-bottom))] mx-auto w-auto max-w-[480px] max-h-[72dvh] flex flex-col animate-pop-in landscape:inset-x-auto landscape:right-[max(0.75rem,env(safe-area-inset-right))] landscape:top-[max(0.5rem,env(safe-area-inset-top))] landscape:bottom-[max(0.5rem,env(safe-area-inset-bottom))] landscape:mx-0 landscape:max-h-none ${
         screen === 'settings'
-          ? 'landscape:w-[min(620px,74vw)]'
+          ? 'landscape:w-[min(648px,calc(100vw-1.25rem))] landscape:max-w-[calc(100vw-1.25rem)]'
           : screen === 'records'
             ? 'landscape:w-[min(440px,54vw)]'
             : 'landscape:w-[min(400px,48vw)]'
@@ -210,7 +210,7 @@ export function MenuSubModal({
         </div>
 
         <div
-          className={`space-y-3 landscape:space-y-2.5 overflow-y-auto overscroll-contain no-scrollbar pr-1 -mr-1 flex-1 min-h-0 ${
+          className={`space-y-3 landscape:space-y-2.5 overflow-y-auto overscroll-contain no-scrollbar flex-1 min-h-0 min-w-0 ${
             screen === 'settings' || screen === 'records' ? 'landscape:overflow-hidden' : ''
           }`}
         >
@@ -474,9 +474,9 @@ export function MenuSubModal({
           )}
 
           {screen === 'settings' && (
-            <div className="grid landscape:grid-cols-[1fr_1.15fr] gap-3 landscape:gap-3 items-start">
+            <div className="grid landscape:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] gap-3 landscape:gap-2.5 min-w-0 items-start">
               {/* Audio */}
-              <div>
+              <div className="min-w-0">
                 <h3 className="app-section-label mb-1.5">音訊</h3>
                 <div className="app-group" style={{ background: 'rgba(255,255,255,0.5)' }}>
                   {/* Master Volume */}
@@ -584,14 +584,14 @@ export function MenuSubModal({
                 </div>
               </div>
 
-              <div className="space-y-3 landscape:space-y-2.5">
+              <div className="space-y-3 landscape:space-y-2.5 min-w-0">
                 {/* Graphics */}
                 <div>
                   <h3 className="app-section-label mb-1.5">畫面</h3>
                   <div className="app-group" style={{ background: 'rgba(255,255,255,0.5)' }}>
                     {/* 3D Quality (Low / Medium / High) */}
                     <div className="app-row" style={{ minHeight: 42 }}>
-                      <span className="flex items-center gap-1.5 w-[92px] shrink-0">
+                      <span className="flex items-center gap-1.5 w-[78px] landscape:w-[74px] shrink-0">
                         <GearSettingsIcon3D className="w-[18px] h-[18px] shrink-0" />
                         <span className="text-[13px] font-extrabold text-[#172554] whitespace-nowrap">3D 畫質</span>
                       </span>
@@ -615,7 +615,7 @@ export function MenuSubModal({
 
                     {/* Effects Quality (Low / Medium / High) */}
                     <div className="app-row" style={{ minHeight: 42 }}>
-                      <span className="flex items-center gap-1.5 w-[92px] shrink-0">
+                      <span className="flex items-center gap-1.5 w-[78px] landscape:w-[74px] shrink-0">
                         <SparkleMagicIcon3D className="w-[18px] h-[18px] shrink-0" />
                         <span className="text-[13px] font-extrabold text-[#172554] whitespace-nowrap">特效品質</span>
                       </span>
@@ -639,7 +639,7 @@ export function MenuSubModal({
 
                     {/* Camera Shake */}
                     <div className="app-row" style={{ minHeight: 42 }}>
-                      <span className="flex items-center gap-1.5 w-[92px] shrink-0">
+                      <span className="flex items-center gap-1.5 w-[78px] landscape:w-[74px] shrink-0">
                         <CameraModeIcon3D className="w-[18px] h-[18px] shrink-0" />
                         <span className="text-[13px] font-extrabold text-[#172554] whitespace-nowrap">鏡頭晃動</span>
                       </span>
@@ -666,7 +666,7 @@ export function MenuSubModal({
                 {/* Display & Controls */}
                 <div>
                   <h3 className="app-section-label mb-1.5">顯示與操作</h3>
-                  <div className="flex gap-1.5">
+                  <div className="flex gap-1.5 min-w-0">
                     {(
                       [
                         { label: '舞台旋轉', checked: settings.autoRotateStage, toggle: () => onUpdateSettings({ ...settings, autoRotateStage: !settings.autoRotateStage }), onClass: 'bg-[#1689FF] text-white shadow-[0_4px_14px_rgba(22,137,255,0.35)]' },
