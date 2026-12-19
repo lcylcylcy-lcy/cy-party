@@ -243,10 +243,12 @@ function PlayerControlPod({
       }}
       className={`pointer-events-auto relative ${stickOuterSize} rounded-full flex items-center justify-center touch-none cursor-grab active:cursor-grabbing`}
       style={{
-        background: 'radial-gradient(circle at 32% 28%, rgba(255,255,255,0.97) 0%, rgba(226,234,246,0.92) 100%)',
+        background: 'radial-gradient(circle at 32% 28%, rgba(255,255,255,0.5) 0%, rgba(255,255,255,0.18) 100%)',
+        backdropFilter: 'blur(10px) saturate(1.6)',
+        WebkitBackdropFilter: 'blur(10px) saturate(1.6)',
         boxShadow:
           '0 14px 28px rgba(15,23,42,0.22), inset 0 2px 3px rgba(255,255,255,0.95), inset 0 -4px 10px rgba(148,163,184,0.32)',
-        border: `1.5px solid rgba(255,255,255,0.9)`,
+        border: `2px solid ${player.colorHex}B3`,
       }}
       aria-label={`${player.name} 搖桿`}
     >
@@ -254,7 +256,7 @@ function PlayerControlPod({
       <div
         className={`${stickInnerWell} rounded-full pointer-events-none relative`}
         style={{
-          background: 'radial-gradient(circle at 50% 60%, rgba(255,255,255,0.85) 0%, rgba(203,213,225,0.55) 100%)',
+          background: 'radial-gradient(circle at 50% 60%, rgba(255,255,255,0.35) 0%, rgba(255,255,255,0.08) 100%)',
           boxShadow: 'inset 0 2px 6px rgba(15,23,42,0.12)',
         }}
       >
@@ -268,7 +270,7 @@ function PlayerControlPod({
       <div
         className={`absolute ${stickCapSize} rounded-full pointer-events-none transition-transform duration-75 flex items-center justify-center`}
         style={{
-          background: `radial-gradient(circle at 32% 28%, #ffffff 0%, ${player.colorHex} 46%, ${player.colorHex} 100%)`,
+          background: `radial-gradient(circle at 32% 28%, rgba(255,255,255,0.95) 0%, ${player.colorHex}D9 52%, ${player.colorHex}B3 100%)`,
           boxShadow:
             '0 8px 16px rgba(15,23,42,0.28), 0 2px 4px rgba(15,23,42,0.16), inset 0 2px 2px rgba(255,255,255,0.75)',
           border: '2px solid rgba(255,255,255,0.92)',
@@ -296,7 +298,10 @@ function PlayerControlPod({
         triggerAction();
       }}
       style={{
-        background: `linear-gradient(180deg, #ffffff 0%, ${player.colorHex} 14%, ${player.colorHex} 100%)`,
+        background: `linear-gradient(180deg, rgba(255,255,255,0.55) 0%, ${player.colorHex}CC 45%, ${player.colorHex}B3 100%)`,
+        backdropFilter: 'blur(10px) saturate(1.6)',
+        WebkitBackdropFilter: 'blur(10px) saturate(1.6)',
+        borderColor: `${player.colorHex}E6`,
         boxShadow: actionPressed
           ? '0 2px 8px rgba(15,23,42,0.26), inset 0 2px 4px rgba(0,0,0,0.2)'
           : '0 10px 22px rgba(15,23,42,0.26), 0 3px 0 rgba(15,23,42,0.22), inset 0 2px 2px rgba(255,255,255,0.55)',

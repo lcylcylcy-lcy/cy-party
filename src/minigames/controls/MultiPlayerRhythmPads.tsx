@@ -99,7 +99,7 @@ function PlayerRhythmCluster({
                   fireLane(pad.lane);
                 }}
                 style={{
-                  backgroundColor: pad.bg,
+                  backgroundColor: `${pad.bg}B3`, backdropFilter: 'blur(8px) saturate(1.6)', WebkitBackdropFilter: 'blur(8px) saturate(1.6)',
                   boxShadow: isPressed
                     ? `0 1px 0 ${pad.border}, inset 0 2px 3px rgba(0,0,0,0.18)`
                     : `0 4px 0 ${pad.border}, 0 8px 16px rgba(15,23,42,0.15), inset 0 1.5px 0 rgba(255,255,255,0.45)`,
@@ -157,7 +157,7 @@ function PlayerRhythmCluster({
                 fireLane(pad.lane);
               }}
               style={{
-                backgroundColor: pad.bg,
+                backgroundColor: `${pad.bg}B3`, backdropFilter: 'blur(8px) saturate(1.6)', WebkitBackdropFilter: 'blur(8px) saturate(1.6)',
                 boxShadow: isPressed
                   ? `0 1px 0 ${pad.border}`
                   : `0 3px 0 ${pad.border}, inset 0 1px 0 rgba(255,255,255,0.42)`,
