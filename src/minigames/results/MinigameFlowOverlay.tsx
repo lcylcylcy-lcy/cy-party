@@ -261,7 +261,7 @@ export function MinigameFlowOverlay({
     const integratedIds =
       phase === 'playing' &&
       humanPlayers.length > 1 &&
-      (minigame.controlKind === 'joystick-action' || minigame.controlKind === 'joystick-only' || minigame.controlKind === 'rhythm-pads' || minigame.controlKind === 'button-only')
+      (minigame.controlKind === 'joystick-action' || minigame.controlKind === 'joystick-only' || minigame.controlKind === 'rhythm-pads' || minigame.controlKind === 'button-only' || minigame.controlKind === 'axis-buttons')
         ? new Set(humanPlayers.map((p) => p.playerId))
         : new Set<string>();
     const standaloneBadgePlayers = participants.filter((p) => !integratedIds.has(p.playerId));
@@ -332,13 +332,20 @@ export function MinigameFlowOverlay({
             {(minigame.controlKind === 'joystick-action'
               || minigame.controlKind === 'joystick-only'
               || minigame.controlKind === 'button-only'
+              || minigame.controlKind === 'axis-buttons'
              ) && (
               <MultiPlayerJoysticks
                 humanPlayers={humanPlayers}
                 actionLabel={minigame.actionLabel ?? getActionLabel(minigame.id)}
                 scoreByPlayerId={scoreByPlayerId}
                 onInputChange={onJoystickInput}
-                mode={minigame.controlKind === 'button-only' ? 'button' : minigame.controlKind === 'joystick-only' ? 'joystick-only' : 'joystick'}
+                mode={minigame.controlKind === 'button-only' ? 'button' : minigame.controlKind === 'joystick-only' ? 'joystick-only' : minigame.controlKind === 'axis-buttons' ? 'axis' : 'joystick'}
+                axisByPlayerId={minigame.controlKind === 'axis-buttons'
+                  ? Object.fromEntries(participants.map((p) => {
+                      const mates = participants.filter((q) => q.teamIndex === p.teamIndex);
+                      return [p.playerId, mates.findIndex((q) => q.playerId === p.playerId) === 0 ? 'h' : 'v'];
+                    }))
+                  : undefined}
               />
             )}
             {(minigame.controlKind === 'swipe-touch'

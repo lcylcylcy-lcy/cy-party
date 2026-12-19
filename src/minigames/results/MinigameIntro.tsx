@@ -135,6 +135,30 @@ function JoystickDiagram({ minigame }: { minigame: MinigameDefinition }) {
   );
 }
 
+function AxisButtonsDiagram({ minigame }: { minigame: MinigameDefinition }) {
+  const chip = (glyph: string) => (
+    <span
+      className="w-10 h-10 landscape:w-8 landscape:h-8 rounded-full text-white font-display text-base landscape:text-sm font-black shadow-md border-2 border-white flex items-center justify-center"
+      style={{ background: `linear-gradient(180deg, ${minigame.accentHex}, ${minigame.secondaryHex})` }}
+    >
+      {glyph}
+    </span>
+  );
+  return (
+    <div className="flex items-center justify-center gap-3 landscape:gap-2" aria-hidden="true">
+      <div className="text-center">
+        <div className="flex gap-1.5 justify-center">{chip('◀')}{chip('▶')}</div>
+        <div className="mt-1 text-[11px] landscape:text-[10px] font-extrabold text-[rgba(23,37,84,0.62)]">一位隊友只有左右</div>
+      </div>
+      <span className="font-display text-xl font-black text-[rgba(23,37,84,0.25)]">＋</span>
+      <div className="text-center">
+        <div className="flex gap-1.5 justify-center">{chip('▲')}{chip('▼')}</div>
+        <div className="mt-1 text-[11px] landscape:text-[10px] font-extrabold text-[rgba(23,37,84,0.62)]">另一位只有上下</div>
+      </div>
+    </div>
+  );
+}
+
 function TouchDiagram({ minigame }: { minigame: MinigameDefinition }) {
   const gestures = minigame.controlKind === 'touch-maker'
     ? ['🌀 轉圈', '↔️ 搓揉', '👆 點按', '↕️ 上下拖']
@@ -233,6 +257,8 @@ function ControlDiagram({
           <RhythmDiagram />
         ) : minigame.controlKind === 'card-tap' ? (
           <CardDiagram />
+        ) : minigame.controlKind === 'axis-buttons' ? (
+          <AxisButtonsDiagram minigame={minigame} />
         ) : minigame.controlKind === 'swipe-touch' || minigame.controlKind === 'touch-maker' ? (
           <TouchDiagram minigame={minigame} />
         ) : (
