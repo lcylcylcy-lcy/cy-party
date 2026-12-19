@@ -290,6 +290,24 @@
   animation: popIn 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+/* Online chat danmaku: floats right-to-left across the top of the screen.
+   Duration is set inline per message (longer text = slower). */
+@keyframes danmakuFly {
+  from {
+    transform: translateX(100vw);
+  }
+  to {
+    transform: translateX(-110%);
+  }
+}
+
+.danmaku-item {
+  animation-name: danmakuFly;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+  will-change: transform;
+}
+
 /* Final ranking reveal: rows enter last-place-first, champion last.
    Delay is set inline per row; buttons are outside the animated rows
    and stay clickable throughout. */
@@ -353,5 +371,8 @@
   .animate-champion-glow {
     opacity: 1;
     animation-delay: 0ms !important;
+  }
+  .danmaku-item {
+    animation-duration: 9s !important;
   }
 }
