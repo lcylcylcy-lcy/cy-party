@@ -17,7 +17,6 @@ import { createTeamSoccerScene } from '../team/TeamSoccerScene';
 import { createTeamCarryScene } from '../team/TeamCarryScene';
 import { createKingHuntScene } from '../team/KingHuntScene';
 import { createKingStompScene } from '../team/KingStompScene';
-import { createPinPullScene } from '../ads/PinPullScene';
 import { createFruitSliceScene } from '../ads/FruitSliceScene';
 import { createStackTowerScene } from '../ads/StackTowerScene';
 
@@ -396,26 +395,6 @@ const REGISTRY: RegisteredMinigame[] = [
   },
   {
     definition: {
-      id: 'pin-pull',
-      name: '拉針救寶',
-      category: 'all-vs-all',
-      categoryLabel: '全員搶分',
-      minPlayers: 1,
-      maxPlayers: 4,
-      durationSeconds: 50,
-      controlKind: 'swipe-touch',
-      shortControlHint: '手指劃過針就拔 · 水滅岩漿拆炸彈 · 全部清完才進下一輪',
-      actionLabel: '劃針',
-      previewTag: '剖面拔栓',
-      selectionWeight: 1.15,
-      accentHex: '#7C3AED',
-      secondaryHex: '#FF2E54',
-      badgeText: '寶石 +3',
-    },
-    createScene: createPinPullScene,
-  },
-  {
-    definition: {
       id: 'fruit-slice',
       name: '切水果大亂鬥',
       category: 'all-vs-all',
@@ -444,7 +423,7 @@ const REGISTRY: RegisteredMinigame[] = [
       maxPlayers: 4,
       durationSeconds: 30,
       controlKind: 'button-only',
-      shortControlHint: '方塊左右擺動抓時機按按鈕放下 · 鏡頭跟著塔往上',
+      shortControlHint: '只看自己的塔 · 方塊左右擺抓時機放下 · 鏡頭跟著往上',
       actionLabel: '放下方塊',
       previewTag: '疊疊樂',
       selectionWeight: 1.15,
@@ -466,8 +445,9 @@ export class MinigameRegistry {
   }
 
   static getEntry(id: MinigameId): RegisteredMinigame | undefined {
-    // 'spin-platform' 已移除（與躲避障礙重複）；舊存檔若待打該場，改打躲避障礙。
-    const effectiveId = id === 'spin-platform' ? 'obstacle-dodge' : id;
+    // 已移除的遊戲（spin-platform / pin-pull）：舊存檔若待打該場，改打替代遊戲。
+    const effectiveId = id === 'spin-platform' ? 'obstacle-dodge'
+      : id === 'pin-pull' ? 'fruit-slice' : id;
     return REGISTRY.find((r) => r.definition.id === effectiveId);
   }
 
