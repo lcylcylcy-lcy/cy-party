@@ -124,7 +124,7 @@ export function BoardHud({
       {/* Compact Single-Row Top Bar (zero pill clutter) */}
       <header className="flex flex-wrap landscape:flex-nowrap items-center justify-between gap-2 landscape:gap-1.5">
         <div className="pointer-events-auto flex items-center gap-1.5 relative shrink-0">
-          <div className="game-title-banner rounded-2xl px-3 landscape:px-2.5 py-1.5 min-h-[44px] flex items-center gap-1.5 text-white shrink-0">
+          <div className="game-title-banner rounded-full px-3.5 landscape:px-3 py-1.5 min-h-[44px] flex items-center gap-1.5 text-white shrink-0">
             <span className="font-display text-sm font-extrabold tabular-nums whitespace-nowrap">
               {match.currentRound}/{match.totalRounds} 輪
             </span>
@@ -133,7 +133,7 @@ export function BoardHud({
           <button
             type="button"
             onClick={() => setStarHintOpen((prev) => !prev)}
-            className="game-panel min-h-[44px] min-w-[44px] px-3 landscape:px-2.5 py-1.5 rounded-2xl flex items-center justify-center gap-1.5 text-sm font-extrabold text-[#422006] cursor-pointer shrink-0"
+            className="app-glass-chip app-selectable min-h-[44px] min-w-[44px] px-3 landscape:px-2.5 py-1.5 rounded-full flex items-center justify-center gap-1.5 text-sm font-extrabold text-[#422006] cursor-pointer shrink-0"
             aria-label={`星星商店：${starTileName}，${starPrice} 金幣`}
           >
             <StarIcon3D className="w-4 h-4 shrink-0" />
@@ -141,7 +141,7 @@ export function BoardHud({
           </button>
 
           {starHintOpen && (
-            <div className="absolute top-[calc(100%+0.5rem)] left-0 game-panel rounded-2xl px-3 py-2 text-[13px] font-extrabold text-[#172554] whitespace-nowrap max-w-[calc(100vw-1.5rem)] landscape:max-w-[50vw] flex items-center gap-1.5 z-20">
+            <div className="absolute top-[calc(100%+0.5rem)] left-0 app-glass-chip animate-pop-in rounded-full pl-2.5 pr-3.5 py-2 text-[13px] font-extrabold text-[#172554] whitespace-nowrap max-w-[calc(100vw-1.5rem)] landscape:max-w-[50vw] flex items-center gap-1.5 z-20">
               <IslandMapIcon3D className="w-4 h-4 shrink-0" />
               <span className="truncate">{starTileName}</span>
             </div>
@@ -150,7 +150,7 @@ export function BoardHud({
 
         {/* Right: Clickable Player Standings + Menu */}
         <div className="pointer-events-auto flex flex-wrap landscape:flex-nowrap items-center justify-end gap-1.5 landscape:gap-1 flex-1 min-w-0">
-          <div className="order-3 sm:order-none basis-full sm:basis-auto game-panel min-h-[44px] px-1.5 landscape:px-1 py-1 rounded-2xl flex items-center justify-between sm:justify-start gap-1 landscape:gap-0.5 min-w-0">
+          <div className="order-3 sm:order-none basis-full sm:basis-auto app-glass-chip min-h-[44px] px-1 landscape:px-0.5 py-0.5 rounded-full flex items-center justify-between sm:justify-start gap-0.5 min-w-0">
             {match.players.map((p, idx) => {
               const active = idx === match.currentPlayerIndex;
               const rankInfo = rankEntryById.get(p.config.id);
@@ -168,17 +168,17 @@ export function BoardHud({
                     );
                   }}
                   aria-label={`查看 ${p.config.name} 詳細狀態（第 ${rankNum} 名）`}
-                  className={`flex items-center justify-center gap-1 landscape:gap-0.5 min-h-[44px] min-w-[44px] landscape:min-w-0 px-1.5 landscape:px-1 py-1 rounded-xl transition cursor-pointer ${
+                  className={`app-selectable flex items-center justify-center gap-1 landscape:gap-0.5 min-h-[44px] min-w-[44px] landscape:min-w-0 px-2 landscape:px-1.5 py-1 rounded-full cursor-pointer ${
                     isInspecting
-                      ? 'bg-amber-100/90 ring-2 ring-amber-400'
+                      ? 'bg-amber-100/90 ring-2 ring-inset ring-amber-400'
                       : active
-                        ? 'bg-sky-100/90 ring-2 ring-sky-400'
-                        : 'hover:bg-slate-100/80 opacity-90'
+                        ? 'bg-sky-100/90 ring-2 ring-inset ring-sky-400'
+                        : 'hover:bg-white/70 opacity-90'
                   }`}
                 >
                   <span
                     className={`text-[11px] font-black tabular-nums ${
-                      rankNum === 1 ? 'text-amber-600' : 'text-slate-500'
+                      rankNum === 1 ? 'text-amber-600' : 'text-[rgba(23,37,84,0.42)]'
                     }`}
                   >
                     {rankTag}
@@ -206,7 +206,7 @@ export function BoardHud({
               setSelectedProfileId(null);
               setQuickMenuOpen((prev) => !prev);
             }}
-            className="game-btn game-btn-cream min-h-[44px] min-w-[44px] rounded-2xl flex items-center justify-center cursor-pointer"
+            className="app-icon-btn min-h-[44px] min-w-[44px] cursor-pointer"
             aria-label="棋盤選單"
           >
             <GearSettingsIcon3D className="w-5 h-5" />
@@ -216,22 +216,20 @@ export function BoardHud({
 
       {/* Expandable Player Detail & Live Rankings Popover */}
       {focusedProfilePlayer && focusedRankEntry && (
-        <div className="pointer-events-auto self-end w-full max-w-sm landscape:max-w-[340px] game-panel animate-pop-in rounded-[26px] p-4 landscape:p-3 z-20 max-h-[68dvh] landscape:max-h-[calc(100dvh-10rem)] overflow-y-auto flex flex-col gap-2.5 landscape:gap-2">
-          <div className="flex items-center justify-between shrink-0">
-            <span className="font-display text-sm font-extrabold text-[#172554]">
-              玩家戰績檔案
-            </span>
+        <div className="pointer-events-auto self-end w-full max-w-[320px] game-panel animate-pop-in app-sheet p-3.5 landscape:p-3 z-20 max-h-[68dvh] overflow-y-auto flex flex-col gap-2.5 landscape:gap-2 landscape:fixed landscape:right-[max(0.75rem,env(safe-area-inset-right))] landscape:top-[calc(env(safe-area-inset-top)+3.75rem)] landscape:w-[min(520px,calc(100vw-6rem))] landscape:max-w-none landscape:max-h-[calc(100dvh-4.5rem)] landscape:overflow-hidden landscape:grid landscape:grid-cols-2 landscape:items-start">
+          <div className="flex items-center justify-between shrink-0 landscape:col-span-2">
+            <span className="app-title text-[15px]">玩家戰績檔案</span>
             <button
               type="button"
               onClick={() => setSelectedProfileId(null)}
-              className="w-11 h-11 shrink-0 rounded-xl bg-slate-100/90 flex items-center justify-center cursor-pointer"
+              className="app-icon-btn w-11 h-11 shrink-0 cursor-pointer"
               aria-label="關閉玩家檔案"
             >
               <CloseXIcon3D className="w-4 h-4" />
             </button>
           </div>
 
-          <div className="space-y-1.5 overflow-y-auto max-h-[26dvh] landscape:max-h-[18dvh] pr-0.5">
+          <div className="app-group overflow-y-auto max-h-[26dvh] landscape:max-h-none shrink-0" style={{ overflowY: 'auto' }}>
             {liveEntries.map((entry) => {
               const p = match.players.find((pl) => pl.config.id === entry.playerId);
               if (!p) return null;
@@ -241,10 +239,8 @@ export function BoardHud({
                   key={entry.playerId}
                   type="button"
                   onClick={() => setSelectedProfileId(entry.playerId)}
-                  className={`w-full p-2.5 rounded-2xl flex items-center justify-between gap-2 text-left cursor-pointer transition ${
-                    isSelected
-                      ? 'bg-amber-50 ring-2 ring-amber-400'
-                      : 'game-card-soft hover:ring-1 hover:ring-sky-300'
+                  className={`app-row app-selectable w-full justify-between text-left cursor-pointer ${
+                    isSelected ? 'bg-amber-100/80' : 'hover:bg-white/60'
                   }`}
                 >
                   <div className="flex items-center gap-2 min-w-0">
@@ -261,9 +257,7 @@ export function BoardHud({
                           {p.config.name}
                         </span>
                         {entry.isTied && (
-                          <span className="text-[11px] font-extrabold text-[#1689FF] shrink-0">
-                            並列
-                          </span>
+                          <span className="app-chip bg-sky-100 text-[#1471e6] shrink-0">並列</span>
                         )}
                         {entry.rankChange !== 0 && (
                           <span
@@ -275,7 +269,7 @@ export function BoardHud({
                           </span>
                         )}
                       </div>
-                      <div className="text-[11px] font-bold text-slate-500 truncate">
+                      <div className="text-[11px] font-bold text-[rgba(23,37,84,0.62)] truncate">
                         {RankingService.getLeaderGapSummary(entry)}
                       </div>
                     </div>
@@ -295,43 +289,43 @@ export function BoardHud({
             })}
           </div>
 
-          <div className="p-3 rounded-2xl bg-slate-50/90 space-y-2 text-[13px] font-bold text-[#172554]">
+          <div className="app-card p-3 space-y-2 text-[13px] font-bold text-[#172554]">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 min-w-0">
                 <span
                   className="w-2.5 h-2.5 rounded-full shrink-0"
                   style={{ backgroundColor: focusedProfilePlayer.config.colorHex }}
                 />
-                <span className="font-display text-[13px] font-extrabold truncate">
+                <span className="app-title text-[13px] truncate">
                   {focusedProfilePlayer.config.name}
                 </span>
-                <span className="text-[11px] text-slate-500">
+                <span className="app-chip bg-[rgba(23,37,84,0.08)] text-[rgba(23,37,84,0.62)] shrink-0">
                   {focusedProfilePlayer.controlType === 'ai'
                     ? `AI`
                     : '玩家'}
                 </span>
               </div>
-              <span className="text-[11px] text-slate-500 truncate">
+              <span className="text-[11px] font-bold text-[rgba(23,37,84,0.62)] truncate">
                 {tileMap.get(focusedProfilePlayer.currentTileId)?.name ?? '起點'}
               </span>
             </div>
 
             <div className="grid grid-cols-3 gap-1.5 text-center tabular-nums">
-              <div className="p-2 rounded-xl bg-white">
-                <div className="text-[11px] text-slate-400">步數</div>
-                <div className="text-[13px] font-extrabold">
+              <div className="p-2 rounded-[14px] bg-white/85">
+                <div className="app-section-label">步數</div>
+                <div className="text-[15px] font-extrabold mt-0.5">
                   {focusedProfilePlayer.boardStats.totalSteps}
                 </div>
               </div>
-              <div className="p-2 rounded-xl bg-white">
-                <div className="text-[11px] text-slate-400">小遊戲</div>
-                <div className="text-[13px] font-extrabold">
+              <div className="p-2 rounded-[14px] bg-white/85">
+                <div className="app-section-label">小遊戲</div>
+                <div className="text-[15px] font-extrabold mt-0.5">
                   {focusedProfilePlayer.minigameStats.winsCount}/{focusedProfilePlayer.minigameStats.participatedCount}
                 </div>
               </div>
-              <div className="p-2 rounded-xl bg-white">
-                <div className="text-[11px] text-slate-400">收支</div>
-                <div className="text-[13px] font-extrabold text-emerald-700">
+              <div className="p-2 rounded-[14px] bg-white/85">
+                <div className="app-section-label">收支</div>
+                <div className="text-[15px] font-extrabold text-emerald-700 mt-0.5">
                   +{focusedProfilePlayer.economyStats.totalCoinsEarned}
                 </div>
               </div>
@@ -342,7 +336,7 @@ export function BoardHud({
                 {focusedProfilePlayer.inventory.map((id, i) => (
                   <span
                     key={`${id}-${i}`}
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-white text-[11px]"
+                    className="app-chip bg-white/85 border border-[rgba(23,37,84,0.09)]"
                   >
                     <ItemArtIcon itemId={id} className="w-3.5 h-3.5" />
                     <span>{ItemSystem.getById(id)?.name ?? id}</span>
@@ -356,13 +350,13 @@ export function BoardHud({
 
       {/* Compact Quick Menu Popover (Camera option removed per user request) */}
       {quickMenuOpen && (
-        <div className="pointer-events-auto self-end w-[min(232px,100%)] game-panel animate-pop-in rounded-[26px] p-3.5 landscape:p-3 z-20 space-y-2.5 max-h-[68dvh] landscape:max-h-[calc(100dvh-10rem)] overflow-y-auto">
+        <div className="pointer-events-auto self-end w-[min(220px,100%)] game-panel animate-pop-in app-sheet p-3.5 landscape:p-3 z-20 space-y-2.5 max-h-[68dvh] landscape:max-h-[calc(100dvh-10rem)] overflow-y-auto landscape:overflow-hidden">
           <div className="flex items-center justify-between">
-            <span className="font-display text-sm font-extrabold text-[#172554]">棋盤選單</span>
+            <span className="app-title text-[15px]">棋盤選單</span>
             <button
               type="button"
               onClick={() => setQuickMenuOpen(false)}
-              className="w-11 h-11 shrink-0 rounded-xl bg-slate-100/90 flex items-center justify-center cursor-pointer"
+              className="app-icon-btn w-11 h-11 shrink-0 cursor-pointer"
               aria-label="關閉選單"
             >
               <CloseXIcon3D className="w-4 h-4" />
@@ -371,7 +365,7 @@ export function BoardHud({
           <button
             type="button"
             onClick={onExitBoard}
-            className="game-btn game-btn-cream w-full min-h-[44px] rounded-2xl text-[13px] font-extrabold text-rose-600 flex items-center justify-center gap-1.5 cursor-pointer"
+            className="game-btn game-btn-cream app-pill-btn w-full min-h-[44px] text-[13px] text-rose-600 cursor-pointer"
           >
             <BackArrowIcon3D className="w-4 h-4" />
             <span>離開棋盤回大廳</span>
@@ -384,7 +378,7 @@ export function BoardHud({
         <footer className="flex items-end justify-between gap-2">
           <div className="flex flex-col gap-1.5 min-w-0 flex-1 sm:max-w-[300px]">
             {showStepCounter && (
-              <div className="pointer-events-auto game-panel-dark inline-flex items-center gap-2 self-start px-3 py-1.5 rounded-2xl text-white text-[13px] font-extrabold tabular-nums">
+              <div className="pointer-events-auto app-glass-dark inline-flex items-center gap-2 self-start pl-2.5 pr-1.5 py-1.5 rounded-full text-white text-[13px] font-extrabold tabular-nums">
                 <div className="flex items-center gap-1">
                   {match.diceValues.map((val, idx) => (
                     <DiceD10Icon3D key={idx} value={String(val)} className="w-5 h-5 shrink-0" />
@@ -393,7 +387,7 @@ export function BoardHud({
                 {match.diceBonus > 0 && (
                   <span className="text-violet-300">+{match.diceBonus}</span>
                 )}
-                <span className="px-2 py-0.5 rounded-xl bg-[#FFD43B] text-[#422006] font-extrabold whitespace-nowrap">
+                <span className="px-2.5 py-0.5 rounded-full bg-[#FFD43B] text-[#422006] font-extrabold whitespace-nowrap">
                   {match.phase === 'dice-result'
                     ? `${match.totalRolledSteps} 步`
                     : `剩 ${match.remainingSteps} 步`}
@@ -408,7 +402,7 @@ export function BoardHud({
                   prev === displayedPlayer.config.id ? null : displayedPlayer.config.id,
                 )
               }
-              className="pointer-events-auto game-panel rounded-2xl px-3 py-2 landscape:py-1.5 min-h-[56px] landscape:min-h-[50px] w-full flex items-center gap-2.5 text-left cursor-pointer min-w-0"
+              className="pointer-events-auto app-glass-chip app-selectable rounded-[20px] px-3 py-2 landscape:py-1.5 min-h-[54px] landscape:min-h-[48px] w-full flex items-center gap-2.5 text-left cursor-pointer min-w-0"
               style={{
                 boxShadow: `0 12px 28px rgba(15,23,42,0.14), inset 3px 0 0 ${displayedPlayer.config.colorHex}`,
               }}
@@ -421,14 +415,14 @@ export function BoardHud({
               />
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <span className="font-display text-sm font-extrabold text-[#172554] truncate">
+                  <span className="app-title text-sm truncate">
                     {displayedPlayer.config.name}
                   </span>
                   {displayedPlayer.config.controlType === 'ai' && (
-                    <span className="text-[11px] font-extrabold text-sky-600 shrink-0">AI</span>
+                    <span className="app-chip bg-sky-100 text-sky-700 shrink-0">AI</span>
                   )}
                   {rankEntryById.get(displayedPlayer.config.id) && (
-                    <span className="text-[11px] font-extrabold text-amber-600 shrink-0 tabular-nums">
+                    <span className="app-chip bg-amber-100 text-amber-700 shrink-0 tabular-nums">
                       #{rankEntryById.get(displayedPlayer.config.id)!.rank}
                     </span>
                   )}
@@ -476,7 +470,7 @@ export function BoardHud({
             </button>
 
             {match.lastNotice && !isHumanSpinning && match.phase !== 'battle-duel' && (
-              <div className="pointer-events-auto game-panel px-3 py-1.5 rounded-xl text-[13px] font-extrabold text-[#172554] leading-snug break-words line-clamp-2">
+              <div className="pointer-events-auto app-glass-chip px-3.5 py-2 rounded-[14px] text-[13px] font-extrabold text-[#172554] leading-snug break-words line-clamp-2">
                 {match.lastNotice.title}
               </div>
             )}
@@ -490,10 +484,10 @@ export function BoardHud({
                   onClick={onOpenItemBag}
                   disabled={currentPlayer.inventory.length === 0}
                   aria-label={`開啟道具背包（${currentPlayer.inventory.length} 件）`}
-                  className={`relative game-btn min-h-[48px] min-w-[48px] rounded-2xl flex items-center justify-center ${
+                  className={`relative game-btn min-h-[48px] min-w-[48px] rounded-full flex items-center justify-center ${
                     currentPlayer.inventory.length > 0
                       ? 'game-btn-cream cursor-pointer'
-                      : 'bg-white/75 text-slate-400 border border-white/60 cursor-not-allowed'
+                      : 'app-glass-chip text-[rgba(23,37,84,0.42)] cursor-not-allowed'
                   }`}
                 >
                   <BackpackIcon3D className="w-6 h-6" />
@@ -507,7 +501,7 @@ export function BoardHud({
                 <button
                   type="button"
                   onClick={onStartDiceSpin}
-                  className="game-btn game-btn-coral min-h-[54px] landscape:min-h-[48px] px-4 sm:px-5 rounded-2xl font-display font-extrabold text-base flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                  className="game-btn game-btn-coral app-pill-btn min-h-[54px] landscape:min-h-[48px] px-5 sm:px-6 font-display text-base cursor-pointer whitespace-nowrap"
                 >
                   <DiceD10Icon3D
                     value={
@@ -529,7 +523,7 @@ export function BoardHud({
                 type="button"
                 disabled={stopButtonLocked}
                 onClick={onStopDiceRoll}
-                className={`game-btn game-btn-gold min-h-[58px] landscape:min-h-[50px] px-7 rounded-2xl font-display font-extrabold text-lg flex items-center gap-2.5 whitespace-nowrap ${
+                className={`game-btn game-btn-gold app-pill-btn min-h-[58px] landscape:min-h-[50px] px-7 font-display text-lg whitespace-nowrap ${
                   stopButtonLocked ? 'opacity-65 cursor-not-allowed' : 'cursor-pointer'
                 }`}
               >
@@ -539,7 +533,7 @@ export function BoardHud({
             )}
 
             {match.phase === 'rolling-dice' && (
-              <div className="game-panel px-3.5 py-2.5 rounded-2xl text-[13px] font-extrabold text-[#172554] flex items-center gap-1.5 whitespace-nowrap">
+              <div className="app-glass-chip px-3.5 py-2.5 rounded-full text-[13px] font-extrabold text-[#172554] flex items-center gap-1.5 whitespace-nowrap">
                 <DiceD10Icon3D value="?" className="w-5 h-5" />
                 <span>停骰中</span>
               </div>
@@ -549,7 +543,7 @@ export function BoardHud({
               <button
                 type="button"
                 onClick={onConfirmDiceResult}
-                className="game-btn game-btn-mint min-h-[54px] landscape:min-h-[48px] px-4 sm:px-5 rounded-2xl font-display font-extrabold text-base flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                className="game-btn game-btn-mint app-pill-btn min-h-[54px] landscape:min-h-[48px] px-5 sm:px-6 font-display text-base cursor-pointer whitespace-nowrap"
               >
                 <CheckBadgeIcon3D className="w-6 h-6" />
                 <span>前進 {match.totalRolledSteps} 步</span>
