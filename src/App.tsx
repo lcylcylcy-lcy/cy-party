@@ -2577,7 +2577,13 @@ export default function App() {
 
   const handleExitPracticeMinigame = () => {
     audioManager.play('back');
+    minigameHandleRef.current?.dispose();
+    minigameHandleRef.current = null;
+    minigameMountedKeyRef.current = 0;
     updateMinigameSession(null);
+    setScreen('minigames');
+    gameCoreRef.current?.setScreen('minigames');
+    sceneManagerRef.current?.setScreen('minigames');
   };
 
 
@@ -3472,6 +3478,8 @@ export default function App() {
               sfxEnabled={settings.sfxEnabled}
               stopButtonLocked={stopButtonLocked || isRitualBusy}
               onToggleSfx={() => handleUpdateSettings({ sfxEnabled: !settings.sfxEnabled })}
+              settings={settings}
+              onUpdateSettings={handleUpdateSettings}
               onStartDiceSpin={wrapOnline('startDiceSpin', handleHumanStartDiceSpin)}
               onStopDiceRoll={wrapOnline('stopDiceRoll', handleHumanStopDiceRoll)}
               onConfirmDiceResult={wrapOnline('confirmDiceResult', handleHumanConfirmDiceResult)}

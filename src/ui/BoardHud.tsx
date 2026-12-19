@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { MatchState } from '../core/MatchEngine';
+import type { GameSettings } from '../core/types';
 import { MatchEngine } from '../core/MatchEngine';
 import { ItemSystem } from '../items/ItemSystem';
 import { RankingService } from '../ranking/RankingService';
@@ -29,6 +30,8 @@ interface BoardHudProps {
   onConfirmDiceResult: () => void;
   onOpenItemBag: () => void;
   onExitBoard: () => void;
+  settings?: GameSettings;
+  onUpdateSettings?: (partial: Partial<GameSettings>) => void;
   /** Online: only this slot is controlled from this device. */
   localSlot?: number | null;
 }
@@ -41,6 +44,8 @@ export function BoardHud({
   onConfirmDiceResult,
   onOpenItemBag,
   onExitBoard,
+  settings,
+  onUpdateSettings,
   localSlot = null,
 }: BoardHudProps) {
   const currentPlayer = MatchEngine.getCurrentPlayer(match);
@@ -216,7 +221,7 @@ export function BoardHud({
 
       {/* Expandable Player Detail & Live Rankings Popover */}
       {focusedProfilePlayer && focusedRankEntry && (
-        <div className="pointer-events-auto self-end w-full max-w-[320px] game-panel animate-pop-in app-sheet p-3.5 landscape:p-3 z-20 max-h-[68dvh] overflow-y-auto flex flex-col gap-2.5 landscape:gap-2 landscape:fixed landscape:right-[max(0.75rem,env(safe-area-inset-right))] landscape:top-[calc(env(safe-area-inset-top)+3.75rem)] landscape:w-[min(520px,calc(100vw-6rem))] landscape:max-w-none landscape:max-h-[calc(100dvh-4.5rem)] landscape:overflow-hidden landscape:grid landscape:grid-cols-2 landscape:items-start">
+        <div className="pointer-events-auto self-end w-full max-w-[320px] game-panel animate-pop-in app-sheet p-3.5 landscape:p-3 z-20 max-h-[68dvh] overflow-y-auto flex flex-col gap-2.5 landscape:gap-2 landscape:fixed landscape:right-[max(0.75rem,env(safe-area-inset-right))] landscape:top-[calc(env(safe-area-inset-top)+3.4rem)] landscape:w-[min(520px,calc(100vw-6rem))] landscape:max-w-none landscape:max-h-[calc(100dvh-4.5rem)] landscape:overflow-hidden landscape:grid landscape:grid-cols-2 landscape:items-start">
           <div className="flex items-center justify-between shrink-0 landscape:col-span-2">
             <span className="app-title text-[15px]">玩家戰績檔案</span>
             <button
@@ -350,23 +355,54 @@ export function BoardHud({
 
       {/* Compact Quick Menu Popover (Camera option removed per user request) */}
       {quickMenuOpen && (
-        <div className="pointer-events-auto self-end w-[min(220px,100%)] game-panel animate-pop-in app-sheet p-3.5 landscape:p-3 z-20 space-y-2.5 max-h-[68dvh] landscape:max-h-[calc(100dvh-10rem)] overflow-y-auto landscape:overflow-hidden">
+        <div className="pointer-events-auto fixed z-40 right-[max(0.5rem,env(safe-area-inset-right))] top-[calc(env(safe-area-inset-top)+3.4rem)] w-[min(310px,calc(100vw-1rem))] game-panel animate-pop-in app-sheet p-2.5 landscape:p-2 space-y-1.5 landscape:space-y-1 max-h-[calc(100dvh-4.5rem)] overflow-hidden">
           <div className="flex items-center justify-between">
-            <span className="app-title text-[15px]">棋盤選單</span>
-            <button
-              type="button"
-              onClick={() => setQuickMenuOpen(false)}
-              className="app-icon-btn w-11 h-11 shrink-0 cursor-pointer"
-              aria-label="關閉選單"
-            >
+            <span className="app-title text-[15px]">遊戲設定</span>
+            <button type="button" onClick={() => setQuickMenuOpen(false)}
+              className="app-icon-btn w-9 h-9 shrink-0 cursor-pointer" aria-label="關閉設定">
               <CloseXIcon3D className="w-4 h-4" />
             </button>
           </div>
-          <button
-            type="button"
-            onClick={onExitBoard}
-            className="game-btn game-btn-cream app-pill-btn w-full min-h-[44px] text-[13px] text-rose-600 cursor-pointer"
-          >
+          {settings && onUpdateSettings && (
+            <>
+              <label className="flex items-center gap-2 text-[13px] font-extrabold text-[#172554]">
+                <span className="w-12 shrink-0">音量</span>
+                <input type="range" min={0} max={1} step={0.05} value={settings.masterVolume}
+                  onChange={(e)=>onUpdateSettings({masterVolume:Number(e.target.value)})}
+                  className="flex-1 min-w-0 accent-[#FF2E54]" aria-label="主音量" />
+                <span className="w-9 text-right tabular-nums">{Math.round(settings.masterVolume*100)}%</span>
+              </label>
+              <div className="grid grid-cols-4 gap-1">
+                {([['音樂','bgmEnabled'],['音效','sfxEnabled'],['提示','showControlHints'],['震動','hapticsEnabled']] as const).map(([label,key])=>(
+                  <button key={key} type="button" aria-pressed={settings[key]}
+                    onClick={()=>onUpdateSettings({[key]:!settings[key]} as Partial<GameSettings>)}
+                    className={`min-h-[32px] rounded-full text-[11px] px-0.5 whitespace-nowrap font-extrabold cursor-pointer ${settings[key]?'bg-emerald-500 text-white':'bg-white/80 text-[#172554] ring-1 ring-[rgba(23,37,84,0.12)]'}`}>
+                    {label} {settings[key]?'開':'關'}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="w-12 shrink-0 text-[13px] font-extrabold text-[#172554]">畫質</span>
+                <div className="app-seg flex-1">
+                  {([['low','低'],['medium','中'],['high','高']] as const).map(([q,label])=>(
+                    <button key={q} type="button" data-active={settings.graphicsQuality===q}
+                      onClick={()=>onUpdateSettings({graphicsQuality:q,effectsQuality:q})}>{label}</button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="w-12 shrink-0 text-[13px] font-extrabold text-[#172554]">鏡頭</span>
+                <div className="app-seg flex-1">
+                  {([['off','不晃'],['subtle','輕微'],['normal','標準']] as const).map(([q,label])=>(
+                    <button key={q} type="button" data-active={settings.cameraShake===q}
+                      onClick={()=>onUpdateSettings({cameraShake:q})}>{label}</button>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+          <button type="button" onClick={onExitBoard}
+            className="game-btn game-btn-cream app-pill-btn w-full min-h-[34px] text-[13px] text-rose-600 cursor-pointer">
             <BackArrowIcon3D className="w-4 h-4" />
             <span>離開棋盤回大廳</span>
           </button>

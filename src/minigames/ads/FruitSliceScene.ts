@@ -36,6 +36,7 @@ interface Half {
   vx: number;
   vy: number;
   spin: number;
+  spinX: number;
   life: number;
 }
 
@@ -124,27 +125,53 @@ export const createFruitSliceScene: MinigameSceneFactory = (options) => {
     const perp = new THREE.Vector2(-bladeDir.y, bladeDir.x);
     for (const side of [-1, 1]) {
       const g = new THREE.Group();
+      // True hemisphere: dome along local +Y, flat cut face at y=0.
       const shell = new THREE.Mesh(
-        arena.trackGeometry(new THREE.SphereGeometry(style.r, 16, 12, 0, Math.PI)),
+        arena.trackGeometry(new THREE.SphereGeometry(style.r, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2)),
         mat(arena, style.color, 0.35),
       );
       shell.castShadow = true;
       g.add(shell);
+      // Cut face: flesh disc closing the hemisphere, with rind ring,
+      // inner flesh and seeds so it reads as a real fruit cross-section.
       const flesh = new THREE.Mesh(
-        arena.trackGeometry(new THREE.CircleGeometry(style.r * 0.96, 20)),
-        mat(arena, style.flesh, 0.5),
+        arena.trackGeometry(new THREE.CircleGeometry(style.r * 0.98, 28)),
+        mat(arena, style.flesh, 0.55),
       );
-      flesh.rotation.y = Math.PI / 2;
+      flesh.rotation.x = Math.PI / 2; // normal -Y (out of the cut face)
       g.add(flesh);
+      const inner = new THREE.Mesh(
+        arena.trackGeometry(new THREE.CircleGeometry(style.r * 0.68, 24)),
+        mat(arena, fruit.kind === 'melon' ? '#FF7A93' : style.color, 0.55),
+      );
+      inner.rotation.x = Math.PI / 2;
+      inner.position.y = -0.012;
+      g.add(inner);
+      const rind = torus(arena, style.r * 0.97, 0.035, style.color, 0, 0, 0);
+      rind.rotation.x = Math.PI / 2;
+      g.add(rind);
+      const seedColor = fruit.kind === 'melon' ? '#1F2937' : '#8A5A2B';
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + 0.4;
+        const seed = sphere(arena, 0.045, seedColor,
+          Math.cos(a) * style.r * 0.45, -0.03, Math.sin(a) * style.r * 0.45, 0.5);
+        seed.scale.set(0.7, 0.45, 1.15);
+        g.add(seed);
+      }
+      if (fruit.kind === 'melon') g.scale.set(1.22, 0.95, 0.95);
       g.position.copy(fruit.mesh.position);
-      g.rotation.z = Math.atan2(bladeDir.y, bladeDir.x) + (side > 0 ? 0 : Math.PI);
+      // Dome points away from the blade line; cut face toward the other half.
+      const outward = perp.clone().multiplyScalar(side);
+      g.rotation.z = Math.atan2(outward.y, outward.x) - Math.PI / 2;
+      g.rotation.x = side * 0.55; // flesh partly visible right away
       arena.scene.add(g);
       lane.halves.push({
         mesh: g,
-        vx: fruit.vx + perp.x * side * 2.2,
-        vy: Math.max(fruit.vy, 0) * 0.45 + 1.2,
-        spin: side * (4 + ctx.rng() * 3),
-        life: 1.1,
+        vx: fruit.vx + perp.x * side * 2.3,
+        vy: Math.max(fruit.vy, 0) * 0.45 + 1.3,
+        spin: side * (2.6 + ctx.rng() * 2),
+        spinX: side * (5.5 + ctx.rng() * 3),
+        life: 1.25,
       });
     }
   }
@@ -329,6 +356,7 @@ export const createFruitSliceScene: MinigameSceneFactory = (options) => {
           h.mesh.position.x += h.vx * dt;
           h.mesh.position.y += h.vy * dt;
           h.mesh.rotation.z += h.spin * dt;
+          h.mesh.rotation.x += h.spinX * dt; // tumble so the cut face shows
           if (h.life <= 0 || h.mesh.position.y < LANE_BOTTOM - 0.8) h.mesh.visible = false;
         }
         lane.halves = lane.halves.filter((h) => h.mesh.visible);

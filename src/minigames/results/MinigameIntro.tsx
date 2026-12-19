@@ -38,6 +38,7 @@ interface MinigameIntroProps {
   /** Online ready-up: everyone presses ready, host starts when all ready. */
   onlineReady?: { readyCount: number; total: number; myReady: boolean; isHost: boolean } | null;
   onForceStart?: () => void;
+  onExitPractice?: () => void;
 }
 
 function StepIcon({ icon, className = 'w-6 h-6' }: { icon: MinigameIntroIcon; className?: string }) {
@@ -351,6 +352,7 @@ export function MinigameIntro({
   onStart,
   onlineReady = null,
   onForceStart,
+  onExitPractice,
 }: MinigameIntroProps) {
   const guide = getMinigameIntroGuide(minigame.id);
   const hasHuman = participants.some((p) => p.controlType === 'human');
@@ -534,6 +536,12 @@ export function MinigameIntro({
               </>
             )}
           </div>
+          {practiceMode && onExitPractice && (
+            <button type="button" onClick={onExitPractice}
+              className="game-btn game-btn-cream app-pill-btn min-h-[44px] px-4 text-[14px] text-rose-600 shrink-0 cursor-pointer">
+              ✕ 退出試玩
+            </button>
+          )}
           <button
             type="button"
             onClick={startOnce}
