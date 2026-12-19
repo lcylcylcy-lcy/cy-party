@@ -37,6 +37,7 @@ export const ANIMATION_DURATION_MAP: Record<CharacterAnimationId, number> = {
   shop: 1.15,
   teleport: 1.2,
   fall: 2.6,
+  sit: 0,
 };
 
 export class AnimationManager {
