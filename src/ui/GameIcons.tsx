@@ -595,8 +595,8 @@ export function LogoCrownStarIcon3D({ className = 'w-6 h-6' }: { className?: str
 export function PlayBadgeIcon3D({ className = 'w-6 h-6' }: { className?: string }) {
   return (
     <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
-      <circle cx="16" cy="16" r="13" fill="#FFFFFF" opacity="0.24" />
-      <path d="M12 9.5l12 6.5-12 6.5z" fill="#FFFFFF" stroke="#FFE4E6" strokeWidth="1.2" strokeLinejoin="round" />
+      <circle cx="16" cy="16" r="13" fill="#FF2E54" />
+      <path d="M12.5 9.5l11 6.5-11 6.5z" fill="#FFFFFF" stroke="#FFFFFF" strokeWidth="1.2" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -606,13 +606,13 @@ export function WardrobeIcon3D({ className = 'w-6 h-6' }: { className?: string }
     <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
       <path
         d="M11 6l5 3 5-3 6 5-3.5 4.5-2.5-1.8V26H11V13.7L8.5 15.5 5 11z"
-        fill="#FFFFFF"
-        stroke="#FFE4E6"
+        fill="#FF2E54"
+        stroke="#BE123C"
         strokeWidth="1.4"
         strokeLinejoin="round"
       />
-      <circle cx="16" cy="15" r="1.4" fill="#FF2E54" />
-      <circle cx="16" cy="20" r="1.4" fill="#FF2E54" />
+      <circle cx="16" cy="15" r="1.4" fill="#FFFFFF" />
+      <circle cx="16" cy="20" r="1.4" fill="#FFFFFF" />
     </svg>
   );
 }
@@ -634,11 +634,11 @@ export function GamepadIcon3D({ className = 'w-6 h-6' }: { className?: string })
     <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
       <path
         d="M8 11h16a5 5 0 0 1 4.5 7.2l-1.5 3.3A3.5 3.5 0 0 1 21 22l-2-2h-6l-2 2a3.5 3.5 0 0 1-6-0.5L3.5 18.2A5 5 0 0 1 8 11z"
-        fill="#FFFFFF"
-        stroke="#FEF3C7"
+        fill="#172554"
+        stroke="#0F172A"
         strokeWidth="1.2"
       />
-      <path d="M9.5 14v4M7.5 16h4" stroke="#F59E0B" strokeWidth="2.2" strokeLinecap="round" />
+      <path d="M9.5 14v4M7.5 16h4" stroke="#FFD21F" strokeWidth="2.2" strokeLinecap="round" />
       <circle cx="21" cy="15" r="1.5" fill="#FF2E54" />
       <circle cx="24" cy="17.5" r="1.5" fill="#1689FF" />
     </svg>
@@ -649,7 +649,7 @@ export function TrophyIcon3D({ className = 'w-6 h-6' }: { className?: string }) 
   return (
     <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
       <path d="M8 8h16v6a8 8 0 0 1-16 0z" fill="#FFD21F" stroke="#FFFBEB" strokeWidth="1.3" />
-      <path d="M8 10H4.5a3 3 0 0 0 3 4.5M24 10h3.5a3 3 0 0 1-3 4.5" fill="none" stroke="#F59E0B" strokeWidth="2.2" />
+      <path d="M8 10H4.5a3 3 0 0 0 3 4.5M24 10h3.5a3 3 0 0 1-3 4.5" fill="none" stroke="#FFD21F" strokeWidth="2.2" />
       <rect x="14" y="20" width="4" height="5" fill="#F59E0B" />
       <rect x="10" y="24.5" width="12" height="3.5" rx="1.5" fill="#B45309" />
     </svg>
@@ -671,12 +671,12 @@ export function GearSettingsIcon3D({ className = 'w-6 h-6' }: { className?: stri
     <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
       <path
         d="M14 4h4l1 3.2 2.9 1.2 2.8-1.6 2.8 2.8-1.6 2.8 1.2 2.9 3.2 1v4l-3.2 1-1.2 2.9 1.6 2.8-2.8 2.8-2.8-1.6-2.9 1.2-1 3.2h-4l-1-3.2-2.9-1.2-2.8 1.6-2.8-2.8 1.6-2.8-1.2-2.9-3.2-1v-4l3.2-1 1.2-2.9-1.6-2.8 2.8-2.8 2.8 1.6 2.9-1.2z"
-        fill="#FFFFFF"
-        stroke="#CBD5E1"
+        fill="#475569"
+        stroke="#334155"
         strokeWidth="1.2"
         strokeLinejoin="round"
       />
-      <circle cx="16" cy="16" r="4.8" fill="#475569" />
+      <circle cx="16" cy="16" r="4.8" fill="#FFFFFF" />
     </svg>
   );
 }
