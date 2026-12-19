@@ -10,6 +10,8 @@ import {
  * 疊高高大作戰 — 還原廣告原版吊車疊疊樂：每位玩家一座塔，
  * 方塊被吊車吊著左右擺動，抓準時機按鍵放下；沒對準的部分會被切掉掉下去，
  * 塔越疊越窄、擺得越快。PERFECT 對準 +3。
+ * 分割鏡頭：每區有自己的鏡頭，跟著自己的塔往上運鏡（吊車也跟著升），
+ * 疊再高都不會穿模或跑出畫面。
  */
 
 const BLOCK_COLORS = ['#FF2E54', '#FF8A3D', '#FFC21F', '#22C55E', '#00C2FF', '#A855F7', '#FF4D8D'];
@@ -17,6 +19,7 @@ const BLOCK_H = 0.42;
 const BASE_Y = 0.55;
 const CRANE_Y = 6.35;
 const START_W = 1.95;
+const MAX_LEVELS = 24;
 
 interface Tower {
   actor: MinigameActor;
@@ -27,6 +30,10 @@ interface Tower {
   blockW: number;
   levels: number;
   group: THREE.Group;
+  crane: THREE.Group;
+  craneY: number;
+  camY: number;
+  lift: THREE.Mesh;
   trolley: THREE.Group;
   cable: THREE.Mesh;
   held: THREE.Mesh | null;
@@ -73,7 +80,7 @@ export const createStackTowerScene: MinigameSceneFactory = (options) => {
   }
 
   return createAdGame(options, {
-    duration: 40,
+    duration: 30,
     skyTop: '#00C2FF',
     skyBottom: '#E0F7FF',
     fogColor: '#BAE6FD',
@@ -84,7 +91,7 @@ export const createStackTowerScene: MinigameSceneFactory = (options) => {
     hideCornerPads: true,
     startTag: '🧱 方塊吊著左右飛，抓準時機按按鈕落下！歪掉切掉',
     objective: (ctx) => {
-      if (ctx.timeLeft <= 6) return '⏰ 最後幾塊！對準再放';
+      if (ctx.timeLeft <= 5) return '⏰ 最後幾塊！對準再放';
       if (ctx.humans.length === 1) {
         const t = towers.get(ctx.humans[0].playerId);
         return `🧱 你的塔 ${t?.levels ?? 0} 層 · PERFECT +3／歪掉切掉`;
@@ -98,29 +105,47 @@ export const createStackTowerScene: MinigameSceneFactory = (options) => {
         const x = towerX.get(actor.participant.playerId) ?? 0;
         const w = layout.width;
         const color = actor.participant.colorHex;
-        // Back panel + base platform.
+        // Tall back panel + posts: the camera climbs with the tower, so the
+        // lane backdrop extends far above the starting view.
+        const TALL = 34;
         const back = new THREE.Mesh(
-          arena.trackGeometry(new THREE.BoxGeometry(w, CRANE_Y - BASE_Y, 0.08)),
+          arena.trackGeometry(new THREE.BoxGeometry(w, TALL, 0.08)),
           arena.trackMaterial(new THREE.MeshBasicMaterial({
             color: '#E8F6FF', transparent: true, opacity: 0.4, depthWrite: false,
           })),
         );
-        back.position.set(x, (CRANE_Y + BASE_Y) / 2, -0.55);
+        back.position.set(x, BASE_Y + TALL / 2, -0.55);
         arena.scene.add(back);
         arena.scene.add(box(arena, w + 0.5, 0.5, 1.7, color, x, 0.3, 0, 0.45));
         for (const px of [x - w / 2, x + w / 2]) {
-          arena.scene.add(box(arena, 0.13, CRANE_Y - BASE_Y, 0.13, color, px, (CRANE_Y + BASE_Y) / 2, 0.55, 0.4));
+          arena.scene.add(box(arena, 0.13, TALL, 0.13, color, px, BASE_Y + TALL / 2, 0.55, 0.4));
         }
-        // Crane beam + trolley that carries the swinging block.
-        arena.scene.add(box(arena, w + 0.4, 0.2, 0.5, '#F59E0B', x, CRANE_Y, 0, 0.4));
+        // Height ruler ticks every 5 levels so the climb is visible.
+        for (let lvl = 5; lvl <= MAX_LEVELS; lvl += 5) {
+          const tickY = BASE_Y + BLOCK_H * (lvl + 1);
+          const tick = box(arena, 0.55, 0.07, 0.07, '#F59E0B', x - w / 2 + 0.3, tickY, 0.55, 0.4);
+          tick.castShadow = false;
+          arena.scene.add(tick);
+          const tickLabel = makeLabelSprite(arena, `${lvl}層`, '#F59E0B', '#FFFFFF', 0.8);
+          tickLabel.position.set(x - w / 2 + 0.75, tickY + 0.32, 0.6);
+          arena.scene.add(tickLabel);
+        }
+        // Crane beam + trolley in a group that rises with the tower.
+        const crane = new THREE.Group();
+        crane.position.set(0, CRANE_Y, 0);
+        crane.add(box(arena, w + 0.4, 0.2, 0.5, '#F59E0B', x, 0, 0, 0.4));
         for (let i = 0; i < 5; i++) {
-          arena.scene.add(box(arena, 0.1, 0.3, 0.54, '#B45309', x - w / 2 + i * (w / 4), CRANE_Y, 0, 0.4));
+          crane.add(box(arena, 0.1, 0.3, 0.54, '#B45309', x - w / 2 + i * (w / 4), 0, 0, 0.4));
         }
         const trolley = new THREE.Group();
         trolley.add(box(arena, 0.55, 0.34, 0.6, '#334155', 0, -0.22, 0, 0.4));
         trolley.add(sphere(arena, 0.13, '#FF2E54', 0, -0.48, 0.2, 0.35));
-        trolley.position.set(x, CRANE_Y, 0);
-        arena.scene.add(trolley);
+        trolley.position.set(x, 0, 0);
+        crane.add(trolley);
+        arena.scene.add(crane);
+        // Little lift platform the hero rides up beside the tower.
+        const lift = box(arena, 0.95, 0.16, 0.95, color, x - w / 2 + 0.5, BASE_Y - 0.02, 0.4, 0.4);
+        arena.scene.add(lift);
         const cable = new THREE.Mesh(
           arena.trackGeometry(new THREE.CylinderGeometry(0.035, 0.035, 1, 6)),
           arena.trackMaterial(new THREE.MeshBasicMaterial({ color: '#334155' })),
@@ -138,7 +163,7 @@ export const createStackTowerScene: MinigameSceneFactory = (options) => {
           actor, x, width: w,
           topX: x, topY: BASE_Y + BLOCK_H,
           blockW: START_W, levels: 0,
-          group, trolley, cable,
+          group, crane, craneY: CRANE_Y, camY: 3.4, lift, trolley, cable,
           held: null, heldX: x,
           swingPhase: ctx.rng() * Math.PI * 2,
           falling: null, trims: [],
@@ -150,6 +175,30 @@ export const createStackTowerScene: MinigameSceneFactory = (options) => {
         actor.group.position.set(x - w / 2 + 0.5, BASE_Y + 0.05, 0.4);
         actor.headingYaw = 0;
       }
+    },
+    splitCameras: (ctx) => {
+      const count = ctx.participants.length;
+      const canvas = ctx.arena.renderer.domElement;
+      const cw = Math.max(1, canvas.clientWidth);
+      const ch = Math.max(1, canvas.clientHeight);
+      const laneAspect = (cw / count) / ch;
+      const fov = 55;
+      const tanHalf = Math.tan(THREE.MathUtils.degToRad(fov / 2));
+      return ctx.actors.map((actor, i) => {
+        const tower = towers.get(actor.participant.playerId)!;
+        // Distance so the lane width fits, with a minimum visible height
+        // that keeps crane + held block + tower top in frame.
+        const distForWidth = (layout.width / 2 + 0.55) / (tanHalf * laneAspect);
+        const distForHeight = 3.45 / tanHalf;
+        const dist = Math.max(distForWidth, Math.min(distForHeight, distForWidth * 1.6));
+        return {
+          left: i / count,
+          width: 1 / count,
+          position: new THREE.Vector3(tower.x, tower.camY + 0.55, dist),
+          lookAt: new THREE.Vector3(tower.x, tower.camY, 0),
+          fov,
+        };
+      });
     },
     steerAi: (ctx, actor) => {
       const tower = towers.get(actor.participant.playerId)!;
@@ -164,17 +213,26 @@ export const createStackTowerScene: MinigameSceneFactory = (options) => {
         const pid = actor.participant.playerId;
         const tower = towers.get(pid)!;
         const isHuman = actor.participant.controlType === 'human';
-        actor.group.position.set(tower.x - tower.width / 2 + 0.5, BASE_Y + 0.05, 0.4);
         actor.headingYaw = 0;
 
-        // Camera-pan illusion: once the tower grows past the view, it sinks.
-        const sink = Math.max(0, tower.topY - 4.15);
-        tower.group.position.y = -sink;
-        const viewTopY = tower.topY - sink;
+        // This lane's camera climbs with its own tower (split-screen), and
+        // the crane + hero lift rise with it. Nothing sinks or clips.
+        const viewTopY = tower.topY;
+        const targetCamY = Math.max(3.4, viewTopY + 0.85);
+        tower.camY += (targetCamY - tower.camY) * Math.min(1, dt * 3.2);
+        const targetCraneY = Math.max(CRANE_Y, viewTopY + 2.95);
+        tower.craneY += (targetCraneY - tower.craneY) * Math.min(1, dt * 3.2);
+        tower.crane.position.y = tower.craneY;
+        const liftY = Math.max(BASE_Y, viewTopY - 1.35);
+        tower.lift.position.y = liftY - 0.08;
+        actor.group.position.set(tower.x - tower.width / 2 + 0.5, liftY + 0.02, 0.4);
+        if (tower.levelLabel) {
+          tower.levelLabel.position.set(tower.x, tower.craneY + 0.48, 1.05);
+        }
 
         // Swinging held block on the crane cable.
         if (tower.held) {
-          const speed = Math.min(2.7, 1.55 + tower.levels * 0.07);
+          const speed = Math.min(3.5, 2.0 + tower.levels * 0.1);
           tower.swingPhase += dt * speed;
           const amp = Math.min(1.25, tower.width / 2 - 0.35);
           tower.heldX = tower.x + Math.sin(tower.swingPhase) * amp;
@@ -182,7 +240,7 @@ export const createStackTowerScene: MinigameSceneFactory = (options) => {
           tower.held.position.set(tower.heldX, heldY, 0);
           tower.held.rotation.z = Math.cos(tower.swingPhase) * 0.06;
           tower.trolley.position.x = tower.heldX;
-          const cableLen = Math.max(0.2, CRANE_Y - 0.4 - (heldY + BLOCK_H / 2));
+          const cableLen = Math.max(0.2, tower.craneY - 0.4 - (heldY + BLOCK_H / 2));
           tower.cable.visible = true;
           tower.cable.scale.y = cableLen;
           tower.cable.position.set(tower.heldX, heldY + BLOCK_H / 2 + cableLen / 2, 0);
@@ -207,7 +265,7 @@ export const createStackTowerScene: MinigameSceneFactory = (options) => {
         // Falling block resolution with overhang trim (original Stack rules).
         if (tower.falling) {
           const f = tower.falling;
-          f.vy -= 15 * dt;
+          f.vy -= 17 * dt;
           f.mesh.position.y += f.vy * dt;
           const landY = viewTopY + BLOCK_H / 2;
           if (!f.scored && f.mesh.position.y <= landY) {
@@ -236,8 +294,12 @@ export const createStackTowerScene: MinigameSceneFactory = (options) => {
               ctx.arena.emitEffect('mg-score', landPos, actor.participant.colorHex);
               audioManager.play('score');
               tower.falling = null;
-              tower.respawnTimer = 0.35;
+              tower.respawnTimer = 0.22;
               updateLevelLabel(ctx, tower);
+              if (tower.levels >= MAX_LEVELS) {
+                ctx.addScore(actor, 5);
+                ctx.setStatus(`🏆 ${actor.participant.name} 疊滿 ${MAX_LEVELS} 層封頂 +5！`, 2);
+              }
             } else {
               // Overhang is cut off and falls; the rest stays, tower narrows.
               const points = overlap > tower.blockW * 0.62 ? 2 : 1;
@@ -266,16 +328,15 @@ export const createStackTowerScene: MinigameSceneFactory = (options) => {
               }
               ctx.arena.spawnBurst(landPos, '#FFFFFF', 10);
               tower.falling = null;
-              tower.respawnTimer = 0.35;
+              tower.respawnTimer = 0.22;
               updateLevelLabel(ctx, tower);
             }
           } else if (f.scored) {
             f.mesh.rotation.z += dt * 2.6;
-            if (f.mesh.position.y <= BASE_Y + BLOCK_H / 2) {
-              f.mesh.position.y = BASE_Y + BLOCK_H / 2;
-              ctx.arena.spawnBurst(f.mesh.position.clone(), '#CBD5E1', 8);
+            if (f.mesh.position.y <= Math.max(BASE_Y + BLOCK_H / 2, viewTopY - 3.4)) {
+              f.mesh.visible = false;
               tower.falling = null;
-              tower.respawnTimer = 0.35;
+              tower.respawnTimer = 0.22;
             }
           }
         }
@@ -286,11 +347,11 @@ export const createStackTowerScene: MinigameSceneFactory = (options) => {
           trim.mesh.position.y += trim.vy * dt;
           trim.mesh.position.x += trim.vx * dt;
           trim.mesh.rotation.z += trim.spin * dt;
-          if (trim.mesh.position.y < BASE_Y - 0.5) trim.mesh.visible = false;
+          if (trim.mesh.position.y < viewTopY - 3.8) trim.mesh.visible = false;
         }
         tower.trims = tower.trims.filter((t) => t.mesh.visible);
 
-        if (!tower.held && !tower.falling) {
+        if (!tower.held && !tower.falling && tower.levels < MAX_LEVELS) {
           tower.respawnTimer -= dt;
           if (tower.respawnTimer <= 0 && ctx.timeLeft > 0.5) spawnHeld(ctx, tower);
         }

@@ -412,7 +412,7 @@ export const createFruitSliceScene: MinigameSceneFactory = (options) => {
         });
 
         // Slice check: blade segment passes through fruit at swipe speed.
-        const swipeCut = bladeSpeed > 4.2 && actor.stunTimer <= 0;
+        const swipeCut = bladeSpeed > 2.4 && actor.stunTimer <= 0;
         const buttonCut = ctx.pressed.has(pid) && lane.slashCd <= 0 && actor.stunTimer <= 0;
         if (buttonCut) {
           lane.slashCd = 0.5;
@@ -420,7 +420,7 @@ export const createFruitSliceScene: MinigameSceneFactory = (options) => {
           if (isHuman) audioManager.play('switch');
         }
         if (swipeCut || buttonCut) {
-          const reach = buttonCut && !swipeCut ? 1.25 : 0.3;
+          const reach = buttonCut && !swipeCut ? 1.25 : 0.45;
           for (const f of [...lane.fruits]) {
             if (!f.active) continue;
             const fp = new THREE.Vector2(f.mesh.position.x, f.mesh.position.y);
