@@ -56,6 +56,15 @@ export interface AdContext {
   localPlayerId: string | null;
 }
 
+export interface SplitCameraView {
+  /** Left edge and width as fractions of the canvas (0..1). */
+  left: number;
+  width: number;
+  position: THREE.Vector3;
+  lookAt: THREE.Vector3;
+  fov?: number;
+}
+
 export interface AdGameConfig {
   duration: number;
   /** Side-view camera for the ad-original station layouts. */
@@ -80,6 +89,8 @@ export interface AdGameConfig {
   onDirectTap?: (index: number) => void;
   /** Host side: apply a remote human's direct tap. */
   applyRemoteTap?: (index: number, playerId?: string) => void;
+  /** Split-screen: one camera per lane, each following its own station. */
+  splitCameras?: (ctx: AdContext) => SplitCameraView[];
   steerAi: (ctx: AdContext, actor: MinigameActor, dt: number) => AdSteer;
   update: (ctx: AdContext, dt: number, elapsed: number) => void;
 }
@@ -227,6 +238,37 @@ export function createAdGame(
   arena.camera.lookAt(0, camLookY, 0.1);
 
   config.setup(ctx);
+
+  if (config.splitCameras) {
+    const splitCameras = config.splitCameras;
+    const laneCameras = new Map<number, THREE.PerspectiveCamera>();
+    arena.customRender = () => {
+      const { renderer, scene } = arena;
+      const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+      const views = splitCameras(ctx);
+      renderer.setScissorTest(true);
+      views.forEach((view, i) => {
+        let cam = laneCameras.get(i);
+        if (!cam) {
+          cam = new THREE.PerspectiveCamera(view.fov ?? 55, 1, 0.1, 140);
+          laneCameras.set(i, cam);
+        }
+        const w = Math.max(1, Math.round(size.x * view.width));
+        const h = Math.max(1, Math.round(size.y));
+        const x = Math.round(size.x * view.left);
+        cam.fov = view.fov ?? 55;
+        cam.aspect = w / h;
+        cam.position.copy(view.position);
+        cam.lookAt(view.lookAt);
+        cam.updateProjectionMatrix();
+        renderer.setViewport(x, 0, w, h);
+        renderer.setScissor(x, 0, w, h);
+        renderer.render(scene, cam);
+      });
+      renderer.setScissorTest(false);
+      renderer.setViewport(0, 0, size.x, size.y);
+    };
+  }
 
   function finish(): void {
     if (finished) return;

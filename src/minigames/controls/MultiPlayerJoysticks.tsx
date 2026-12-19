@@ -14,8 +14,8 @@ interface MultiPlayerJoysticksProps {
   actionLabel?: string;
   scoreByPlayerId?: Record<string, CornerScoreInfo>;
   onInputChange: (playerId: string, input: MinigameControlInput) => void;
-  /** 'button' = action button only, no joystick. 'pin' = prev/next + pull buttons. */
-  mode?: 'joystick' | 'button' | 'pin';
+  /** 'button' = action button only, no joystick. */
+  mode?: 'joystick' | 'button';
 }
 
 interface KeyBindingSet {
@@ -82,7 +82,7 @@ interface PlayerControlPodProps {
   mirrorRight?: boolean;
   /** Top-corner pods (P3/P4) rotate 180deg to face the player across the phone. */
   rotated?: boolean;
-  mode?: 'joystick' | 'button' | 'pin';
+  mode?: 'joystick' | 'button';
   onInputChange: (playerId: string, input: MinigameControlInput) => void;
 }
 
@@ -322,50 +322,11 @@ function PlayerControlPod({
     </button>
   );
 
-  const pulseSelect = (dir: number) => {
-    onInputChange(player.playerId, {
-      moveX: dir,
-      moveY: 0,
-      actionTriggerCount: actionCountRef.current,
-    });
-    window.setTimeout(() => {
-      onInputChange(player.playerId, {
-        moveX: 0,
-        moveY: 0,
-        actionTriggerCount: actionCountRef.current,
-      });
-    }, 90);
-  };
-
-  const selectBtnEl = (dir: number, label: string) => (
-    <button
-      type="button"
-      onPointerDown={(e) => {
-        e.preventDefault();
-        pulseSelect(dir);
-      }}
-      className="pointer-events-auto w-[min(52px,13dvh)] h-[min(52px,13dvh)] rounded-full border-2 border-white/90 bg-white/85 text-[#172554] text-xl font-extrabold touch-none cursor-pointer shadow-lg backdrop-blur"
-      aria-label={`${player.name} ${label}`}
-    >
-      {dir < 0 ? '◀' : '▶'}
-    </button>
-  );
 
   if (!compact) {
     if (mode === 'button') {
       return (
         <div className="w-full px-safe pb-safe flex items-end justify-end pointer-events-none select-none">
-          {actionBtnEl}
-        </div>
-      );
-    }
-    if (mode === 'pin') {
-      return (
-        <div className="w-full px-safe pb-safe flex items-end justify-between pointer-events-none select-none">
-          <div className="flex items-center gap-2">
-            {selectBtnEl(-1, '上一根針')}
-            {selectBtnEl(1, '下一根針')}
-          </div>
           {actionBtnEl}
         </div>
       );
@@ -421,8 +382,6 @@ function PlayerControlPod({
       </div>
       <div className={`flex items-center gap-1.5 ${domMirrorRight ? 'flex-row-reverse' : 'flex-row'}`}>
         {mode === 'joystick' && joystickEl}
-        {mode === 'pin' && selectBtnEl(-1, '上一根針')}
-        {mode === 'pin' && selectBtnEl(1, '下一根針')}
         {actionBtnEl}
       </div>
     </div>
@@ -565,9 +524,10 @@ export function MultiPlayerSwipeLayer({
 
   return (
     <div
-      className="fixed inset-0 z-10 touch-none select-none"
+      className="fixed inset-0 z-10 touch-none select-none pointer-events-auto"
       aria-label="滑動揮刀區"
       onPointerDown={(e) => {
+        e.preventDefault();
         const player = playerForX(e.clientX);
         if (!player) return;
         pointersRef.current.set(e.pointerId, player.playerId);
@@ -576,6 +536,7 @@ export function MultiPlayerSwipeLayer({
         emit(player.playerId, ndc.x, ndc.y);
       }}
       onPointerMove={(e) => {
+        e.preventDefault();
         const pid = pointersRef.current.get(e.pointerId);
         if (!pid) return;
         const ndc = toNdc(e);

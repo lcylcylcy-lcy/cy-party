@@ -402,8 +402,14 @@ export class Dice3D {
       this.root.position.set(this.anchorPos.x, this.anchorPos.y + 2.28 + bounce, this.anchorPos.z);
 
       const remainingSpinAngle = (1 - ease) * Math.PI * 2 * 1.75;
+      // The camera may still be travelling (AI turns especially): recompute
+      // the upright facing target from the CURRENT camera every frame, or
+      // the die lands slanted relative to the final view.
+      this.alignRootYawToCamera(this.camPos);
+      this.root.updateMatrixWorld(true);
       for (let i = 0; i < this.activeCount; i++) {
         const u = this.units[i];
+        u.targetQuat.copy(this.computeTargetBodyQuat(u, this.camPos, this.camUp));
         u.body.quaternion.slerpQuaternions(u.startQuat, u.targetQuat, ease);
         if (remainingSpinAngle > 0.001) {
           _extraQuat.setFromAxisAngle(u.spinAxis, remainingSpinAngle);
@@ -434,8 +440,13 @@ export class Dice3D {
 
     if (this.mode === 'revealed') {
       this.root.position.y = this.anchorPos.y + 2.28 + Math.sin(now * 0.005) * 0.05;
+      // Stay square-on upright to the camera even while it keeps moving.
+      this.alignRootYawToCamera(this.camPos);
+      this.root.updateMatrixWorld(true);
       for (let i = 0; i < this.activeCount; i++) {
         const u = this.units[i];
+        u.targetQuat.copy(this.computeTargetBodyQuat(u, this.camPos, this.camUp));
+        u.body.quaternion.copy(u.targetQuat);
         const ringMat = u.ring.material as THREE.MeshBasicMaterial;
         ringMat.opacity = 0.45 + Math.sin(now * 0.008) * 0.22;
         u.ring.scale.setScalar(1 + Math.sin(now * 0.006) * 0.08);
