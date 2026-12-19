@@ -17,6 +17,9 @@ import { createTeamSoccerScene } from '../team/TeamSoccerScene';
 import { createTeamCarryScene } from '../team/TeamCarryScene';
 import { createKingHuntScene } from '../team/KingHuntScene';
 import { createKingStompScene } from '../team/KingStompScene';
+import { createPinPullScene } from '../ads/PinPullScene';
+import { createFruitSliceScene } from '../ads/FruitSliceScene';
+import { createStackTowerScene } from '../ads/StackTowerScene';
 
 export interface RegisteredMinigame {
   definition: MinigameDefinition;
@@ -390,6 +393,66 @@ const REGISTRY: RegisteredMinigame[] = [
       badgeText: '鐵砧反擊',
     },
     createScene: createKingStompScene,
+  },
+  {
+    definition: {
+      id: 'pin-pull',
+      name: '拉針救寶',
+      category: 'all-vs-all',
+      categoryLabel: '全員搶分',
+      minPlayers: 1,
+      maxPlayers: 4,
+      durationSeconds: 40,
+      controlKind: 'joystick-action',
+      shortControlHint: '跑到紅色針頭按鍵拔針 · 金幣針噴寶快撿 · 炸彈針 -2',
+      actionLabel: '拔針',
+      previewTag: '拔栓噴寶',
+      selectionWeight: 1.15,
+      accentHex: '#7C3AED',
+      secondaryHex: '#FF2E54',
+      badgeText: '寶石 +3',
+    },
+    createScene: createPinPullScene,
+  },
+  {
+    definition: {
+      id: 'fruit-slice',
+      name: '切水果大亂鬥',
+      category: 'all-vs-all',
+      categoryLabel: '全員搶分',
+      minPlayers: 1,
+      maxPlayers: 4,
+      durationSeconds: 38,
+      controlKind: 'joystick-action',
+      shortControlHint: '跑到水果落點按鍵揮刀 · 連切 3 次 +2 · 炸彈別切',
+      actionLabel: '揮刀切',
+      previewTag: '連切水果',
+      selectionWeight: 1.15,
+      accentHex: '#FF8A3D',
+      secondaryHex: '#FF2E54',
+      badgeText: '連擊 +2',
+    },
+    createScene: createFruitSliceScene,
+  },
+  {
+    definition: {
+      id: 'stack-tower',
+      name: '疊高高大作戰',
+      category: 'all-vs-all',
+      categoryLabel: '全員搶分',
+      minPlayers: 1,
+      maxPlayers: 4,
+      durationSeconds: 40,
+      controlKind: 'joystick-action',
+      shortControlHint: '搖桿移動方塊按鍵放下 · 對準中心 PERFECT +3',
+      actionLabel: '放下方塊',
+      previewTag: '疊疊樂',
+      selectionWeight: 1.15,
+      accentHex: '#00C2FF',
+      secondaryHex: '#2563EB',
+      badgeText: 'PERFECT +3',
+    },
+    createScene: createStackTowerScene,
   },
 ];
 
