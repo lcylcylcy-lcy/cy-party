@@ -43,7 +43,7 @@ export interface MinigameIntroGuide {
   teamNote?: string;
 }
 
-type PlayableMinigameId = Exclude<MinigameId, 'spin-platform'>;
+type PlayableMinigameId = Exclude<MinigameId, 'spin-platform' | 'pin-pull'>;
 
 export const MINIGAME_INTRO_GUIDES: Record<PlayableMinigameId, MinigameIntroGuide> = {
   'coin-rush': {
@@ -248,17 +248,6 @@ export const MINIGAME_INTRO_GUIDES: Record<PlayableMinigameId, MinigameIntroGuid
     scoreTips: ['震暈 +3／直接踩中 +4', '星星 +2／金星 +4', '鐵砧砸中 +6'],
     teamNote: '王者更大、跳更高、震波大且分數 ×2；可跳皇冠反彈得分。',
   },
-  'pin-pull': {
-    goal: '每人一座透明剖面塔，劃針讓寶藏掉給你，全部清完才下一輪！',
-    controlTitle: '手指劃過針就拔',
-    controlText: '手指直接劃過想拔的那根針就拔掉，不用搖桿也不用按鈕。',
-    steps: [
-      { icon: 'move', title: '看清剖面想順序', text: '金幣、寶石、岩漿、炸彈、水都被針擋住，掉下來會跟下面那格互動。' },
-      { icon: 'action', title: '用水滅危險', text: '水掉到岩漿／炸彈會中和 +3；水掉到寶藏，寶藏變護盾擋一次危險。' },
-      { icon: 'warning', title: '危險不能留', text: '全部清完才進下一輪；危險砸到寶藏會毀掉它，直接掉到角色 -3 暈眩。' },
-    ],
-    scoreTips: ['金幣 +4／寶石 +7', '中和危險 +3', '完美清完一輪 +3'],
-  },
   'fruit-slice': {
     goal: '水果從下面拋上來，滑刀切開連擊得分！',
     controlTitle: '手指滑動揮刀',
@@ -275,7 +264,7 @@ export const MINIGAME_INTRO_GUIDES: Record<PlayableMinigameId, MinigameIntroGuid
     controlTitle: '抓時機按按鈕落下',
     controlText: '方塊自己在上面左右飛，對準塔頂的瞬間按「放下方塊」。',
     steps: [
-      { icon: 'move', title: '看它擺動', text: '每人一座塔、分割鏡頭跟著你的塔往上，方塊越疊擺越快。' },
+      { icon: 'move', title: '看它擺動', text: '只看自己的塔大畫面，鏡頭跟著往上；其他人只顯示層數進度。' },
       { icon: 'action', title: '對準就放', text: '完全對準 PERFECT +3，塔不會變窄。' },
       { icon: 'warning', title: '歪掉會切掉', text: '沒對準的部分會被切掉掉下去，塔越疊越窄。' },
     ],
@@ -284,6 +273,8 @@ export const MINIGAME_INTRO_GUIDES: Record<PlayableMinigameId, MinigameIntroGuid
 };
 
 export function getMinigameIntroGuide(id: MinigameId): MinigameIntroGuide {
-  // 舊存檔的 spin-platform 已由 registry 對應到躲避障礙，介紹也跟著對應。
-  return MINIGAME_INTRO_GUIDES[id === 'spin-platform' ? 'obstacle-dodge' : id];
+  // 舊存檔已移除的遊戲由 registry 對應到替代遊戲，介紹也跟著對應。
+  const effectiveId = id === 'spin-platform' ? 'obstacle-dodge'
+    : id === 'pin-pull' ? 'fruit-slice' : id;
+  return MINIGAME_INTRO_GUIDES[effectiveId];
 }

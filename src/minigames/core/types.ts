@@ -21,7 +21,7 @@ export type MinigameId =
   | 'team-carry'
   | 'king-hunt'
   | 'king-stomp'
-  | 'pin-pull'
+  | 'pin-pull' // 已移除（拉針救寶不好玩），保留 id 相容舊存檔，抽選池不再出現
   | 'fruit-slice'
   | 'stack-tower';
 
@@ -45,7 +45,7 @@ export type MinigameControlKind =
   | 'card-tap'
   /** No joystick: one action button per player (e.g. timing drop). */
   | 'button-only'
-  /** Swipe anywhere on screen (fruit blade / slash a pin off). */
+  /** Swipe anywhere on screen (fruit blade). */
   | 'swipe-touch';
 
 export type MinigameTeamMode = '2v2' | '1v3';

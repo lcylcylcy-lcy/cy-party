@@ -11,7 +11,7 @@ import { MinigameArenaBase, type MinigameActor } from '../scenes/MinigameArenaBa
 import { balloon, box, cloudRing, cyl, hills, tree } from '../scenes/DecorKit';
 
 /**
- * Shared scaffold for the "ad-game" minigames （拉針救寶 / 切水果 / 疊高高）:
+ * Shared scaffold for the "ad-game" minigames （切水果 / 疊高高）:
  * corner spawns matching joystick corners, human+AI input plumbing,
  * movement, stun, action feedback, HUD and finish. Each game only
  * supplies its props, AI steering and per-frame logic.
@@ -93,6 +93,8 @@ export interface AdGameConfig {
   splitCameras?: (ctx: AdContext) => SplitCameraView[];
   steerAi: (ctx: AdContext, actor: MinigameActor, dt: number) => AdSteer;
   update: (ctx: AdContext, dt: number, elapsed: number) => void;
+  /** Clean up DOM overlays the scene added to the container. */
+  onDispose?: () => void;
 }
 
 export function seededRng(seed?: number): () => number {
@@ -413,6 +415,7 @@ export function createAdGame(
     },
     dispose: () => {
       finished = true;
+      config.onDispose?.();
       arena.dispose();
     },
   };

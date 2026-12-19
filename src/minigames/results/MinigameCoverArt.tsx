@@ -289,20 +289,6 @@ export function MinigameCoverArt({ minigameId, className = 'w-14 h-14' }: Miniga
           <ellipse cx="32" cy="50" rx="12" ry="3.5" fill="none" stroke="#FFFFFF" strokeWidth="2" />
         </svg>
       );
-    case 'pin-pull':
-      return (
-        <svg viewBox="0 0 64 64" className={className}>
-          <rect x="4" y="4" width="56" height="56" rx="16" fill="#7C3AED" />
-          <rect x="20" y="12" width="24" height="34" rx="4" fill="#BDEBFF" opacity="0.85" stroke="#FFFFFF" strokeWidth="2.5" />
-          <path d="M24 42l8-12 8 12z" fill="#FFC21F" />
-          <line x1="8" y1="24" x2="30" y2="24" stroke="#E2E8F0" strokeWidth="4" strokeLinecap="round" />
-          <circle cx="10" cy="24" r="5" fill="none" stroke="#FF2E54" strokeWidth="3.5" />
-          <line x1="34" y1="36" x2="54" y2="36" stroke="#E2E8F0" strokeWidth="4" strokeLinecap="round" />
-          <circle cx="54" cy="36" r="5" fill="none" stroke="#FF2E54" strokeWidth="3.5" />
-          <circle cx="18" cy="52" r="4" fill="#FFC21F" stroke="#FFFFFF" strokeWidth="2" />
-          <circle cx="46" cy="52" r="4" fill="#FF4D8D" stroke="#FFFFFF" strokeWidth="2" />
-        </svg>
-      );
     case 'fruit-slice':
       return (
         <svg viewBox="0 0 64 64" className={className}>

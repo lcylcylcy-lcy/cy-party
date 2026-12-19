@@ -10,8 +10,9 @@ import {
  * 疊高高大作戰 — 還原廣告原版吊車疊疊樂：每位玩家一座塔，
  * 方塊被吊車吊著左右擺動，抓準時機按鍵放下；沒對準的部分會被切掉掉下去，
  * 塔越疊越窄、擺得越快。PERFECT 對準 +3。
- * 分割鏡頭：每區有自己的鏡頭，跟著自己的塔往上運鏡（吊車也跟著升），
- * 疊再高都不會穿模或跑出畫面。
+ * 只看自己：單機只顯示自己那座塔大畫面，AI 只在右側小列顯示層數進度；
+ * 多人同屏真人各看自己一區（分割鏡頭跟著自己的塔往上運鏡，吊車也跟著升），
+ * 連線只看自己。疊再高都不會穿模或跑出畫面。
  */
 
 const BLOCK_COLORS = ['#FF2E54', '#FF8A3D', '#FFC21F', '#22C55E', '#00C2FF', '#A855F7', '#FF4D8D'];
@@ -48,9 +49,49 @@ interface Tower {
 
 export const createStackTowerScene: MinigameSceneFactory = (options) => {
   const towers = new Map<string, Tower>();
-  const layout = stationLayout(options.participants.length);
+  // 只看自己：連線看本機玩家；單機同屏看所有真人（各一區）；全 AI 試玩看全部。
+  const humanIds = options.participants.filter((p) => p.controlType === 'human').map((p) => p.playerId);
+  const visibleIds = options.localPlayerId
+    ? [options.localPlayerId]
+    : humanIds.length > 0 ? humanIds : options.participants.map((p) => p.playerId);
+  const visibleSet = new Set(visibleIds);
+  const layout = stationLayout(visibleIds.length);
   const towerX = new Map<string, number>();
-  options.participants.forEach((p, i) => towerX.set(p.playerId, layout.xs[i] ?? 0));
+  visibleIds.forEach((id, i) => towerX.set(id, layout.xs[i] ?? 0));
+  // Non-visible towers still simulate (AI scoring) far off-screen.
+  let hiddenIdx = 0;
+  for (const p of options.participants) {
+    if (!towerX.has(p.playerId)) towerX.set(p.playerId, 80 + hiddenIdx++ * 10);
+  }
+  // Right-side progress strip for everyone not on screen: name + levels only.
+  let progressStrip: HTMLDivElement | null = null;
+  let progressText = '';
+  function refreshProgressStrip(): void {
+    const others = options.participants.filter((p) => !visibleSet.has(p.playerId));
+    if (others.length === 0) return;
+    if (!progressStrip) {
+      const container = options.container;
+      if (getComputedStyle(container).position === 'static') container.style.position = 'relative';
+      progressStrip = document.createElement('div');
+      progressStrip.style.cssText = [
+        'position:absolute', 'right:10px', 'top:64px', 'z-index:5',
+        'display:flex', 'flex-direction:column', 'gap:4px',
+        'pointer-events:none', 'font-family:system-ui,sans-serif',
+      ].join(';');
+      container.appendChild(progressStrip);
+    }
+    const text = others.map((p) => `${p.name} ${towers.get(p.playerId)?.levels ?? 0}`).join('|');
+    if (text === progressText) return;
+    progressText = text;
+    progressStrip.innerHTML = others.map((p) => {
+      const lv = towers.get(p.playerId)?.levels ?? 0;
+      return `<div style="display:flex;align-items:center;gap:5px;background:rgba(15,23,42,.55);` +
+        `backdrop-filter:blur(6px);border-radius:999px;padding:3px 9px 3px 5px;` +
+        `color:#fff;font-size:11px;font-weight:700;line-height:1">` +
+        `<span style="width:8px;height:8px;border-radius:50%;background:${p.colorHex}"></span>` +
+        `${p.name} · ${lv}層</div>`;
+    }).join('');
+  }
 
   function makeBlock(ctx: AdContext, w: number, color: string): THREE.Mesh {
     const mesh = box(ctx.arena, w, BLOCK_H, 0.95, color, 0, 0, 0, 0.4);
@@ -70,6 +111,7 @@ export const createStackTowerScene: MinigameSceneFactory = (options) => {
   }
 
   function updateLevelLabel(ctx: AdContext, tower: Tower): void {
+    if (!visibleSet.has(tower.actor.participant.playerId)) return;
     if (tower.levelLabel) ctx.arena.scene.remove(tower.levelLabel);
     tower.levelLabel = makeLabelSprite(
       ctx.arena, `${tower.actor.participant.name} · ${tower.levels}層`,
@@ -92,8 +134,8 @@ export const createStackTowerScene: MinigameSceneFactory = (options) => {
     startTag: '🧱 方塊吊著左右飛，抓準時機按按鈕落下！歪掉切掉',
     objective: (ctx) => {
       if (ctx.timeLeft <= 5) return '⏰ 最後幾塊！對準再放';
-      if (ctx.humans.length === 1) {
-        const t = towers.get(ctx.humans[0].playerId);
+      if (visibleIds.length === 1) {
+        const t = towers.get(visibleIds[0]);
         return `🧱 你的塔 ${t?.levels ?? 0} 層 · PERFECT +3／歪掉切掉`;
       }
       return '🧱 疊得越高分越多 · PERFECT +3';
@@ -169,21 +211,24 @@ export const createStackTowerScene: MinigameSceneFactory = (options) => {
         towers.set(actor.participant.playerId, tower);
         spawnHeld(ctx, tower);
         updateLevelLabel(ctx, tower);
+        actor.group.visible = visibleSet.has(actor.participant.playerId);
         actor.group.scale.setScalar(0.72);
         actor.group.position.set(x - w / 2 + 0.5, BASE_Y + 0.05, 0.4);
         actor.headingYaw = 0;
       }
+      refreshProgressStrip();
     },
+    onDispose: () => { progressStrip?.remove(); progressStrip = null; },
     splitCameras: (ctx) => {
-      const count = ctx.participants.length;
+      const count = visibleIds.length;
       const canvas = ctx.arena.renderer.domElement;
       const cw = Math.max(1, canvas.clientWidth);
       const ch = Math.max(1, canvas.clientHeight);
       const laneAspect = (cw / count) / ch;
       const fov = 50;
       const tanHalf = Math.tan(THREE.MathUtils.degToRad(fov / 2));
-      return ctx.actors.map((actor, i) => {
-        const tower = towers.get(actor.participant.playerId)!;
+      return visibleIds.map((id, i) => {
+        const tower = towers.get(id)!;
         // Distance so the lane width fits, with a minimum visible height
         // that keeps crane + held block + tower top in frame.
         const distForWidth = (layout.width / 2 + 0.95) / (tanHalf * laneAspect);
@@ -207,6 +252,7 @@ export const createStackTowerScene: MinigameSceneFactory = (options) => {
       return { mx: 0, mz: 0, act };
     },
     update: (ctx, dt, elapsed) => {
+      refreshProgressStrip();
       for (const actor of ctx.actors) {
         const pid = actor.participant.playerId;
         const tower = towers.get(pid)!;
@@ -287,7 +333,7 @@ export const createStackTowerScene: MinigameSceneFactory = (options) => {
               tower.levels += 1;
               tower.topY += BLOCK_H;
               tower.blockW = Math.min(START_W, tower.blockW + 0.04);
-              ctx.setStatus(`🎯 ${actor.participant.name} PERFECT +3！塔 ${tower.levels} 層`, 1.5);
+              if (visibleSet.has(pid)) ctx.setStatus(`🎯 ${actor.participant.name} PERFECT +3！塔 ${tower.levels} 層`, 1.5);
               ctx.arena.spawnBurst(landPos, '#FFD21F', 18);
               ctx.arena.emitEffect('mg-score', landPos, actor.participant.colorHex);
               audioManager.play('score');
