@@ -88,7 +88,6 @@ export interface PlayerState {
   // Basic profile (authoritative copy mirrored with config)
   playerId: string;
   name: string;
-  characterId: string;
   controlType: PlayerControlType;
   aiDifficulty: AiDifficulty;
   config: PlayerConfig;
@@ -153,7 +152,6 @@ export function createInitialPlayerState(
   return {
     playerId: config.id,
     name: config.name,
-    characterId: config.characterId,
     controlType: config.controlType,
     aiDifficulty: config.aiDifficulty,
     config,

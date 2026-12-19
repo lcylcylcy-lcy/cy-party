@@ -21,19 +21,12 @@ export interface PlayerCosmetics {
   outfitColorId: string | null;
 }
 
-export interface CharacterPreset {
-  id: string;
-  name: string;
-  tagline: string;
-  defaultColorId: string;
-  defaultCosmetics: Omit<PlayerCosmetics, 'outfitColorId'>;
-}
-
 export interface PlayerConfig {
   id: string;
   slotIndex: number;
   name: string;
-  characterId: string;
+  /** Legacy preset id from old saves; ignored since the preset system was removed. */
+  characterId?: string;
   colorId: string;
   colorHex: string;
   controlType: PlayerControlType;
