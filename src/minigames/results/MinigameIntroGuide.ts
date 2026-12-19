@@ -249,15 +249,15 @@ export const MINIGAME_INTRO_GUIDES: Record<PlayableMinigameId, MinigameIntroGuid
     teamNote: '王者更大、跳更高、震波大且分數 ×2；可跳皇冠反彈得分。',
   },
   'pin-pull': {
-    goal: '每人一座透明剖面塔，拔對針讓寶藏掉給你！',
-    controlTitle: '直接點針頭拔',
-    controlText: '直接點想拔的那根針；也可以用 ◀ ▶ 選針再按「拔針」。',
+    goal: '每人一座透明剖面塔，劃針讓寶藏掉給你，全部清完才下一輪！',
+    controlTitle: '手指劃過針就拔',
+    controlText: '手指直接劃過想拔的那根針就拔掉，不用搖桿也不用按鈕。',
     steps: [
-      { icon: 'move', title: '看清剖面', text: '金幣、寶石、岩漿、炸彈都被針擋住，全部看得到。' },
-      { icon: 'action', title: '拔寶藏針', text: '拔金幣／寶石下面的針，寶藏就掉到角色身上得分。' },
-      { icon: 'warning', title: '別拔危險針', text: '岩漿／炸彈針拔到 -3 分暈眩，這輪就結束。' },
+      { icon: 'move', title: '看清剖面想順序', text: '金幣、寶石、岩漿、炸彈、水都被針擋住，掉下來會跟下面那格互動。' },
+      { icon: 'action', title: '用水滅危險', text: '水掉到岩漿／炸彈會中和 +3；水掉到寶藏，寶藏變護盾擋一次危險。' },
+      { icon: 'warning', title: '危險不能留', text: '全部清完才進下一輪；危險砸到寶藏會毀掉它，直接掉到角色 -3 暈眩。' },
     ],
-    scoreTips: ['金幣 +4', '寶石 +7', '拉完一輪 +2'],
+    scoreTips: ['金幣 +4／寶石 +7', '中和危險 +3', '完美清完一輪 +3'],
   },
   'fruit-slice': {
     goal: '水果從下面拋上來，滑刀切開連擊得分！',
@@ -275,7 +275,7 @@ export const MINIGAME_INTRO_GUIDES: Record<PlayableMinigameId, MinigameIntroGuid
     controlTitle: '抓時機按按鈕落下',
     controlText: '方塊自己在上面左右飛，對準塔頂的瞬間按「放下方塊」。',
     steps: [
-      { icon: 'move', title: '看它擺動', text: '每人一座塔，方塊被吊車吊著來回擺，越疊擺越快。' },
+      { icon: 'move', title: '看它擺動', text: '每人一座塔、分割鏡頭跟著你的塔往上，方塊越疊擺越快。' },
       { icon: 'action', title: '對準就放', text: '完全對準 PERFECT +3，塔不會變窄。' },
       { icon: 'warning', title: '歪掉會切掉', text: '沒對準的部分會被切掉掉下去，塔越疊越窄。' },
     ],
