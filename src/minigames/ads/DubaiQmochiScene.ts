@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import type { MinigameSceneFactory } from '../core/types';
 import type { MinigameActor } from '../scenes/MinigameArenaBase';
-import { box, cyl, mat, sphere, torus } from '../scenes/DecorKit';
+import { box, cyl, sphere, torus } from '../scenes/DecorKit';
 import {
-  audioManager, createAdGame, createProgressStrip, makeLabelSprite, ownViewLayout,
+  audioManager, createAdGame, createProgressStrip, ownViewLayout,
   type AdContext,
 } from './shared';
 
@@ -27,13 +27,16 @@ const PRODUCT_Y = 2.18;
 type StepId = 'mix' | 'knead' | 'seal' | 'coat' | 'sprinkle' | 'done';
 
 const STEP_ORDER: StepId[] = ['mix', 'knead', 'seal', 'coat', 'sprinkle'];
-const STEP_LABEL: Record<StepId, string> = {
-  mix: '🥄 手指轉圈拌餡',
-  knead: '🫓 手指左右搓揉麵團',
-  seal: '🎯 點一下停綠區封口',
-  coat: '🍫 往下拖浸醬·往上拉起',
-  sprinkle: '💚 連點撒開心果',
-  done: '✨ 完成！',
+const STEP_ICON: Record<StepId, string> = {
+  mix: '🥄', knead: '🫓', seal: '🎯', coat: '🍫', sprinkle: '💚', done: '✨',
+};
+const STEP_GESTURE: Record<StepId, string> = {
+  mix: '手指轉圈拌餡',
+  knead: '手指左右搓揉麵團',
+  seal: '點一下，停在綠區封口',
+  coat: '往下拖浸醬，再往上拉起',
+  sprinkle: '連點撒開心果碎',
+  done: '完成！下一顆馬上來',
 };
 const STEP_SHORT: Record<StepId, string> = {
   mix: '拌餡', knead: '揉麵', seal: '封口', coat: '裹醬', sprinkle: '撒料', done: '完成',
@@ -47,12 +50,6 @@ interface Lane {
   cakes: number;
   perfectSteps: number;
   product: THREE.Group;
-  label: THREE.Sprite | null;
-  dots: THREE.Mesh[];
-  gauge: THREE.Group;
-  gaugeFill: THREE.Mesh;
-  gaugeNeedle: THREE.Mesh;
-  progressFill: THREE.Mesh;
   viewIndex: number;
   // touch gesture state (finger NDC; null = finger up)
   touchPrev: { x: number; y: number } | null;
@@ -84,6 +81,122 @@ export const createDubaiQmochiScene: MinigameSceneFactory = (options) => {
     const lane = lanes.get(p.playerId);
     return lane ? `🍫 ${lane.cakes}顆 · ${STEP_SHORT[lane.step]}` : '🍫 0顆';
   });
+
+
+  // ----- Step card: one integrated glass card at the bottom of each
+  // visible split (current step big + gesture + 5-segment progress +
+  // sweet-zone gauge for seal/coat). Replaces the old stack of floating
+  // label sprite / dots / progress bar / gauge above the station, which
+  // collided with the top HUD banner. pointer-events:none so every
+  // touch gesture passes straight through to the game.
+  interface StepCard {
+    root: HTMLDivElement;
+    icon: HTMLSpanElement;
+    gesture: HTMLSpanElement;
+    meta: HTMLSpanElement;
+    segments: { fill: HTMLDivElement; label: HTMLSpanElement }[];
+    gauge: HTMLDivElement;
+    needle: HTMLDivElement;
+    lastKey: string;
+  }
+  const stepCards = new Map<string, StepCard>();
+  function ensureStepCard(lane: Lane): StepCard | null {
+    if (lane.viewIndex < 0) return null;
+    const pid = lane.actor.participant.playerId;
+    const existing = stepCards.get(pid);
+    if (existing) return existing;
+    const container = options.container;
+    if (getComputedStyle(container).position === 'static') container.style.position = 'relative';
+    const count = Math.max(1, visibleIds.length);
+    const scale = count <= 2 ? 1 : count === 3 ? 0.8 : 0.64;
+    const root = document.createElement('div');
+    root.style.cssText = [
+      'position:absolute', 'z-index:6', 'pointer-events:none',
+      `left:${((lane.viewIndex + 0.5) / count) * 100}%`,
+      'bottom:max(10px,env(safe-area-inset-bottom))',
+      `transform:translateX(-50%) scale(${scale})`, 'transform-origin:bottom center',
+      `width:min(520px,${94 / count}vw)`, 'box-sizing:border-box',
+      'background:rgba(255,251,243,.88)', 'backdrop-filter:blur(12px) saturate(1.4)',
+      '-webkit-backdrop-filter:blur(12px) saturate(1.4)',
+      'border:1px solid rgba(255,255,255,.9)', 'border-radius:20px',
+      'box-shadow:0 10px 28px rgba(92,51,23,.22)', 'padding:9px 14px 11px',
+      'font-family:system-ui,"PingFang TC","Microsoft JhengHei",sans-serif',
+      'color:#3B2314',
+    ].join(';');
+    const color = lane.actor.participant.colorHex;
+    root.innerHTML =
+      `<div style="display:flex;align-items:center;gap:10px">` +
+      `<span data-icon style="flex:none;width:38px;height:38px;border-radius:13px;` +
+      `background:${color};display:flex;align-items:center;justify-content:center;` +
+      `font-size:21px;box-shadow:inset 0 -3px 0 rgba(0,0,0,.14)"></span>` +
+      `<span data-gesture style="flex:1;min-width:0;font-size:19px;font-weight:900;` +
+      `letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></span>` +
+      `<span data-meta style="flex:none;font-size:13px;font-weight:800;color:#8A5A33;` +
+      `background:rgba(176,123,84,.14);border-radius:999px;padding:4px 10px"></span></div>` +
+      `<div data-gauge style="display:none;position:relative;height:12px;margin-top:8px;` +
+      `border-radius:999px;background:#EADBC8;overflow:hidden">` +
+      `<div style="position:absolute;top:0;bottom:0;left:55%;width:40%;background:#BBF7D0"></div>` +
+      `<div style="position:absolute;top:0;bottom:0;left:66%;width:18%;background:#22C55E"></div>` +
+      `<div data-needle style="position:absolute;top:-1px;bottom:-1px;width:5px;margin-left:-2.5px;` +
+      `border-radius:3px;background:#FF2E54;box-shadow:0 0 0 2px #fff"></div></div>` +
+      `<div style="display:flex;gap:5px;margin-top:8px">` +
+      STEP_ORDER.map((id) =>
+        `<div style="flex:1;position:relative;height:20px;border-radius:7px;` +
+        `background:rgba(176,123,84,.16);overflow:hidden">` +
+        `<div data-fill style="position:absolute;inset:0;width:0%;background:#22C55E"></div>` +
+        `<span data-seglabel style="position:absolute;inset:0;display:flex;align-items:center;` +
+        `justify-content:center;font-size:11.5px;font-weight:800;color:#8A5A33">` +
+        `${STEP_ICON[id]} ${STEP_SHORT[id]}</span></div>`,
+      ).join('') + `</div>`;
+    container.appendChild(root);
+    const card: StepCard = {
+      root,
+      icon: root.querySelector('[data-icon]') as HTMLSpanElement,
+      gesture: root.querySelector('[data-gesture]') as HTMLSpanElement,
+      meta: root.querySelector('[data-meta]') as HTMLSpanElement,
+      segments: [...root.querySelectorAll('[data-fill]')].map((fill, i) => ({
+        fill: fill as HTMLDivElement,
+        label: root.querySelectorAll('[data-seglabel]')[i] as HTMLSpanElement,
+      })),
+      gauge: root.querySelector('[data-gauge]') as HTMLDivElement,
+      needle: root.querySelector('[data-needle]') as HTMLDivElement,
+      lastKey: '',
+    };
+    stepCards.set(pid, card);
+    return card;
+  }
+  function refreshStepCard(lane: Lane): void {
+    const card = ensureStepCard(lane);
+    if (!card) return;
+    const stepIdx = lane.step === 'done' ? 5 : STEP_ORDER.indexOf(lane.step);
+    const frac = Math.max(0, Math.min(1, lane.progress));
+    const gaugeValue = lane.step === 'seal' ? lane.needle
+      : lane.step === 'coat' ? Math.min(1, lane.coatGauge) : -1;
+    // Quantize so DOM writes happen only on visible change.
+    const key = [lane.step, lane.cakes, Math.round(frac * 40),
+      Math.round(gaugeValue * 60)].join('|');
+    if (key === card.lastKey) return;
+    card.lastKey = key;
+    card.icon.textContent = STEP_ICON[lane.step];
+    card.gesture.textContent = STEP_GESTURE[lane.step];
+    card.meta.textContent = lane.step === 'done'
+      ? `🍫 ${lane.cakes} 顆`
+      : `第 ${stepIdx + 1}/5 步 · 🍫 ${lane.cakes}`;
+    card.segments.forEach((seg, i) => {
+      const fillPct = i < stepIdx ? 100 : i === stepIdx ? frac * 100 : 0;
+      seg.fill.style.width = `${fillPct}%`;
+      seg.fill.style.background = i < stepIdx ? '#22C55E' : lane.actor.participant.colorHex;
+      seg.label.style.color = i <= stepIdx && fillPct > 45 ? '#FFFFFF'
+        : i === stepIdx ? '#3B2314' : '#8A5A33';
+      seg.label.textContent = `${i < stepIdx ? '✓' : STEP_ICON[STEP_ORDER[i]]} ${STEP_SHORT[STEP_ORDER[i]]}`;
+    });
+    if (gaugeValue >= 0) {
+      card.gauge.style.display = 'block';
+      card.needle.style.left = `${gaugeValue * 100}%`;
+    } else {
+      card.gauge.style.display = 'none';
+    }
+  }
 
   function buildProduct(ctx: AdContext, lane: Lane): void {
     const { arena } = ctx;
@@ -174,25 +287,6 @@ export const createDubaiQmochiScene: MinigameSceneFactory = (options) => {
     lane.product.add(nut);
   }
 
-  function refreshLabel(ctx: AdContext, lane: Lane): void {
-    if (lane.label) ctx.arena.scene.remove(lane.label);
-    lane.label = makeLabelSprite(
-      ctx.arena,
-      `${lane.actor.participant.name} · ${STEP_LABEL[lane.step]}`,
-      lane.actor.participant.colorHex, '#FFFFFF', 2.35,
-    );
-    lane.label.position.set(lane.x, 4.86, 0.3);
-    ctx.arena.scene.add(lane.label);
-    const stepIdx = lane.step === 'done' ? 5 : STEP_ORDER.indexOf(lane.step);
-    lane.dots.forEach((dot, i) => {
-      dot.material = mat(ctx.arena, i < stepIdx ? '#22C55E' : i === stepIdx ? '#FFD21F' : '#CBD5E1', 0.45);
-      const s = i === stepIdx ? 1.35 : 1;
-      dot.scale.setScalar(s);
-    });
-    const showGauge = lane.step === 'seal' || lane.step === 'coat';
-    lane.gauge.visible = showGauge;
-  }
-
   function setStep(ctx: AdContext, lane: Lane, step: StepId): void {
     lane.step = step;
     lane.progress = 0;
@@ -217,7 +311,7 @@ export const createDubaiQmochiScene: MinigameSceneFactory = (options) => {
     lane.aiDuration = base * (diff === 'hard' ? 0.72 : diff === 'normal' ? 1 : 1.35)
       * (0.85 + ctx.rng() * 0.4);
     buildProduct(ctx, lane);
-    refreshLabel(ctx, lane);
+    refreshStepCard(lane);
   }
 
   function completeStep(ctx: AdContext, lane: Lane, quality: number): void {
@@ -281,10 +375,10 @@ export const createDubaiQmochiScene: MinigameSceneFactory = (options) => {
     fogColor: '#DDE8CB',
     floorColor: '#F7E8D0',
     floorStripe: '#EFD9B4',
-    startTag: '🍫 杜拜巧克力Q餅開工：手指轉圈拌餡→左右搓揉→點按封口→上下拖裹醬→連點撒料！',
-    objective: () => '🍫 只看自己的製作台 · 全觸控一步一步做Q餅',
+    startTag: '🍫 杜拜巧克力Q餅開工！',
+    objective: () => '',
     spawnFor: (p) => [(laneX.get(p.playerId) ?? 0) - laneWidth / 2 + 0.45, 1.7],
-    onDispose: () => strip.dispose(),
+    onDispose: () => { strip.dispose(); stepCards.forEach((c) => c.root.remove()); stepCards.clear(); },
     // Own station fills the screen (split per visible human), centered.
     splitCameras: (ctx) => {
       const count = visibleIds.length;
@@ -329,34 +423,10 @@ export const createDubaiQmochiScene: MinigameSceneFactory = (options) => {
 
         const product = new THREE.Group();
         arena.scene.add(product);
-        // Step progress dots.
-        const dots: THREE.Mesh[] = [];
-        for (let i = 0; i < 5; i++) {
-          const dot = sphere(arena, 0.11, '#CBD5E1', x + (i - 2) * 0.34, 4.44, 0.3, 0.45);
-          arena.scene.add(dot);
-          dots.push(dot);
-        }
-        // Timing gauge (seal needle / coat thickness), sweet zone in green.
-        const gauge = new THREE.Group();
-        const track = box(arena, 2.2, 0.3, 0.12, '#E2E8F0', 0, 0, 0, 0.5);
-        const sweet = box(arena, 0.62, 0.34, 0.14, '#22C55E', 0.55, 0, 0.01, 0.45);
-        const good = box(arena, 1.15, 0.32, 0.13, '#FDE68A', 0.55, 0, 0.005, 0.5);
-        const fill = box(arena, 0.06, 0.24, 0.16, '#FF8A3D', -1.07, 0, 0.02, 0.4);
-        const needle = box(arena, 0.09, 0.52, 0.18, '#FF2E54', -1.1, 0, 0.03, 0.4);
-        gauge.add(track, good, sweet, fill, needle);
-        gauge.position.set(x, 3.66, 0.7);
-        gauge.visible = false;
-        arena.scene.add(gauge);
-
-        // Step progress bar (gesture steps fill it as you stir / rub / tap).
-        const progressTrack = box(arena, 2.2, 0.16, 0.1, '#E2E8F0', x, 4.14, 0.7, 0.5);
-        const progressFill = box(arena, 0.06, 0.18, 0.12, '#22C55E', x - 1.07, 4.14, 0.71, 0.4);
-        arena.scene.add(progressTrack, progressFill);
 
         const lane: Lane = {
           actor, x, step: 'mix', progress: 0, cakes: 0, perfectSteps: 0,
-          product, label: null, dots, gauge, gaugeFill: fill, gaugeNeedle: needle,
-          progressFill,
+          product,
           viewIndex: visibleIds.indexOf(actor.participant.playerId),
           touchPrev: null, touchArmed: true,
           lastAngle: null, mixAngle: 0, kneadAnchorX: null, kneadDx: 0, lastDirX: 0,
@@ -386,6 +456,7 @@ export const createDubaiQmochiScene: MinigameSceneFactory = (options) => {
         lane.animPhase += dt * 6;
 
         if (lane.step === 'done') {
+          refreshStepCard(lane);
           lane.touchPrev = touch;
           lane.product.rotation.y += dt * 2.2;
           lane.product.position.y = PRODUCT_Y + Math.sin(elapsed * 5) * 0.08;
@@ -562,21 +633,7 @@ export const createDubaiQmochiScene: MinigameSceneFactory = (options) => {
           if (lane.step !== 'sprinkle') g.position.y = PRODUCT_Y;
         }
 
-        // Progress bar fill (gesture progress; seal/coat show their gauge too).
-        {
-          const frac = THREE.MathUtils.clamp(lane.progress, 0, 1);
-          const fillW = Math.max(0.06, frac * 2.2);
-          lane.progressFill.scale.x = fillW / 0.06;
-          lane.progressFill.position.x = lane.x - 1.1 + fillW / 2;
-        }
-        // Gauge visuals.
-        if (lane.gauge.visible) {
-          const value = lane.step === 'seal' ? lane.needle : Math.min(1, lane.coatGauge);
-          lane.gaugeNeedle.position.x = -1.1 + value * 2.2;
-          const fillW = Math.max(0.06, value * 2.2);
-          lane.gaugeFill.scale.x = fillW / 0.06;
-          lane.gaugeFill.position.x = -1.1 + fillW / 2;
-        }
+        refreshStepCard(lane);
         ctx.setReady(actor, lane.step === 'seal' || lane.step === 'sprinkle' ? 1 : 0.4);
       }
     },
