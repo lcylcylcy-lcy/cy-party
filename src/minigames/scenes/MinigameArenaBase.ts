@@ -56,6 +56,8 @@ export class MinigameArenaBase {
   private startTimeMs = 0;
   private disposed = false;
   private onUpdateFn?: (elapsed: number, dt: number) => void;
+  /** Optional split-screen renderer (per-lane cameras); replaces the single render. */
+  customRender: (() => void) | null = null;
 
   constructor(options: {
     container: HTMLElement;
@@ -290,7 +292,8 @@ export class MinigameArenaBase {
     this.camera.fov = aspect < 1 ? Math.min(68, 45 / Math.max(0.66, aspect)) : 45;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
-    this.renderer.render(this.scene, this.camera);
+    if (this.customRender) this.customRender();
+    else this.renderer.render(this.scene, this.camera);
   };
 
   private afterDraw(cb: () => void): void {
@@ -331,7 +334,8 @@ export class MinigameArenaBase {
 
     this.particleManager.update(dt);
 
-    this.renderer.render(this.scene, this.camera);
+    if (this.customRender) this.customRender();
+    else this.renderer.render(this.scene, this.camera);
 
     if (this.isSoftwareGl) {
       this.afterDraw(this.tick);
