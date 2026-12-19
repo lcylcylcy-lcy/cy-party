@@ -14,11 +14,12 @@ import { createObstacleDodgeScene } from '../scenes/ObstacleDodgeScene';
 import { createRhythmReactionScene } from '../scenes/RhythmReactionScene';
 import { createCandyTowerDefenseScene } from '../strategy/CandyTowerDefenseScene';
 import { createTeamSoccerScene } from '../team/TeamSoccerScene';
-import { createTeamCarryScene } from '../team/TeamCarryScene';
+import { createTeamFaceScene } from '../team/TeamFaceScene';
 import { createKingHuntScene } from '../team/KingHuntScene';
 import { createKingStompScene } from '../team/KingStompScene';
 import { createFruitSliceScene } from '../ads/FruitSliceScene';
 import { createStackTowerScene } from '../ads/StackTowerScene';
+import { createDubaiQmochiScene } from '../ads/DubaiQmochiScene';
 
 export interface RegisteredMinigame {
   definition: MinigameDefinition;
@@ -331,25 +332,27 @@ const REGISTRY: RegisteredMinigame[] = [
     createScene: createTeamSoccerScene,
   },
   {
+    // Id kept as 'team-carry' for save/pending-minigame compatibility;
+    // the game itself is now 雙人拼臉大作戰 (replaced 雙人搬運大作戰).
     definition: {
       id: 'team-carry',
-      name: '雙人搬運大作戰',
+      name: '雙人拼臉大作戰',
       category: 'team-2v2',
       categoryLabel: '2v2 團隊戰',
       minPlayers: 4,
       maxPlayers: 4,
-      durationSeconds: 50,
+      durationSeconds: 55,
       controlKind: 'joystick-action',
-      shortControlHint: '2v2 · 重寶要兩人一起抬才搬得快 · 撞對手讓他掉寶',
-      actionLabel: '抬起/放下',
-      previewTag: '雙人搬運',
+      shortControlHint: '2v2 · 兩人各抓五官貼到臉上 · 貼越準分越高 · 完成一張換下一張',
+      actionLabel: '抓取/貼上',
+      previewTag: '雙人拼臉',
       selectionWeight: 1.1,
       teamMode: '2v2',
-      accentHex: '#D97706',
-      secondaryHex: '#B45309',
-      badgeText: '默契獎勵',
+      accentHex: '#FF4D8D',
+      secondaryHex: '#A855F7',
+      badgeText: 'PERFECT +5',
     },
-    createScene: createTeamCarryScene,
+    createScene: createTeamFaceScene,
   },
   {
     definition: {
@@ -432,6 +435,26 @@ const REGISTRY: RegisteredMinigame[] = [
       badgeText: 'PERFECT +3',
     },
     createScene: createStackTowerScene,
+  },
+  {
+    definition: {
+      id: 'dubai-qmochi',
+      name: '杜拜巧克力Q餅製作',
+      category: 'cooperative',
+      categoryLabel: '製作類',
+      minPlayers: 1,
+      maxPlayers: 4,
+      durationSeconds: 60,
+      controlKind: 'joystick-action',
+      shortControlHint: '拌餡→揉麵→包餡→裹巧克力→撒開心果 · 一步一步做Q餅',
+      actionLabel: '封口/撒料',
+      previewTag: 'Q餅製作',
+      selectionWeight: 1.15,
+      accentHex: '#7FB069',
+      secondaryHex: '#5C3317',
+      badgeText: '完美工藝 +2',
+    },
+    createScene: createDubaiQmochiScene,
   },
 ];
 
