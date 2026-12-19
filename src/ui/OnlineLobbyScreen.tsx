@@ -71,7 +71,7 @@ export function OnlineLobbyScreen({
 
   if (!lobby) {
     return (
-      <div className="pointer-events-auto w-full max-w-md landscape:max-w-[430px] mx-auto game-panel app-sheet flex flex-col max-h-full overflow-hidden animate-pop-in">
+      <div className="pointer-events-auto w-full max-w-[340px] landscape:max-w-[330px] mx-auto game-panel app-sheet flex flex-col max-h-full overflow-hidden animate-pop-in">
         <div className="flex items-center gap-2 px-4 pt-3 pb-2 landscape:px-3 landscape:pt-2 shrink-0">
           <h2 className="app-title text-[19px] landscape:text-[17px]">連線對戰</h2>
           <span className="app-chip bg-[#FFB800]/18 text-[#92400E]">跟朋友一起玩</span>
@@ -79,14 +79,14 @@ export function OnlineLobbyScreen({
           <button type="button" onClick={onBack} className="app-pill-btn min-h-[32px] px-3 text-[12.5px] bg-[rgba(23,37,84,0.07)] text-[#172554]">返回</button>
         </div>
         <div className="flex flex-col gap-2.5 landscape:gap-1.5 px-4 pb-3 landscape:px-3 landscape:pb-2 overflow-y-auto no-scrollbar landscape:overflow-hidden">
-          <p className="app-subtitle px-1">你是「{myName}」，用主畫面 P1 的名字、顏色和衣服。朋友用自己的手機輸入房間碼加入。</p>
-          <button type="button" disabled={busy} onClick={wrap(onCreateRoom)} className="game-btn game-btn-coral w-full min-h-[52px] rounded-[16px] font-display text-[17px] font-extrabold disabled:opacity-50">開房間（我是房主）</button>
+          <p className="app-subtitle px-1 text-[12px]">你是「{myName}」· 朋友輸入房間碼加入</p>
+          <button type="button" disabled={busy} onClick={wrap(onCreateRoom)} className="game-btn game-btn-coral w-full min-h-[46px] rounded-[16px] font-display text-[16px] font-extrabold disabled:opacity-50">開房間（我是房主）</button>
           <div className="app-section-label text-center">或加入朋友的房間</div>
           <div className="flex gap-2">
-            <input value={joinCode} onChange={(e) => setJoinCode(e.target.value.toUpperCase().slice(0, 4))} placeholder="房間碼" autoCapitalize="characters" autoCorrect="off" className="app-input flex-1 min-w-0 min-h-[52px] px-3 text-center font-display text-[22px] tracking-[0.35em] uppercase" />
-            <button type="button" disabled={busy || joinCode.length !== 4} onClick={wrap(() => onJoinRoom(joinCode))} className="game-btn game-btn-sky min-h-[52px] px-6 rounded-[16px] font-display text-[17px] font-extrabold disabled:opacity-40">加入</button>
+            <input value={joinCode} onChange={(e) => setJoinCode(e.target.value.toUpperCase().slice(0, 4))} placeholder="房間碼" autoCapitalize="characters" autoCorrect="off" className="app-input flex-1 min-w-0 min-h-[46px] px-3 text-center font-display text-[20px] tracking-[0.35em] uppercase" />
+            <button type="button" disabled={busy || joinCode.length !== 4} onClick={wrap(() => onJoinRoom(joinCode))} className="game-btn game-btn-sky min-h-[46px] px-5 rounded-[16px] font-display text-[16px] font-extrabold disabled:opacity-40">加入</button>
           </div>
-          <p className="text-[11px] font-bold leading-relaxed px-1" style={{ color: 'var(--ink-3)' }}>房主手機要保持遊戲開啟，關掉房間就散了。小遊戲以房主畫面和分數為準，你的搖桿操作會同步過去。</p>
+          <p className="text-[10.5px] font-bold px-1" style={{ color: 'var(--ink-3)' }}>房主保持遊戲開啟，房間才不會散</p>
         </div>
       </div>
     );
