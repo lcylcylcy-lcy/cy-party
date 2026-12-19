@@ -26,7 +26,7 @@ export const BOARD_CONFIGS: Record<string, BoardEnvironmentConfig> = {
     unlockCondition: {
       id: 'starter-island',
       unlockedByDefault: true,
-      requirementLabel: '初始即解鎖',
+      requirementLabel: '全部地圖開放',
     },
     audioProfile: {
       bgmTempoBpm: 112,
@@ -75,7 +75,7 @@ export const BOARD_CONFIGS: Record<string, BoardEnvironmentConfig> = {
     unlockCondition: {
       id: 'starter-cloud',
       unlockedByDefault: true,
-      requirementLabel: '初始即解鎖',
+      requirementLabel: '全部地圖開放',
     },
     audioProfile: {
       bgmTempoBpm: 100,
@@ -123,11 +123,9 @@ export const BOARD_CONFIGS: Record<string, BoardEnvironmentConfig> = {
       { icon: 'shop', label: '黑市偷竊商店' },
     ],
     unlockCondition: {
-      id: 'unlock-factory',
-      unlockedByDefault: false,
-      requirementLabel: '完成 1 場派對對局 或 贏得 1 次小遊戲',
-      minMatchesCompleted: 1,
-      minMinigameWins: 1,
+      id: 'starter-factory',
+      unlockedByDefault: true,
+      requirementLabel: '全部地圖開放',
     },
     audioProfile: {
       bgmTempoBpm: 124,
@@ -174,11 +172,9 @@ export const BOARD_CONFIGS: Record<string, BoardEnvironmentConfig> = {
       { icon: 'star', label: '人魚宮殿' },
     ],
     unlockCondition: {
-      id: 'unlock-undersea',
-      unlockedByDefault: false,
-      requirementLabel: '累積獲得 2 顆星星 或 完成 2 場派對對局',
-      minTotalStars: 2,
-      minMatchesCompleted: 2,
+      id: 'starter-undersea',
+      unlockedByDefault: true,
+      requirementLabel: '全部地圖開放',
     },
     audioProfile: {
       bgmTempoBpm: 96,
@@ -202,7 +198,7 @@ export const BOARD_CONFIGS: Record<string, BoardEnvironmentConfig> = {
     name: '月光嘉年華',
     subtitle: '大圖 · 長局 · 摩天輪與旋轉木馬夜市',
     difficulty: 'hard',
-    difficultyLabel: '進階 · 大圖長局',
+    difficultyLabel: '進階',
     themeColor: '#7C3AED',
     accentColor: '#F472B6',
     tileCount: 49,
@@ -228,7 +224,7 @@ export const BOARD_CONFIGS: Record<string, BoardEnvironmentConfig> = {
     unlockCondition: {
       id: 'starter-carnival',
       unlockedByDefault: true,
-      requirementLabel: '初始即解鎖 · 大圖長局',
+      requirementLabel: '全部地圖開放 · 大圖長局',
     },
     audioProfile: {
       bgmTempoBpm: 118,
