@@ -17,7 +17,7 @@ import {
 const BLOCK_COLORS = ['#FF2E54', '#FF8A3D', '#FFC21F', '#22C55E', '#00C2FF', '#A855F7', '#FF4D8D'];
 const BLOCK_H = 0.42;
 const BASE_Y = 0.55;
-const CRANE_Y = 6.35;
+const CRANE_Y = 5.55;
 const START_W = 1.95;
 const MAX_LEVELS = 24;
 
@@ -109,7 +109,7 @@ export const createStackTowerScene: MinigameSceneFactory = (options) => {
         // lane backdrop extends far above the starting view.
         const TALL = 34;
         const back = new THREE.Mesh(
-          arena.trackGeometry(new THREE.BoxGeometry(w, TALL, 0.08)),
+          arena.trackGeometry(new THREE.BoxGeometry(w-0.35, TALL, 0.08)),
           arena.trackMaterial(new THREE.MeshBasicMaterial({
             color: '#E8F6FF', transparent: true, opacity: 0.4, depthWrite: false,
           })),
@@ -117,7 +117,7 @@ export const createStackTowerScene: MinigameSceneFactory = (options) => {
         back.position.set(x, BASE_Y + TALL / 2, -0.55);
         arena.scene.add(back);
         arena.scene.add(box(arena, w + 0.5, 0.5, 1.7, color, x, 0.3, 0, 0.45));
-        for (const px of [x - w / 2, x + w / 2]) {
+        for (const px of [x - w / 2 + 0.22, x + w / 2 - 0.22]) {
           arena.scene.add(box(arena, 0.13, TALL, 0.13, color, px, BASE_Y + TALL / 2, 0.55, 0.4));
         }
         // Height ruler ticks every 5 levels so the climb is visible.
@@ -126,14 +126,11 @@ export const createStackTowerScene: MinigameSceneFactory = (options) => {
           const tick = box(arena, 0.55, 0.07, 0.07, '#F59E0B', x - w / 2 + 0.3, tickY, 0.55, 0.4);
           tick.castShadow = false;
           arena.scene.add(tick);
-          const tickLabel = makeLabelSprite(arena, `${lvl}層`, '#F59E0B', '#FFFFFF', 0.8);
-          tickLabel.position.set(x - w / 2 + 0.75, tickY + 0.32, 0.6);
-          arena.scene.add(tickLabel);
         }
         // Crane beam + trolley in a group that rises with the tower.
         const crane = new THREE.Group();
         crane.position.set(0, CRANE_Y, 0);
-        crane.add(box(arena, w + 0.4, 0.2, 0.5, '#F59E0B', x, 0, 0, 0.4));
+        crane.add(box(arena, w - 0.25, 0.2, 0.5, '#F59E0B', x, 0, 0, 0.4));
         for (let i = 0; i < 5; i++) {
           crane.add(box(arena, 0.1, 0.3, 0.54, '#B45309', x - w / 2 + i * (w / 4), 0, 0, 0.4));
         }
@@ -172,6 +169,7 @@ export const createStackTowerScene: MinigameSceneFactory = (options) => {
         towers.set(actor.participant.playerId, tower);
         spawnHeld(ctx, tower);
         updateLevelLabel(ctx, tower);
+        actor.group.scale.setScalar(0.72);
         actor.group.position.set(x - w / 2 + 0.5, BASE_Y + 0.05, 0.4);
         actor.headingYaw = 0;
       }
@@ -182,15 +180,15 @@ export const createStackTowerScene: MinigameSceneFactory = (options) => {
       const cw = Math.max(1, canvas.clientWidth);
       const ch = Math.max(1, canvas.clientHeight);
       const laneAspect = (cw / count) / ch;
-      const fov = 55;
+      const fov = 50;
       const tanHalf = Math.tan(THREE.MathUtils.degToRad(fov / 2));
       return ctx.actors.map((actor, i) => {
         const tower = towers.get(actor.participant.playerId)!;
         // Distance so the lane width fits, with a minimum visible height
         // that keeps crane + held block + tower top in frame.
-        const distForWidth = (layout.width / 2 + 0.55) / (tanHalf * laneAspect);
-        const distForHeight = 3.45 / tanHalf;
-        const dist = Math.max(distForWidth, Math.min(distForHeight, distForWidth * 1.6));
+        const distForWidth = (layout.width / 2 + 0.95) / (tanHalf * laneAspect);
+        const distForHeight = 4.35 / tanHalf;
+        const dist = Math.max(distForWidth, distForHeight);
         return {
           left: i / count,
           width: 1 / count,
@@ -218,23 +216,23 @@ export const createStackTowerScene: MinigameSceneFactory = (options) => {
         // This lane's camera climbs with its own tower (split-screen), and
         // the crane + hero lift rise with it. Nothing sinks or clips.
         const viewTopY = tower.topY;
-        const targetCamY = Math.max(3.4, viewTopY + 0.85);
+        const targetCamY = Math.max(3.65, viewTopY + 1.15);
         tower.camY += (targetCamY - tower.camY) * Math.min(1, dt * 3.2);
-        const targetCraneY = Math.max(CRANE_Y, viewTopY + 2.95);
+        const targetCraneY = Math.max(CRANE_Y, viewTopY + 2.55);
         tower.craneY += (targetCraneY - tower.craneY) * Math.min(1, dt * 3.2);
         tower.crane.position.y = tower.craneY;
         const liftY = Math.max(BASE_Y, viewTopY - 1.35);
         tower.lift.position.y = liftY - 0.08;
         actor.group.position.set(tower.x - tower.width / 2 + 0.5, liftY + 0.02, 0.4);
         if (tower.levelLabel) {
-          tower.levelLabel.position.set(tower.x, tower.craneY + 0.48, 1.05);
+          tower.levelLabel.position.set(tower.x, tower.camY - 3.05, 1.05);
         }
 
         // Swinging held block on the crane cable.
         if (tower.held) {
           const speed = Math.min(3.5, 2.0 + tower.levels * 0.1);
           tower.swingPhase += dt * speed;
-          const amp = Math.min(1.25, tower.width / 2 - 0.35);
+          const amp = Math.min(0.85, Math.max(0.42, tower.width / 2 - 1.08));
           tower.heldX = tower.x + Math.sin(tower.swingPhase) * amp;
           const heldY = viewTopY + 1.55 + Math.cos(tower.swingPhase * 2) * 0.05;
           tower.held.position.set(tower.heldX, heldY, 0);

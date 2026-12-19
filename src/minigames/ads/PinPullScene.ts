@@ -33,8 +33,10 @@ const isHazard = (k: ContentKind) => k === 'lava' || k === 'bomb';
 
 const BASE_Y = 0.55;
 const HERO_Y = BASE_Y + 0.75;
-const LEVEL_Y = [2.35, 3.55, 4.75, 5.9];
-const TOP_Y = 6.55;
+const LEVEL_Y = [2.45, 3.95, 5.45];
+const TOP_Y = 6.35;
+type PuzzleShape = 'funnel' | 'stairs' | 'chute' | 'twin';
+const SHAPES: PuzzleShape[] = ['funnel','stairs','chute','twin'];
 
 /** Column motifs (bottom→top). Every hazard shares its column with a
  *  neutraliser, so a perfect clear is always possible with the right order. */
@@ -81,6 +83,7 @@ interface Cell {
   col: number;
   level: number;
   colX: number;
+  y: number;
   group: THREE.Group;
   state: 'held' | 'falling' | 'done';
   vy: number;
@@ -185,46 +188,30 @@ export const createPinPullScene: MinigameSceneFactory = (options) => {
       g.add(band);
     }
     const meta = KIND_META[kind];
-    const label = makeLabelSprite(arena, meta.label, meta.bg, meta.fg, 1.3);
+    const label = makeLabelSprite(arena, meta.label, meta.bg, meta.fg, 1.02);
     label.position.set(0, -0.18, 0.95);
     g.add(label);
     return g;
   }
 
-  /** Procedural puzzle: column count/heights/shape/motifs all vary per round. */
+  /** Sparse procedural puzzle: only 2 columns, 2-3 high, shape varies. */
   function generateColumns(ctx: AdContext, round: number): { stack: ContentKind[]; offset: number }[] {
     const rng = ctx.rng;
-    const cols = round <= 1 ? 2 : rng() < 0.7 ? 3 : 2;
-    const maxH = round <= 1 ? 3 : 4;
-    const heights: number[] = [];
-    for (let i = 0; i < cols; i++) {
-      heights.push(2 + Math.floor(rng() * (maxH - 1)));
-    }
-    // Keep the silhouette uneven so the shape itself changes every round.
-    if (heights.every((h) => h === heights[0]) && maxH > 2) {
-      heights[Math.floor(rng() * cols)] = Math.max(2, heights[0] - 1);
-    }
+    const cols = 2;
+    const heights = [2, 2];
+    // One side may grow to 3 from round 2; never a dense 3x4 wall.
+    if (round >= 2) heights[Math.floor(rng()*2)] = rng() < 0.75 ? 3 : 2;
+    if (round >= 4 && heights.includes(3) && rng() < 0.35) heights[1-heights.indexOf(3)] = 3;
     const columns = heights.map((h) => {
       const pool = MOTIFS[h];
       const stack = [...pool[Math.floor(rng() * pool.length)]];
-      // Random upgrades keep identical motifs from feeling identical.
-      for (let i = 0; i < stack.length; i++) {
-        if (stack[i] === 'coin' && rng() < 0.3) stack[i] = 'gem';
-      }
-      const offset = h < 4 && rng() < 0.35 ? 1 : 0;
-      return { stack, offset: Math.min(offset, 4 - h) };
+      for (let i=0;i<stack.length;i++) if (stack[i]==='coin' && rng()<0.3) stack[i]='gem';
+      return { stack, offset: 0 };
     });
-    // Guarantee at least two treasures and one hazard overall.
-    const flat = columns.flatMap((c) => c.stack);
-    if (flat.filter(isTreasure).length < 2) columns[0].stack[0] = 'coin';
-    if (!flat.some(isHazard)) {
-      columns[cols - 1].stack = ['water', 'lava', ...columns[cols - 1].stack.slice(2)];
-    }
-    // Shuffle column order.
-    for (let i = columns.length - 1; i > 0; i--) {
-      const j = Math.floor(rng() * (i + 1));
-      [columns[i], columns[j]] = [columns[j], columns[i]];
-    }
+    const flat = columns.flatMap((c)=>c.stack);
+    if (flat.filter(isTreasure).length < 2) columns[0].stack[0]='coin';
+    if (!flat.some(isHazard)) columns[1].stack = ['water','lava',...columns[1].stack.slice(2)];
+    if (rng()<0.5) columns.reverse();
     return columns;
   }
 
@@ -244,29 +231,46 @@ export const createPinPullScene: MinigameSceneFactory = (options) => {
     const columns = generateColumns(ctx, st.round);
     const cols = columns.length;
     const colW = st.width / cols;
-    const scale = THREE.MathUtils.clamp(colW / 2.1, 0.55, 0.88);
+    const scale = THREE.MathUtils.clamp(colW / 2.1, 0.62, 0.92);
     const color = st.actor.participant.colorHex;
-
-    // Column dividers for this shape.
-    for (let i = 1; i < cols; i++) {
-      const px = st.x - st.width / 2 + colW * i;
-      const post = box(arena, 0.09, TOP_Y - BASE_Y, 0.09, color, px, (TOP_Y + BASE_Y) / 2, 0.55, 0.4);
-      post.castShadow = false;
-      st.dynamic.add(post);
+    const shape = SHAPES[Math.floor(ctx.rng()*SHAPES.length)];
+    const dir = ctx.rng()<0.5?-1:1;
+    const posFor = (ci:number, level:number) => {
+      const baseX = st.x - st.width/2 + colW*(ci+0.5);
+      let x=baseX, y=LEVEL_Y[level];
+      if (shape==='funnel') x = st.x + (baseX-st.x)*(0.62+0.2*level);
+      if (shape==='stairs') { x += dir*(level-1)*0.2; y += (ci=== (dir>0?1:0)?0.38:-0.05); }
+      if (shape==='chute') x += dir*(level-1)*0.34;
+      if (shape==='twin') x = st.x + (baseX-st.x)*1.12;
+      return {x,y};
+    };
+    // Shape outline rails (slanted/stepped), not a rectangular cage.
+    const beam=(x1:number,y1:number,x2:number,y2:number)=>{
+      const len=Math.hypot(x2-x1,y2-y1);
+      const m=box(arena,len,0.11,0.11,color,(x1+x2)/2,(y1+y2)/2,0.55,0.4);
+      m.rotation.z=Math.atan2(y2-y1,x2-x1); m.castShadow=false; st.dynamic.add(m);
+    };
+    const edge=(side:number,level:number)=>{ const c=posFor(side<0?0:1,level); return {x:c.x+side*colW*0.52,y:c.y-0.72}; };
+    for (const side of [-1,1]) {
+      let prev={x:st.x+side*st.width*0.34,y:BASE_Y+0.15};
+      for(let l=0;l<3;l++){ const pt=edge(side,l); beam(prev.x,prev.y,pt.x,pt.y); prev=pt; }
+      beam(prev.x,prev.y,prev.x+ (shape==='funnel'?side*0.35:0), TOP_Y);
     }
+    if(shape==='stairs'){ beam(st.x-0.1,LEVEL_Y[0]-0.75,st.x-0.1,LEVEL_Y[1]-0.75); beam(st.x-0.1,LEVEL_Y[1]-0.75,st.x+dir*0.45,LEVEL_Y[1]-0.75); }
+    if(shape==='twin'){ beam(st.x,BASE_Y+0.2,st.x,TOP_Y-0.4); }
 
     const cellGrid = new Map<string, Cell>();
     columns.forEach(({ stack, offset }, ci) => {
-      const colX = st.x - st.width / 2 + colW * (ci + 0.5);
       stack.forEach((kind, i) => {
         const level = offset + i;
+        const { x: colX, y: cellY } = posFor(ci, level);
         const group = buildContent(ctx, kind, colW);
         group.scale.setScalar(scale);
-        group.position.set(colX, LEVEL_Y[level], 0);
+        group.position.set(colX, cellY, 0);
         st.dynamic.add(group);
         const cell: Cell = {
           kind, points: KIND_META[kind].points, shield: false, shieldMesh: null,
-          col: ci, level, colX, group, state: 'held', vy: 0, pin: null,
+          col: ci, level, colX, y: cellY, group, state: 'held', vy: 0, pin: null,
         };
         st.cells.push(cell);
         cellGrid.set(`${ci}:${level}`, cell);
@@ -279,7 +283,7 @@ export const createPinPullScene: MinigameSceneFactory = (options) => {
     const bridged = new Set<Cell>();
     const makePin = (cells: Cell[]): Pin => {
       const level = cells[0].level;
-      const barY = LEVEL_Y[level] - 0.58 * scale - 0.08;
+      const barY = cells[0].y - 0.62 * scale - 0.08;
       const leftX = Math.min(...cells.map((c) => c.colX)) - colW / 2;
       const rightX = Math.max(...cells.map((c) => c.colX)) + colW / 2;
       const centerX = (leftX + rightX) / 2;
@@ -300,7 +304,7 @@ export const createPinPullScene: MinigameSceneFactory = (options) => {
       const handleAt = (hx: number, kind: ContentKind) => {
         const handle = new THREE.Group();
         const ringColor = isTreasure(kind) ? '#FFB800' : kind === 'water' ? '#0EA5E9' : '#FF2E54';
-        handle.add(torus(arena, 0.36, 0.12, ringColor, 0, 0, 0));
+        handle.add(torus(arena, 0.3, 0.1, ringColor, 0, 0, 0));
         handle.add(sphere(arena, 0.14, '#FFFFFF', 0, 0, 0.05, 0.3));
         handle.position.set(hx, 0, 0.12);
         pinGroup.add(handle);
@@ -334,10 +338,10 @@ export const createPinPullScene: MinigameSceneFactory = (options) => {
       return pin;
     };
 
-    if (st.round >= 2 && cols >= 2 && ctx.rng() < 0.45) {
+    if (st.round >= 3 && cols >= 2 && ctx.rng() < 0.3) {
       const candidates: [Cell, Cell][] = [];
       for (let ci = 0; ci < cols - 1; ci++) {
-        for (let level = 0; level < 4; level++) {
+        for (let level = 0; level < 3; level++) {
           const a = cellGrid.get(`${ci}:${level}`);
           const b = cellGrid.get(`${ci + 1}:${level}`);
           if (a && b && !(isHazard(a.kind) && isHazard(b.kind))) candidates.push([a, b]);
@@ -370,26 +374,13 @@ export const createPinPullScene: MinigameSceneFactory = (options) => {
     arena.scene.add(box(arena, w + 0.5, 0.5, 1.7, color, st.x, 0.3, 0, 0.45));
     arena.scene.add(box(arena, w + 0.2, 0.14, 1.45, '#FFFFFF', st.x, BASE_Y - 0.02, 0, 0.5));
     const back = new THREE.Mesh(
-      arena.trackGeometry(new THREE.BoxGeometry(w, TOP_Y - BASE_Y, 0.08)),
+      arena.trackGeometry(new THREE.BoxGeometry(w*0.92, TOP_Y - BASE_Y, 0.08)),
       arena.trackMaterial(new THREE.MeshBasicMaterial({
-        color: '#EAF6FF', transparent: true, opacity: 0.35, depthWrite: false,
+        color: '#EAF6FF', transparent: true, opacity: 0.16, depthWrite: false,
       })),
     );
     back.position.set(st.x, (TOP_Y + BASE_Y) / 2, -0.55);
     arena.scene.add(back);
-    const glass = new THREE.Mesh(
-      arena.trackGeometry(new THREE.BoxGeometry(w, TOP_Y - BASE_Y, 0.04)),
-      arena.trackMaterial(new THREE.MeshBasicMaterial({
-        color: '#FFFFFF', transparent: true, opacity: 0.07, depthWrite: false,
-      })),
-    );
-    glass.position.set(st.x, (TOP_Y + BASE_Y) / 2, 0.62);
-    arena.scene.add(glass);
-    for (const px of [st.x - w / 2, st.x + w / 2]) {
-      arena.scene.add(box(arena, 0.13, TOP_Y - BASE_Y, 0.13, color, px, (TOP_Y + BASE_Y) / 2, 0.55, 0.4));
-      arena.scene.add(box(arena, 0.13, TOP_Y - BASE_Y, 0.13, color, px, (TOP_Y + BASE_Y) / 2, -0.5, 0.4));
-    }
-    arena.scene.add(box(arena, w + 0.25, 0.16, 1.25, color, st.x, TOP_Y + 0.05, 0, 0.4));
   }
 
   function removePinVisual(pin: Pin): void {
@@ -470,7 +461,7 @@ export const createPinPullScene: MinigameSceneFactory = (options) => {
 
   /** Falling cell lands on the held cell below it: order matters here. */
   function interact(ctx: AdContext, st: Station, falling: Cell, target: Cell): void {
-    const pos = new THREE.Vector3(target.colX, LEVEL_Y[target.level] + 0.5, 0.5);
+    const pos = new THREE.Vector3(target.colX, target.y + 0.5, 0.5);
     const neutralPair =
       (isHazard(falling.kind) && target.kind === 'water') ||
       (falling.kind === 'water' && isHazard(target.kind)) ||
@@ -508,7 +499,7 @@ export const createPinPullScene: MinigameSceneFactory = (options) => {
       falling.state = 'held';
       falling.level = target.level;
       reusePin(pin, falling);
-      falling.group.position.set(target.colX, LEVEL_Y[target.level], 0);
+      falling.group.position.set(target.colX, target.y, 0); falling.y = target.y; falling.colX = target.colX;
       falling.group.rotation.z = 0;
       return;
     }
@@ -539,7 +530,7 @@ export const createPinPullScene: MinigameSceneFactory = (options) => {
       reusePin(pin, falling);
       falling.points += 1;
       setShield(ctx, falling);
-      falling.group.position.set(target.colX, LEVEL_Y[target.level], 0);
+      falling.group.position.set(target.colX, target.y, 0); falling.y = target.y; falling.colX = target.colX;
       falling.group.rotation.z = 0;
       ctx.setStatus('🛡️ 寶藏變護盾寶藏了！', 1.3);
       return;
@@ -804,9 +795,10 @@ export const createPinPullScene: MinigameSceneFactory = (options) => {
           if (cell.state !== 'falling') continue;
           cell.vy -= 11 * dt;
           cell.group.position.y += cell.vy * dt;
+          { const tx = targetBelow(st, cell)?.colX ?? st.x; cell.group.position.x += (tx-cell.group.position.x)*Math.min(1,dt*5); }
           cell.group.rotation.z += dt * (isTreasure(cell.kind) ? 0.8 : 1.6);
           const target = targetBelow(st, cell);
-          if (target && cell.group.position.y <= LEVEL_Y[target.level] + 0.92) {
+          if (target && cell.group.position.y <= target.y + 0.92) {
             cell.group.rotation.z = 0;
             interact(ctx, st, cell, target);
           } else if (!target && cell.group.position.y <= HERO_Y + 0.55) {
