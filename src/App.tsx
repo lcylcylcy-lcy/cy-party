@@ -201,6 +201,8 @@ export default function App() {
   const onlineGuestFxKeyRef = useRef<string>('');
   const onlineGuestDiceKeyRef = useRef<string>('');
   const onlineGuestOrderStopRef = useRef<Set<string>>(new Set());
+  const onlineGuestOrderSpinRef = useRef<Set<string>>(new Set());
+  const onlineGuestLineupRef = useRef(false);
   const onlineGuestPrevRef = useRef<MatchState | null>(null);
   const onlineLobbyReadyRef = useRef<boolean[]>([true]);
   const onlineMinigameReadyRef = useRef<Set<number>>(new Set());
@@ -1806,6 +1808,7 @@ export default function App() {
   // Show ready 3D D10 whenever human turn is waiting to roll
   useEffect(() => {
     if (screen !== 'board-game' || !match) return;
+    if (onlineRef.current?.role === 'guest') return;
     const boardScene = boardSceneRef.current;
     if (!boardScene) return;
     const cp = MatchEngine.getCurrentPlayer(match);
@@ -3112,6 +3115,16 @@ export default function App() {
         const color = colorTaken
           ? pickNextUnusedColor(onlineHostPlayersRef.current)
           : getColorOption(incoming.colorId);
+        // Every fresh device defaults to 玩家 1 + same neutral outfit, so a
+        // guest looked like a clone of the host. Dedupe name and, when the
+        // outfit is identical to someone's, give a distinct hat/outfit.
+        const rawName = (incoming.name || '').trim();
+        const nameTaken = onlineHostPlayersRef.current.some((pl) => pl.name === rawName);
+        const sameOutfit = onlineHostPlayersRef.current.some((pl) =>
+          JSON.stringify({ ...pl.cosmeticIds, outfitColorId: null }) ===
+          JSON.stringify({ ...incoming.cosmeticIds, outfitColorId: null }));
+        const distinctHats = ['party-cone', 'candy-beret', 'bunny-ears', 'frog-cap'];
+        const distinctOutfits = ['candy-hoodie', 'sailor-collar', 'neck-scarf', 'rainbow-sweater'];
         const config: PlayerConfig = {
           ...incoming,
           id: `online-player-${slot + 1}`,
@@ -3119,8 +3132,15 @@ export default function App() {
           controlType: 'human',
           colorId: color.id,
           colorHex: color.hex,
-          cosmeticIds: { ...incoming.cosmeticIds, outfitColorId: color.id },
-          name: (incoming.name || `玩家 ${slot + 1}`).slice(0, 12),
+          cosmeticIds: {
+            ...incoming.cosmeticIds,
+            outfitColorId: color.id,
+            ...(sameOutfit ? {
+              hatId: distinctHats[slot % distinctHats.length],
+              outfitId: distinctOutfits[slot % distinctOutfits.length],
+            } : {}),
+          },
+          name: (!rawName || nameTaken ? `玩家 ${slot + 1}` : rawName).slice(0, 12),
         };
         onlineHostPlayersRef.current = [...onlineHostPlayersRef.current, config];
         onlineLobbyReadyRef.current = [...onlineLobbyReadyRef.current, false];
@@ -3624,10 +3644,16 @@ export default function App() {
     if (match.phase !== prevPhase) {
       onlineGuestPhaseRef.current = match.phase;
       const cp = MatchEngine.getCurrentPlayer(match);
-      if (match.phase === 'dice-spinning') { onlineGuestDiceKeyRef.current=''; bs.startInteractiveDiceSpin(); }
-      if (match.phase === 'rolling-dice' || match.phase === 'dice-result') {
-        const dk = `${match.currentRound}-${match.currentPlayerIndex}-${match.diceValues.join(',')}`;
-        if (onlineGuestDiceKeyRef.current !== dk) { onlineGuestDiceKeyRef.current = dk; bs.stopInteractiveDiceRoll(match.diceValues, () => undefined); }
+      if (match.phase === 'dice-spinning' && cp) { onlineGuestDiceKeyRef.current=''; bs.showReadyDice(cp.config.id, match.diceValues.length || 1); applyPartyCamera(bs,cp.config.id,'dice'); bs.startInteractiveDiceSpin(); }
+      if ((match.phase === 'rolling-dice' || match.phase === 'dice-result') && cp) {
+        const dk = `${match.matchId}-${match.currentRound}-${cp.config.id}-${match.diceValues.join(',')}`;
+        if (onlineGuestDiceKeyRef.current !== dk) {
+          onlineGuestDiceKeyRef.current = dk;
+          // Human: die already spinning here -> stop it. AI: host never
+          // enters dice-spinning, so play the full roll at the AI's anchor.
+          if (prevPhase === 'dice-spinning') bs.stopInteractiveDiceRoll(match.diceValues, () => undefined, cp.config.id);
+          else bs.rollDiceForPlayer(cp.config.id, match.diceValues, () => undefined);
+        }
       }
       if (match.phase === 'moving') bs.hideDice();
       if (match.phase === 'choosing-branch') {
@@ -3635,14 +3661,20 @@ export default function App() {
       } else {
         bs.setBranchIndicators([]);
       }
-      if (match.phase === 'turn-order-roll' && prevPhase !== 'turn-order-roll') {
+      if (match.phase === 'turn-order-roll' && !onlineGuestLineupRef.current) {
+        onlineGuestLineupRef.current = true;
         bs.enterTurnOrderLineup(match.players.map((pl) => pl.config));
       }
       if (prevPhase === 'turn-order-roll' && match.phase !== 'turn-order-roll') {
+        onlineGuestLineupRef.current = false;
+        onlineGuestOrderSpinRef.current.clear();
+        onlineGuestOrderStopRef.current.clear();
         bs.exitTurnOrderLineup();
       }
-      if (cp) applyPartyCamera(bs, cp.config.id, match.phase === 'moving' ? 'moving' : 'turn-start');
-      if (cp && match.phase==='waiting-roll') { triggerTurnBanner(match); bs.showReadyDice(cp.config.id, cp.activeEffects.diceMode==='double'?2:1); applyPartyCamera(bs,cp.config.id,'dice'); }
+      // Never yank the camera to a player during lineup (dice looked huge/
+      // offset); lineup owns its camera, same as host.
+      if (cp && match.phase !== 'turn-order-roll') applyPartyCamera(bs, cp.config.id, match.phase === 'moving' ? 'moving' : 'turn-start');
+      if (cp && match.phase==='waiting-roll') { triggerTurnBanner(match); bs.showReadyDice(cp.config.id, cp.activeEffects.diceMode==='double'?2:1); applyPartyCamera(bs,cp.config.id,'turn-start'); }
       if (match.phase==='dice-spinning') audioManager.play('dice-spin');
       if (match.phase==='rolling-dice') { audioManager.play('dice-stop'); audioManager.haptic('light'); }
       if (match.phase==='star-shop-prompt' && cp) { audioManager.play('celebrate'); bs.triggerTilePulse(cp.currentTileId,'#FFD21F'); applyPartyCamera(bs,cp.config.id,'event'); }
@@ -3651,7 +3683,13 @@ export default function App() {
       if (match.phase==='battle-duel' && match.battleDuel && !match.battleDuel.resolved) { bs.startBattleDuelCeremony(match.battleDuel.challengerId, match.battleDuel.opponentId); triggerTileEventBanner({title:'對戰格：骰子決鬥！',subtitle:`${cp?.config.name??''} VS ${match.battleDuel.opponentName}`,description:match.lastNotice?.description??'',tone:'info'},1700); }
       if (match.phase==='battle-duel' && match.battleDuel?.resolved) { audioManager.play('dice-spin'); bs.rollBattleDuelCeremony(match.battleDuel.challengerRoll, match.battleDuel.opponentRoll, match.battleDuel.winnerId, ()=>{audioManager.play('dice-stop'); triggerNoticeBanner(match,2200); bs.endBattleDuelCeremony(true);}); }
     }
-    match.turnOrderSpinningIds.forEach((pid) => bs.startTurnOrderSpin(pid));
+    if (match.phase === 'turn-order-roll' && !onlineGuestLineupRef.current) {
+      onlineGuestLineupRef.current = true;
+      bs.enterTurnOrderLineup(match.players.map((pl) => pl.config));
+    }
+    match.turnOrderSpinningIds.forEach((pid) => {
+      if (!onlineGuestOrderSpinRef.current.has(pid)) { onlineGuestOrderSpinRef.current.add(pid); bs.startTurnOrderSpin(pid); }
+    });
     Object.entries(match.turnOrderRolls).forEach(([pid, value]) => {
       const k = `${pid}:${value}`;
       if (!onlineGuestOrderStopRef.current.has(k)) { onlineGuestOrderStopRef.current.add(k); bs.stopTurnOrderRoll(pid, value, () => undefined); }
