@@ -198,6 +198,10 @@ export default function App() {
   const onlineHudSentAtRef = useRef<number>(0);
   const onlineGuestTileRef = useRef<Record<string, string>>({});
   const onlineGuestPhaseRef = useRef<string>('');
+  const onlineGuestFxKeyRef = useRef<string>('');
+  const onlineGuestDiceKeyRef = useRef<string>('');
+  const onlineGuestOrderStopRef = useRef<Set<string>>(new Set());
+  const onlineGuestPrevRef = useRef<MatchState | null>(null);
   const onlineLobbyReadyRef = useRef<boolean[]>([true]);
   const onlineMinigameReadyRef = useRef<Set<number>>(new Set());
   const [onlineReadyVersion, setOnlineReadyVersion] = useState(0);
@@ -3610,7 +3614,8 @@ export default function App() {
     match.players.forEach((pl) => {
       const prevTile = onlineGuestTileRef.current[pl.config.id];
       if (prevTile && prevTile !== pl.currentTileId) {
-        if (match.phase === 'moving') bs.stepPlayerToTile(pl.config.id, pl.currentTileId, () => undefined);
+        if (match.phase === 'moving') { audioManager.play('jump'); bs.stepPlayerToTile(pl.config.id, pl.currentTileId, () => undefined); if (pl.currentTileId===match.board.startTileId){audioManager.play('color');bs.triggerTilePulse(pl.currentTileId,'#FF2E54');} }
+        else if (match.lastNotice || match.activeEvent) { audioManager.play('portal'); bs.playTeleportRitual(pl.config.id, pl.currentTileId, ()=>audioManager.play('color'), ()=>undefined); }
         else bs.teleportPlayerToTile(pl.config.id, pl.currentTileId);
       }
       onlineGuestTileRef.current[pl.config.id] = pl.currentTileId;
@@ -3619,9 +3624,10 @@ export default function App() {
     if (match.phase !== prevPhase) {
       onlineGuestPhaseRef.current = match.phase;
       const cp = MatchEngine.getCurrentPlayer(match);
-      if (match.phase === 'dice-spinning') bs.startInteractiveDiceSpin();
+      if (match.phase === 'dice-spinning') { onlineGuestDiceKeyRef.current=''; bs.startInteractiveDiceSpin(); }
       if (match.phase === 'rolling-dice' || match.phase === 'dice-result') {
-        bs.stopInteractiveDiceRoll(match.diceValues, () => undefined);
+        const dk = `${match.currentRound}-${match.currentPlayerIndex}-${match.diceValues.join(',')}`;
+        if (onlineGuestDiceKeyRef.current !== dk) { onlineGuestDiceKeyRef.current = dk; bs.stopInteractiveDiceRoll(match.diceValues, () => undefined); }
       }
       if (match.phase === 'moving') bs.hideDice();
       if (match.phase === 'choosing-branch') {
@@ -3636,11 +3642,65 @@ export default function App() {
         bs.exitTurnOrderLineup();
       }
       if (cp) applyPartyCamera(bs, cp.config.id, match.phase === 'moving' ? 'moving' : 'turn-start');
+      if (cp && match.phase==='waiting-roll') { triggerTurnBanner(match); bs.showReadyDice(cp.config.id, cp.activeEffects.diceMode==='double'?2:1); applyPartyCamera(bs,cp.config.id,'dice'); }
+      if (match.phase==='dice-spinning') audioManager.play('dice-spin');
+      if (match.phase==='rolling-dice') { audioManager.play('dice-stop'); audioManager.haptic('light'); }
+      if (match.phase==='star-shop-prompt' && cp) { audioManager.play('celebrate'); bs.triggerTilePulse(cp.currentTileId,'#FFD21F'); applyPartyCamera(bs,cp.config.id,'event'); }
+      if (match.phase==='minigame-intermission') { audioManager.play('celebrate'); applyPartyCamera(bs,null,'overview'); }
+      if (match.phase==='round-results') { audioManager.play('confirm'); if(match.lastRankChanges.length) triggerRankChangeBanner(match); }
+      if (match.phase==='battle-duel' && match.battleDuel && !match.battleDuel.resolved) { bs.startBattleDuelCeremony(match.battleDuel.challengerId, match.battleDuel.opponentId); triggerTileEventBanner({title:'對戰格：骰子決鬥！',subtitle:`${cp?.config.name??''} VS ${match.battleDuel.opponentName}`,description:match.lastNotice?.description??'',tone:'info'},1700); }
+      if (match.phase==='battle-duel' && match.battleDuel?.resolved) { audioManager.play('dice-spin'); bs.rollBattleDuelCeremony(match.battleDuel.challengerRoll, match.battleDuel.opponentRoll, match.battleDuel.winnerId, ()=>{audioManager.play('dice-stop'); triggerNoticeBanner(match,2200); bs.endBattleDuelCeremony(true);}); }
     }
     match.turnOrderSpinningIds.forEach((pid) => bs.startTurnOrderSpin(pid));
     Object.entries(match.turnOrderRolls).forEach(([pid, value]) => {
-      bs.stopTurnOrderRoll(pid, value, () => undefined);
+      const k = `${pid}:${value}`;
+      if (!onlineGuestOrderStopRef.current.has(k)) { onlineGuestOrderStopRef.current.add(k); bs.stopTurnOrderRoll(pid, value, () => undefined); }
     });
+    // Mirror host tile FX (host triggers locally only): banner/pulse/particles/sound on notice/event change.
+    const prev = onlineGuestPrevRef.current;
+    const fxKey = JSON.stringify([match.currentRound, match.currentPlayerIndex, match.phase, match.activeEvent?.id, match.activeEvent?.title, match.lastNotice?.title, match.lastNotice?.description, match.battleDuel?.resolved, match.players.map(pl=>[pl.coins,pl.stars])]);
+    if (prev && fxKey !== onlineGuestFxKeyRef.current) {
+      const noticeChanged = JSON.stringify(prev.lastNotice) !== JSON.stringify(match.lastNotice) || prev.currentPlayerIndex !== match.currentPlayerIndex || prev.currentRound !== match.currentRound;
+      const eventChanged = JSON.stringify(prev.activeEvent) !== JSON.stringify(match.activeEvent);
+      const cp2 = MatchEngine.getCurrentPlayer(match);
+      const prevCp = prev.players.find(pl=>pl.config.id===cp2?.config.id);
+      const coinDiff = cp2 && prevCp ? cp2.coins - prevCp.coins : 0;
+      const starDiff = cp2 && prevCp ? cp2.stars - prevCp.stars : 0;
+      if ((noticeChanged && match.lastNotice) || (eventChanged && match.activeEvent)) {
+        onlineGuestFxKeyRef.current = fxKey;
+        if (cp2) {
+          bs.triggerTilePulse(cp2.currentTileId, match.activeEvent?.isMajor ? '#FFD21F' : cp2.config.colorHex);
+          if (match.activeEvent?.isMajor) { bs.emitEffect('event-trigger', cp2.config.id); bs.triggerCameraShake(0.32,0.28); }
+          if (coinDiff>0){audioManager.play('coin');bs.emitEffect('coin-gain',cp2.config.id);triggerCoinBurst(coinDiff,'金幣');}
+          if (coinDiff<0){audioManager.play('coin-loss');bs.emitEffect('coin-loss',cp2.config.id);triggerCoinBurst(coinDiff,'金幣');}
+          if (match.activeEvent?.receivedItemId){audioManager.play('item');bs.emitEffect('item-use',cp2.config.id);triggerItemBurst(match.activeEvent.receivedItemId,'獲得道具');}
+          applyPartyCamera(bs, cp2.config.id, 'event');
+        }
+        if (match.activeEvent) triggerActiveEventBanner(match); else triggerNoticeBanner(match, 2000);
+        if (match.lastRankChanges.length>0) triggerRankChangeBanner(match);
+      }
+      if (starDiff>0 && cp2) { audioManager.playEventStinger('star'); bs.triggerStarCelebration(cp2.config.id); triggerStarBurst(cp2.config.name, cp2.config.colorHex); }
+    }
+    const cp2 = MatchEngine.getCurrentPlayer(match);
+    if (prev) {
+      match.players.forEach(pl=>{ const pp=prev.players.find(x=>x.config.id===pl.config.id); if(!pp) return;
+        const gained=pl.inventory.filter(i=>!pp.inventory.includes(i)); const lost=pp.inventory.filter(i=>!pl.inventory.includes(i));
+        gained.forEach(i=>{audioManager.play('shop');bs.emitEffect('sparkle',pl.config.id);triggerItemBurst(i,'購得道具');});
+        lost.forEach(i=>{audioManager.play('item');triggerItemBurst(i,'使用道具');});
+        if (pl.config.id!==cp2?.config.id && (pl.coins<pp.coins || pl.stars<pp.stars)) { bs.playActorOneShot(pl.config.id,'fall'); bs.emitEffect('coin-loss',pl.config.id); bs.triggerCameraShake(0.3,0.26); }
+      });
+      if (prev.ceremonyPhase!==match.ceremonyPhase || prev.revealedAwardIndex!==match.revealedAwardIndex) {
+        if (match.ceremonyPhase==='crowned'){audioManager.play('champion-reveal');audioManager.haptic('heavy');}
+        else if (match.revealedAwardIndex>prev.revealedAwardIndex){audioManager.playEventStinger('star');audioManager.haptic('medium');}
+        else audioManager.play('award-announce');
+      }
+      const tone=match.activeEvent?.tone ?? match.lastNotice?.tone;
+      if (cp2 && (JSON.stringify(prev.activeEvent)!==JSON.stringify(match.activeEvent) || JSON.stringify(prev.lastNotice)!==JSON.stringify(match.lastNotice))) {
+        if (tone==='positive'){audioManager.play('celebrate');bs.playActorOneShot(cp2.config.id,'celebrate');}
+        if (tone==='negative'){audioManager.play('fall');bs.playActorOneShot(cp2.config.id,'fall');bs.triggerCameraShake(0.28,0.26);}
+      }
+    }
+    onlineGuestPrevRef.current = match;
   }, [match, screen, syncBoardSceneVisuals, applyPartyCamera]);
 
   const isBoardScreen = screen === 'board-game';
