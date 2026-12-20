@@ -260,6 +260,9 @@ export class BoardGameScene {
   private desiredCamPos = new THREE.Vector3(0, 16.5, 20.5);
 
   private resizeObserver: ResizeObserver | null = null;
+  /** Online parity: host mirrors every public effect call to guests. */
+  fxSink: ((name: string, args: unknown[]) => void) | null = null;
+  private fx(name: string, ...args: unknown[]): void { try { this.fxSink?.(name, args); } catch {} }
 
   constructor(options: {
     container: HTMLElement;
@@ -569,6 +572,7 @@ export class BoardGameScene {
   }
 
   stepPlayerToTile(playerId: string, nextTileId: string, onDone: () => void): void {
+    this.fx('stepPlayerToTile', playerId, nextTileId);
     const actor = this.actors.get(playerId);
     if (!actor) {
       onDone();
@@ -597,6 +601,7 @@ export class BoardGameScene {
   }
 
   teleportPlayerToTile(playerId: string, tileId: string): void {
+    this.fx('teleportPlayerToTile', playerId, tileId);
     const actor = this.actors.get(playerId);
     if (!actor) return;
     const oldPos = actor.model.joints.root.position.clone();
@@ -611,6 +616,7 @@ export class BoardGameScene {
   }
 
   playItemUsageRitual(playerId: string, itemId: string, onComplete?: () => void): void {
+    this.fx('playItemUsageRitual', playerId, itemId);
     const actor = this.actors.get(playerId);
     if (!actor) {
       onComplete?.();
@@ -826,6 +832,7 @@ export class BoardGameScene {
     onMidpoint?: () => void,
     onComplete?: () => void,
   ): void {
+    this.fx('playTeleportRitual', playerId, destTileId);
     const actor = this.actors.get(playerId);
     if (!actor) {
       onMidpoint?.();
@@ -925,6 +932,7 @@ export class BoardGameScene {
     opponentId: string,
     onComplete?: () => void,
   ): void {
+    this.fx('playPositionSwapRitual', playerId, opponentId);
     const actor = this.actors.get(playerId);
     const opponent = this.actors.get(opponentId);
     if (!actor || !opponent || actor === opponent) {
@@ -1026,6 +1034,7 @@ export class BoardGameScene {
   }
 
   startBattleDuelCeremony(challengerId: string, opponentId: string | null): void {
+    this.fx('startBattleDuelCeremony', challengerId, opponentId);
     this.detachTileEffectPose();
     this.endBattleDuelCeremony(false);
     this.duelActive = true;
@@ -1086,6 +1095,7 @@ export class BoardGameScene {
     winnerId: string | null,
     onDone: () => void,
   ): void {
+    this.fx('rollBattleDuelCeremony', challengerRoll, opponentRoll, winnerId);
     if (!this.duelActive || !this.duelChallengerDie || !this.duelOpponentDie) {
       onDone();
       return;
@@ -1147,6 +1157,7 @@ export class BoardGameScene {
   }
 
   endBattleDuelCeremony(restoreTiles = true): void {
+    this.fx('endBattleDuelCeremony', restoreTiles);
     window.clearTimeout(this.duelStaggerTimer);
     this.duelActive = false;
     this.duelChallengerId = null;
@@ -1174,11 +1185,13 @@ export class BoardGameScene {
   }
 
   setPlayerAnimation(playerId: string, anim: CharacterAnimationId): void {
+    this.fx('setPlayerAnimation', playerId, anim);
     const actor = this.actors.get(playerId);
     actor?.animator.setAnimation(anim);
   }
 
   playActorOneShot(playerId: string, anim: CharacterAnimationId, durationSec?: number): void {
+    this.fx('playActorOneShot', playerId, anim, durationSec);
     const actor = this.actors.get(playerId);
     if (!actor) return;
     // Map monster attack: lunge at the player who fell on its danger tile.
@@ -1201,6 +1214,7 @@ export class BoardGameScene {
     tileId?: string,
     overrideColor?: string,
   ): void {
+    this.fx('emitEffect', effectId, playerId, tileId, overrideColor);
     if (playerId) {
       if (effectId === 'coin-gain') this.recordLandingSignal(playerId, { coinDeltaSign: 1 });
       else if (effectId === 'coin-loss') this.recordLandingSignal(playerId, { coinDeltaSign: -1 });
@@ -1221,22 +1235,27 @@ export class BoardGameScene {
   }
 
   triggerCameraShake(magnitude = 0.3, durationSec = 0.28): void {
+    this.fx('triggerCameraShake', magnitude, durationSec);
     this.cameraTransition.triggerShake(magnitude, durationSec);
   }
 
   setActiveStarTile(tileId: string): void {
+    this.fx('setActiveStarTile', tileId);
     this.island.setActiveStarTile(tileId);
   }
 
   setBranchIndicators(branchTileIds: string[]): void {
+    this.fx('setBranchIndicators', branchTileIds);
     this.island.setBranchIndicators(branchTileIds);
   }
 
   setPreviewPath(pathTileIds: string[], endingTileIds: string[]): void {
+    this.fx('setPreviewPath', pathTileIds, endingTileIds);
     this.island.setPreviewPath(pathTileIds, endingTileIds);
   }
 
   triggerTilePulse(tileId: string, colorHex?: string): void {
+    this.fx('triggerTilePulse', tileId, colorHex);
     this.island.triggerTilePulse(tileId, colorHex);
     this.scheduleTileEffectForPulse(tileId);
   }
@@ -1250,7 +1269,7 @@ export class BoardGameScene {
    * landing — e.g. the relocated star tile, where the focused actor is
    * standing elsewhere — are ignored.
    */
-  private scheduleTileEffectForPulse(tileId: string): void {
+  private scheduleTileEffectForPulse(tileId: string, attempt = 0): void {
     queueMicrotask(() => {
       if (this.disposed || this.activeWarpCarry) return;
       if (this.duelActive || this.podiumActive || this.turnOrderLineupActive) return;
@@ -1265,7 +1284,13 @@ export class BoardGameScene {
         const signalled = onTile.find((a) => this.landingSignals?.playerId === a.playerId);
         actor = signalled ?? (onTile.length === 1 ? onTile[0] : undefined);
       }
-      if (!actor || actor.currentTileId !== tileId || actor.isHopping) return;
+      if (!actor || actor.currentTileId !== tileId || actor.isHopping) {
+        // Guest: pulse FX can arrive while the actor is still hopping to
+        // the tile (host pulses after landing). Retry instead of dropping
+        // the model performance (claw/gift/coins...).
+        if (attempt < 20) window.setTimeout(() => this.scheduleTileEffectForPulse(tileId, attempt + 1), 90);
+        return;
+      }
 
       const kind = resolveTileEffectKind(tile);
       const key = `${actor.playerId}:${tileId}:${kind}`;
@@ -1284,6 +1309,7 @@ export class BoardGameScene {
   }
 
   triggerStarCelebration(playerId: string): void {
+    this.fx('triggerStarCelebration', playerId);
     const actor = this.actors.get(playerId);
     const pos = actor ? actor.model.joints.root.position : new THREE.Vector3(0, 1, 0);
     this.island.triggerStarCelebration(pos);
@@ -1305,6 +1331,7 @@ export class BoardGameScene {
   }
 
   focusBranchRoute(tileIds: string[]): void {
+    this.fx('focusBranchRoute', tileIds);
     if (tileIds.length === 0) return;
     const box = new THREE.Box3();
     for (const id of tileIds.slice(0, 5)) {
@@ -1345,15 +1372,18 @@ export class BoardGameScene {
   }
 
   showReadyDice(playerId: string, count: number): void {
+    this.fx('showReadyDice', playerId, count);
     const anchor = this.getDiceAnchor(playerId);
     this.dice.showReady(anchor, count, this.camera.position, this.camera.up);
   }
 
   startInteractiveDiceSpin(): void {
+    this.fx('startInteractiveDiceSpin');
     this.dice.startSpinning();
   }
 
   stopInteractiveDiceRoll(values: number[], onDone: () => void, playerId?: string): void {
+    this.fx('stopInteractiveDiceRoll', values, playerId);
     // Guest/AI: die may never have been shown (or anchored to a previous
     // player) — anchor it above the rolling player before revealing.
     if (playerId) {
@@ -1374,6 +1404,7 @@ export class BoardGameScene {
   }
 
   rollDiceForPlayer(playerId: string, values: number[], onDone: () => void): void {
+    this.fx('rollDiceForPlayer', playerId, values);
     const anchor = this.getDiceAnchor(playerId);
     const actor = this.actors.get(playerId);
     if (actor) {
@@ -1388,10 +1419,12 @@ export class BoardGameScene {
   }
 
   hideDice(): void {
+    this.fx('hideDice');
     this.dice.hide();
   }
 
   enterTurnOrderLineup(players: PlayerConfig[]): void {
+    this.fx('enterTurnOrderLineup', players);
     this.detachTileEffectPose();
     this.disposeTurnOrderDice();
     this.turnOrderLineupActive = true;
@@ -1429,6 +1462,7 @@ export class BoardGameScene {
   }
 
   startTurnOrderSpin(playerId: string): void {
+    this.fx('startTurnOrderSpin', playerId);
     const die = this.turnOrderDiceMap.get(playerId);
     die?.startSpinning();
     const actor = this.actors.get(playerId);
@@ -1436,6 +1470,7 @@ export class BoardGameScene {
   }
 
   stopTurnOrderRoll(playerId: string, value: number, onDone: () => void): void {
+    this.fx('stopTurnOrderRoll', playerId, value);
     const die = this.turnOrderDiceMap.get(playerId);
     const actor = this.actors.get(playerId);
     if (!die) {
@@ -1454,6 +1489,7 @@ export class BoardGameScene {
   }
 
   exitTurnOrderLineup(): void {
+    this.fx('exitTurnOrderLineup');
     this.turnOrderLineupActive = false;
     this.disposeTurnOrderDice();
     this.syncTileOccupancyPositions(true);
@@ -1486,6 +1522,7 @@ export class BoardGameScene {
     playersInOrder: { playerId: string; stars: number; rank: number }[],
     stage: 'grounded' | 'stars' | 'award-reveal' | 'crowned' = 'grounded',
   ): void {
+    this.fx('enterPodiumCeremony', playersInOrder, stage);
     this.detachTileEffectPose();
     this.exitPodiumCeremony(false);
     this.endBattleDuelCeremony(false);
@@ -1601,6 +1638,7 @@ export class BoardGameScene {
     stage: 'grounded' | 'stars' | 'award-reveal' | 'crowned',
     highlightedIds: string[] = [],
   ): void {
+    this.fx('updateCeremonyElevations', rankedPlayers, stage, highlightedIds);
     if (!this.podiumActive) return;
 
     const maxStars = Math.max(1, ...rankedPlayers.map((p) => p.stars));
@@ -1743,6 +1781,7 @@ export class BoardGameScene {
   }
 
   setPodiumCameraStage(stage: CeremonyCameraStage): void {
+    this.fx('setPodiumCameraStage', stage);
     if (!this.podiumActive) return;
     const pose = CameraTransitionManager.computeCeremonyPose(
       stage,
@@ -1768,6 +1807,7 @@ export class BoardGameScene {
   }
 
   exitPodiumCeremony(restoreTiles = true): void {
+    this.fx('exitPodiumCeremony', restoreTiles);
     this.podiumActive = false;
     this.podiumCrownVisible = false;
     this.podiumColumns.clear();
@@ -1792,6 +1832,7 @@ export class BoardGameScene {
   }
 
   setCameraMode(mode: BoardCameraMode, focusPlayerId: string | null = null): void {
+    this.fx('setCameraMode', mode, focusPlayerId);
     // Lineup/podium/duel own the camera; stray event/turn camera calls
     // (guest FX mirroring especially) must not yank it away mid-ceremony.
     if (this.turnOrderLineupActive && mode !== 'turn-order-lineup') return;
