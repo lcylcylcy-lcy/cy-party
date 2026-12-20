@@ -227,6 +227,18 @@ export default function App() {
   const onlineReadyToggleRef = useRef<((kind: 'intro' | 'result') => boolean) | null>(null);
   const isOnlineGuest = () => onlineRef.current?.role === 'guest';
   const isOnlineHost = () => onlineRef.current?.role === 'host';
+  // Online FX parity channel: host broadcasts every effect (scene call,
+  // banner/burst, sound) and guests execute the identical call, instead of
+  // inferring from state diffs (which dropped claw/gift/coin model FX).
+  const onlineFxSeqRef = useRef(0);
+  const onlineFxQueueRef = useRef<{ name: string; args: unknown[] }[]>([]);
+  const broadcastFx = (name: string, args: unknown[]) => {
+    if (onlineRef.current?.role !== 'host' || !onlineRef.current.started) return;
+    onlineFxSeqRef.current += 1;
+    onlineSessionRef.current?.broadcast({ type: 'fx', seq: onlineFxSeqRef.current, name, args });
+  };
+  const broadcastFxRef = useRef(broadcastFx);
+  broadcastFxRef.current = broadcastFx;
 
   const updateMinigameSession = useCallback(
     (
@@ -247,6 +259,7 @@ export default function App() {
   );
 
   const triggerTurnBanner = useCallback((state: MatchState) => {
+    broadcastFxRef.current('turnBanner', [state]);
     const player = MatchEngine.getCurrentPlayer(state);
     if (!player) return;
     fxIdRef.current += 1;
@@ -267,6 +280,7 @@ export default function App() {
   }, []);
 
   const triggerCoinBurst = useCallback((delta: number, label = '金幣') => {
+    broadcastFxRef.current('coinBurst', [delta, label]);
     if (delta === 0) return;
     fxIdRef.current += 1;
     const id = fxIdRef.current;
@@ -277,6 +291,7 @@ export default function App() {
   }, []);
 
   const triggerStarBurst = useCallback((playerName: string, colorHex: string) => {
+    broadcastFxRef.current('starBurst', [playerName, colorHex]);
     fxIdRef.current += 1;
     const id = fxIdRef.current;
     setStarBurst({ id, playerName, colorHex });
@@ -286,6 +301,7 @@ export default function App() {
   }, []);
 
   const triggerItemBurst = useCallback((itemId: string, actionLabel: string) => {
+    broadcastFxRef.current('itemBurst', [itemId, actionLabel]);
     const def = ItemSystem.getById(itemId);
     if (!def) return;
     fxIdRef.current += 1;
@@ -297,6 +313,7 @@ export default function App() {
   }, []);
 
   const triggerRankChangeBanner = useCallback((state: MatchState) => {
+    broadcastFxRef.current('rankBanner', [state]);
     const climber = state.lastRankChanges.find((c) => c.rankChange > 0);
     if (!climber) return;
     fxIdRef.current += 1;
@@ -318,6 +335,7 @@ export default function App() {
   // Returns how long the banner stays up so callers can auto-advance after it.
   const triggerTileEventBanner = useCallback(
     (banner: Omit<TileEventBannerEvent, 'id'>, durationMs: number): number => {
+      broadcastFxRef.current('tileBanner', [banner, durationMs]);
       fxIdRef.current += 1;
       const id = fxIdRef.current;
       setTileEventBanner({ ...banner, id });
@@ -404,6 +422,52 @@ export default function App() {
     },
     [],
   );
+
+  // Guest: execute host's FX call identically (scene/audio/banner).
+  const applyGuestFxRef = useRef<((name: string, args: unknown[]) => void) | null>(null);
+  const applyGuestFx = (name: string, args: unknown[]) => {
+    const bs = boardSceneRef.current as unknown as Record<string, (...a: unknown[]) => unknown> | null;
+    try {
+      switch (name) {
+        case 'turnBanner': triggerTurnBanner(args[0] as MatchState); return;
+        case 'coinBurst': triggerCoinBurst(args[0] as number, args[1] as string); return;
+        case 'starBurst': triggerStarBurst(args[0] as string, args[1] as string); return;
+        case 'itemBurst': triggerItemBurst(args[0] as string, args[1] as string); return;
+        case 'rankBanner': triggerRankChangeBanner(args[0] as MatchState); return;
+        case 'tileBanner':
+          triggerTileEventBanner(args[0] as Omit<TileEventBannerEvent, 'id'>, args[1] as number); return;
+        case 'sound': audioManager.play(args[0] as never); return;
+        case 'stinger': audioManager.playEventStinger(args[0] as never); return;
+        case 'haptic': audioManager.haptic(args[0] as never); return;
+        case 'stepPlayerToTile': bs?.stepPlayerToTile(args[0], args[1], () => undefined); return;
+        case 'playTeleportRitual': bs?.playTeleportRitual(args[0], args[1], () => undefined, () => undefined); return;
+        case 'playPositionSwapRitual': bs?.playPositionSwapRitual(args[0], args[1], () => undefined); return;
+        case 'playItemUsageRitual': bs?.playItemUsageRitual(args[0], args[1], () => undefined); return;
+        case 'rollBattleDuelCeremony': bs?.rollBattleDuelCeremony(args[0], args[1], args[2], () => undefined); return;
+        case 'stopInteractiveDiceRoll': bs?.stopInteractiveDiceRoll(args[0], () => undefined, args[1]); return;
+        case 'rollDiceForPlayer': bs?.rollDiceForPlayer(args[0], args[1], () => undefined); return;
+        case 'stopTurnOrderRoll': bs?.stopTurnOrderRoll(args[0], args[1], () => undefined); return;
+        case 'enterPodiumCeremony': case 'updateCeremonyElevations': return; // both ends run podium effect from match state
+        default:
+          if (!bs) { onlineFxQueueRef.current.push({ name, args }); return; }
+          if (typeof bs[name] === 'function') bs[name](...args);
+      }
+    } catch { /* FX must never break flow */ }
+  };
+  applyGuestFxRef.current = applyGuestFx;
+
+  // Host audio parity: wrap once; every host sound/haptic is broadcast.
+  useEffect(() => {
+    const am = audioManager as unknown as Record<string, unknown>;
+    if (am.__fxWrapped) return;
+    am.__fxWrapped = true;
+    const origPlay = audioManager.play.bind(audioManager);
+    const origStinger = audioManager.playEventStinger.bind(audioManager);
+    const origHaptic = audioManager.haptic.bind(audioManager);
+    audioManager.play = ((id: never) => { broadcastFxRef.current('sound', [id]); origPlay(id); }) as typeof audioManager.play;
+    audioManager.playEventStinger = ((id: never) => { broadcastFxRef.current('stinger', [id]); origStinger(id); }) as typeof audioManager.playEventStinger;
+    audioManager.haptic = ((id: never) => { broadcastFxRef.current('haptic', [id]); origHaptic(id); }) as typeof audioManager.haptic;
+  }, []);
 
   const clearScheduledTimers = useCallback(() => {
     timersRef.current.forEach((id) => window.clearTimeout(id));
@@ -828,7 +892,13 @@ export default function App() {
             );
           }
         }
+        boardScene.fxSink = (name, args) => broadcastFxRef.current(name, args);
         boardSceneRef.current = boardScene;
+        // Replay FX that arrived before the scene mounted.
+        if (onlineRef.current?.role === 'guest' && onlineFxQueueRef.current.length) {
+          const queued = onlineFxQueueRef.current.splice(0);
+          queued.forEach((fx) => applyGuestFxRef.current?.(fx.name, fx.args));
+        }
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -3233,6 +3303,9 @@ export default function App() {
           text: String(msg.text ?? '').slice(0, 60),
         });
         break;
+      case 'fx':
+        applyGuestFxRef.current?.(msg.name as string, (msg.args as unknown[]) ?? []);
+        break;
       case 'notice':
         setOnlineNotice(msg.message as string);
         break;
@@ -3624,122 +3697,16 @@ export default function App() {
       fn(...args);
     };
 
-  // Guest scene sync: mirror authoritative match state into the 3D board.
+  // Guest scene sync: FX channel replays host effects identically; here we
+  // only sync board state visuals (tiles/star/banana) — no inferred FX,
+  // which previously duplicated some and dropped model performances.
   useEffect(() => {
     if (onlineRef.current?.role !== 'guest' || !match || screen !== 'board-game') return;
     const bs = boardSceneRef.current;
     if (!bs) return;
     syncBoardSceneVisuals(match);
     bs.setActiveStarTile(match.activeStarTileId);
-    match.players.forEach((pl) => {
-      const prevTile = onlineGuestTileRef.current[pl.config.id];
-      if (prevTile && prevTile !== pl.currentTileId) {
-        if (match.phase === 'moving') { audioManager.play('jump'); bs.stepPlayerToTile(pl.config.id, pl.currentTileId, () => undefined); if (pl.currentTileId===match.board.startTileId){audioManager.play('color');bs.triggerTilePulse(pl.currentTileId,'#FF2E54');} }
-        else if (match.lastNotice || match.activeEvent) { audioManager.play('portal'); bs.playTeleportRitual(pl.config.id, pl.currentTileId, ()=>audioManager.play('color'), ()=>undefined); }
-        else bs.teleportPlayerToTile(pl.config.id, pl.currentTileId);
-      }
-      onlineGuestTileRef.current[pl.config.id] = pl.currentTileId;
-    });
-    const prevPhase = onlineGuestPhaseRef.current;
-    if (match.phase !== prevPhase) {
-      onlineGuestPhaseRef.current = match.phase;
-      const cp = MatchEngine.getCurrentPlayer(match);
-      if (match.phase === 'dice-spinning' && cp) { onlineGuestDiceKeyRef.current=''; bs.showReadyDice(cp.config.id, match.diceValues.length || 1); applyPartyCamera(bs,cp.config.id,'dice'); bs.startInteractiveDiceSpin(); }
-      if ((match.phase === 'rolling-dice' || match.phase === 'dice-result') && cp) {
-        const dk = `${match.matchId}-${match.currentRound}-${cp.config.id}-${match.diceValues.join(',')}`;
-        if (onlineGuestDiceKeyRef.current !== dk) {
-          onlineGuestDiceKeyRef.current = dk;
-          // Human: die already spinning here -> stop it. AI: host never
-          // enters dice-spinning, so play the full roll at the AI's anchor.
-          if (prevPhase === 'dice-spinning') bs.stopInteractiveDiceRoll(match.diceValues, () => undefined, cp.config.id);
-          else bs.rollDiceForPlayer(cp.config.id, match.diceValues, () => undefined);
-        }
-      }
-      if (match.phase === 'moving') bs.hideDice();
-      if (match.phase === 'choosing-branch') {
-        bs.setBranchIndicators(match.branchOptions.map((t) => t.id));
-      } else {
-        bs.setBranchIndicators([]);
-      }
-      if (match.phase === 'turn-order-roll' && !onlineGuestLineupRef.current) {
-        onlineGuestLineupRef.current = true;
-        bs.enterTurnOrderLineup(match.players.map((pl) => pl.config));
-      }
-      if (prevPhase === 'turn-order-roll' && match.phase !== 'turn-order-roll') {
-        onlineGuestLineupRef.current = false;
-        onlineGuestOrderSpinRef.current.clear();
-        onlineGuestOrderStopRef.current.clear();
-        bs.exitTurnOrderLineup();
-      }
-      // Never yank the camera to a player during lineup (dice looked huge/
-      // offset); lineup owns its camera, same as host.
-      if (cp && match.phase !== 'turn-order-roll') applyPartyCamera(bs, cp.config.id, match.phase === 'moving' ? 'moving' : 'turn-start');
-      if (cp && match.phase==='waiting-roll') { triggerTurnBanner(match); bs.showReadyDice(cp.config.id, cp.activeEffects.diceMode==='double'?2:1); applyPartyCamera(bs,cp.config.id,'turn-start'); }
-      if (match.phase==='dice-spinning') audioManager.play('dice-spin');
-      if (match.phase==='rolling-dice') { audioManager.play('dice-stop'); audioManager.haptic('light'); }
-      if (match.phase==='star-shop-prompt' && cp) { audioManager.play('celebrate'); bs.triggerTilePulse(cp.currentTileId,'#FFD21F'); applyPartyCamera(bs,cp.config.id,'event'); }
-      if (match.phase==='minigame-intermission') { audioManager.play('celebrate'); applyPartyCamera(bs,null,'overview'); }
-      if (match.phase==='round-results') { audioManager.play('confirm'); if(match.lastRankChanges.length) triggerRankChangeBanner(match); }
-      if (match.phase==='battle-duel' && match.battleDuel && !match.battleDuel.resolved) { bs.startBattleDuelCeremony(match.battleDuel.challengerId, match.battleDuel.opponentId); triggerTileEventBanner({title:'對戰格：骰子決鬥！',subtitle:`${cp?.config.name??''} VS ${match.battleDuel.opponentName}`,description:match.lastNotice?.description??'',tone:'info'},1700); }
-      if (match.phase==='battle-duel' && match.battleDuel?.resolved) { audioManager.play('dice-spin'); bs.rollBattleDuelCeremony(match.battleDuel.challengerRoll, match.battleDuel.opponentRoll, match.battleDuel.winnerId, ()=>{audioManager.play('dice-stop'); triggerNoticeBanner(match,2200); bs.endBattleDuelCeremony(true);}); }
-    }
-    if (match.phase === 'turn-order-roll' && !onlineGuestLineupRef.current) {
-      onlineGuestLineupRef.current = true;
-      bs.enterTurnOrderLineup(match.players.map((pl) => pl.config));
-    }
-    match.turnOrderSpinningIds.forEach((pid) => {
-      if (!onlineGuestOrderSpinRef.current.has(pid)) { onlineGuestOrderSpinRef.current.add(pid); bs.startTurnOrderSpin(pid); }
-    });
-    Object.entries(match.turnOrderRolls).forEach(([pid, value]) => {
-      const k = `${pid}:${value}`;
-      if (!onlineGuestOrderStopRef.current.has(k)) { onlineGuestOrderStopRef.current.add(k); bs.stopTurnOrderRoll(pid, value, () => undefined); }
-    });
-    // Mirror host tile FX (host triggers locally only): banner/pulse/particles/sound on notice/event change.
-    const prev = onlineGuestPrevRef.current;
-    const fxKey = JSON.stringify([match.currentRound, match.currentPlayerIndex, match.phase, match.activeEvent?.id, match.activeEvent?.title, match.lastNotice?.title, match.lastNotice?.description, match.battleDuel?.resolved, match.players.map(pl=>[pl.coins,pl.stars])]);
-    if (prev && fxKey !== onlineGuestFxKeyRef.current) {
-      const noticeChanged = JSON.stringify(prev.lastNotice) !== JSON.stringify(match.lastNotice) || prev.currentPlayerIndex !== match.currentPlayerIndex || prev.currentRound !== match.currentRound;
-      const eventChanged = JSON.stringify(prev.activeEvent) !== JSON.stringify(match.activeEvent);
-      const cp2 = MatchEngine.getCurrentPlayer(match);
-      const prevCp = prev.players.find(pl=>pl.config.id===cp2?.config.id);
-      const coinDiff = cp2 && prevCp ? cp2.coins - prevCp.coins : 0;
-      const starDiff = cp2 && prevCp ? cp2.stars - prevCp.stars : 0;
-      if ((noticeChanged && match.lastNotice) || (eventChanged && match.activeEvent)) {
-        onlineGuestFxKeyRef.current = fxKey;
-        if (cp2) {
-          bs.triggerTilePulse(cp2.currentTileId, match.activeEvent?.isMajor ? '#FFD21F' : cp2.config.colorHex);
-          if (match.activeEvent?.isMajor) { bs.emitEffect('event-trigger', cp2.config.id); bs.triggerCameraShake(0.32,0.28); }
-          if (coinDiff>0){audioManager.play('coin');bs.emitEffect('coin-gain',cp2.config.id);triggerCoinBurst(coinDiff,'金幣');}
-          if (coinDiff<0){audioManager.play('coin-loss');bs.emitEffect('coin-loss',cp2.config.id);triggerCoinBurst(coinDiff,'金幣');}
-          if (match.activeEvent?.receivedItemId){audioManager.play('item');bs.emitEffect('item-use',cp2.config.id);triggerItemBurst(match.activeEvent.receivedItemId,'獲得道具');}
-          applyPartyCamera(bs, cp2.config.id, 'event');
-        }
-        if (match.activeEvent) triggerActiveEventBanner(match); else triggerNoticeBanner(match, 2000);
-        if (match.lastRankChanges.length>0) triggerRankChangeBanner(match);
-      }
-      if (starDiff>0 && cp2) { audioManager.playEventStinger('star'); bs.triggerStarCelebration(cp2.config.id); triggerStarBurst(cp2.config.name, cp2.config.colorHex); }
-    }
-    const cp2 = MatchEngine.getCurrentPlayer(match);
-    if (prev) {
-      match.players.forEach(pl=>{ const pp=prev.players.find(x=>x.config.id===pl.config.id); if(!pp) return;
-        const gained=pl.inventory.filter(i=>!pp.inventory.includes(i)); const lost=pp.inventory.filter(i=>!pl.inventory.includes(i));
-        gained.forEach(i=>{audioManager.play('shop');bs.emitEffect('sparkle',pl.config.id);triggerItemBurst(i,'購得道具');});
-        lost.forEach(i=>{audioManager.play('item');triggerItemBurst(i,'使用道具');});
-        if (pl.config.id!==cp2?.config.id && (pl.coins<pp.coins || pl.stars<pp.stars)) { bs.playActorOneShot(pl.config.id,'fall'); bs.emitEffect('coin-loss',pl.config.id); bs.triggerCameraShake(0.3,0.26); }
-      });
-      if (prev.ceremonyPhase!==match.ceremonyPhase || prev.revealedAwardIndex!==match.revealedAwardIndex) {
-        if (match.ceremonyPhase==='crowned'){audioManager.play('champion-reveal');audioManager.haptic('heavy');}
-        else if (match.revealedAwardIndex>prev.revealedAwardIndex){audioManager.playEventStinger('star');audioManager.haptic('medium');}
-        else audioManager.play('award-announce');
-      }
-      const tone=match.activeEvent?.tone ?? match.lastNotice?.tone;
-      if (cp2 && (JSON.stringify(prev.activeEvent)!==JSON.stringify(match.activeEvent) || JSON.stringify(prev.lastNotice)!==JSON.stringify(match.lastNotice))) {
-        if (tone==='positive'){audioManager.play('celebrate');bs.playActorOneShot(cp2.config.id,'celebrate');}
-        if (tone==='negative'){audioManager.play('fall');bs.playActorOneShot(cp2.config.id,'fall');bs.triggerCameraShake(0.28,0.26);}
-      }
-    }
-    onlineGuestPrevRef.current = match;
-  }, [match, screen, syncBoardSceneVisuals, applyPartyCamera]);
+  }, [match, screen, syncBoardSceneVisuals]);
 
   const isBoardScreen = screen === 'board-game';
   const isSubModal =
