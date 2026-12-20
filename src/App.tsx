@@ -2364,27 +2364,34 @@ export default function App() {
       if (boardSessionIdRef.current !== sessionId) return;
       const latest = matchRef.current;
       if (!latest || latest.phase !== 'rolling-dice') return;
-      const resultState = MatchEngine.finishDiceAnimation(latest, true);
-      updateMatch(resultState);
+      const movingState = MatchEngine.finishDiceAnimation(latest, false);
+      updateMatch(movingState);
       audioManager.play('dice-stop');
       audioManager.haptic('light');
+      scheduleBoardTimer(sessionId, () => {
+        boardScene.hideDice();
+        applyPartyCamera(boardScene, player.config.id, 'moving');
+        runMovementStep(sessionId, movingState);
+      }, 420);
     });
-  }, [updateMatch]);
+  }, [applyPartyCamera, runMovementStep, scheduleBoardTimer, updateMatch]);
 
-  const handleHumanConfirmDiceResult = useCallback(() => {
-    const current = matchRef.current;
-    const boardScene = boardSceneRef.current;
-    if (!current || !boardScene || current.phase !== 'dice-result') return;
-    const player = MatchEngine.getCurrentPlayer(current);
-    if (player.config.controlType !== 'human') return;
-
-    const movingState = MatchEngine.confirmDiceResult(current);
-    updateMatch(movingState);
-    audioManager.play('tap');
-    boardScene.hideDice();
-    applyPartyCamera(boardScene, player.config.id, 'moving');
-    runMovementStep(boardSessionIdRef.current, movingState);
-  }, [applyPartyCamera, runMovementStep, updateMatch]);
+  // Legacy saves stuck in dice-result: auto-advance, no button.
+  useEffect(() => {
+    if (screen !== 'board-game' || !match || match.phase !== 'dice-result') return;
+    if (onlineRef.current?.role === 'guest') return;
+    const boardScene = boardSceneRef.current; if (!boardScene) return;
+    const sessionId = boardSessionIdRef.current;
+    const player = MatchEngine.getCurrentPlayer(match);
+    const movingState = MatchEngine.confirmDiceResult(match);
+    const t = window.setTimeout(() => {
+      if (boardSessionIdRef.current !== sessionId) return;
+      updateMatch(movingState); boardScene.hideDice();
+      applyPartyCamera(boardScene, player.config.id, 'moving');
+      runMovementStep(sessionId, movingState);
+    }, 420);
+    return () => window.clearTimeout(t);
+  }, [screen, match, applyPartyCamera, runMovementStep, updateMatch]);
 
   const handleHumanUseItem = (itemId: string, targetPlayerId?: string, precisionSteps?: number) => {
     if (isRitualBusyRef.current) return;
@@ -2956,7 +2963,7 @@ export default function App() {
       ? MatchEngine.getCurrentPlayer(current).config.slotIndex
       : -1;
     const turnActions = new Set([
-      'startDiceSpin', 'stopDiceRoll', 'confirmDiceResult', 'useItem',
+      'startDiceSpin', 'stopDiceRoll', 'useItem',
       'chooseBranch', 'decideStarShop', 'buyShopItem', 'skipShop',
       'resolveThiefShop', 'chooseInteractiveEvent',
     ]);
@@ -2964,7 +2971,6 @@ export default function App() {
     switch (name) {
       case 'startDiceSpin': handleHumanStartDiceSpin(); break;
       case 'stopDiceRoll': handleHumanStopDiceRoll(); break;
-      case 'confirmDiceResult': handleHumanConfirmDiceResult(); break;
       case 'useItem':
         handleHumanUseItem(args[0] as string, args[1] as string | undefined, args[2] as number | undefined);
         break;
@@ -3781,7 +3787,6 @@ export default function App() {
               onUpdateSettings={handleUpdateSettings}
               onStartDiceSpin={wrapOnline('startDiceSpin', handleHumanStartDiceSpin)}
               onStopDiceRoll={wrapOnline('stopDiceRoll', handleHumanStopDiceRoll)}
-              onConfirmDiceResult={wrapOnline('confirmDiceResult', handleHumanConfirmDiceResult)}
               localSlot={onlineRef.current ? onlineRef.current.mySlot : null}
               onOpenItemBag={() => {
                 if (isRitualBusyRef.current) return;

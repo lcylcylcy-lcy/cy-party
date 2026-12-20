@@ -7,7 +7,6 @@ import { RankingService } from '../ranking/RankingService';
 import {
   BackArrowIcon3D,
   BackpackIcon3D,
-  CheckBadgeIcon3D,
   CloseXIcon3D,
   CoinIcon3D,
   DiceD10Icon3D,
@@ -27,7 +26,6 @@ interface BoardHudProps {
   onToggleSfx: () => void;
   onStartDiceSpin: () => void;
   onStopDiceRoll: () => void;
-  onConfirmDiceResult: () => void;
   onOpenItemBag: () => void;
   onExitBoard: () => void;
   settings?: GameSettings;
@@ -41,7 +39,6 @@ export function BoardHud({
   stopButtonLocked,
   onStartDiceSpin,
   onStopDiceRoll,
-  onConfirmDiceResult,
   onOpenItemBag,
   onExitBoard,
   settings,
@@ -58,7 +55,6 @@ export function BoardHud({
     (localSlot === null || currentPlayer.config.slotIndex === localSlot);
   const isHumanWaitingRoll = match.phase === 'waiting-roll' && isHuman;
   const isHumanSpinning = match.phase === 'dice-spinning' && isHuman;
-  const isHumanConfirmResult = match.phase === 'dice-result' && isHuman;
 
   const [selectedProfileId, setSelectedProfileId] = useState<string | null>(null);
   const [quickMenuOpen, setQuickMenuOpen] = useState(false);
@@ -80,7 +76,7 @@ export function BoardHud({
   }, [starHintOpen]);
 
   useEffect(() => {
-    if (!isHumanSpinning && !isHumanConfirmResult) return;
+    if (!isHumanSpinning) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code !== 'Space' || e.repeat) return;
       const target = e.target as HTMLElement | null;
@@ -93,13 +89,11 @@ export function BoardHud({
       e.preventDefault();
       if (isHumanSpinning && !stopButtonLocked) {
         onStopDiceRoll();
-      } else if (isHumanConfirmResult) {
-        onConfirmDiceResult();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isHumanSpinning, isHumanConfirmResult, stopButtonLocked, onStopDiceRoll, onConfirmDiceResult]);
+  }, [isHumanSpinning, stopButtonLocked, onStopDiceRoll]);
 
   const tileMap = new Map(match.board.tiles.map((t) => [t.id, t]));
   const starTileName = tileMap.get(match.activeStarTileId)?.name ?? '星星商店';
@@ -575,16 +569,6 @@ export function BoardHud({
               </div>
             )}
 
-            {isHumanConfirmResult && (
-              <button
-                type="button"
-                onClick={onConfirmDiceResult}
-                className="game-btn game-btn-mint app-pill-btn min-h-[54px] landscape:min-h-[48px] px-5 sm:px-6 font-display text-base cursor-pointer whitespace-nowrap"
-              >
-                <CheckBadgeIcon3D className="w-6 h-6" />
-                <span>前進 {match.totalRolledSteps} 步</span>
-              </button>
-            )}
           </div>
         </footer>
       )}
