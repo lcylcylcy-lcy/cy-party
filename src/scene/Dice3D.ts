@@ -279,6 +279,13 @@ export class Dice3D {
   }
 
   showReady(anchorPos: THREE.Vector3, count: number, camPos: THREE.Vector3, camUp: THREE.Vector3): void {
+    // Idempotent: repeated sync calls for the same die must not reset its
+    // pose (that reads as a flash / double-stop on guest clients).
+    if (this.root.visible && this.mode !== 'hidden' &&
+        this.activeCount === Math.max(1, Math.min(2, count)) &&
+        this.anchorPos.distanceToSquared(anchorPos) < 0.0001) {
+      this.camPos.copy(camPos); this.camUp.copy(camUp); return;
+    }
     this.anchorPos.copy(anchorPos);
     this.camPos.copy(camPos);
     this.camUp.copy(camUp);
@@ -296,7 +303,7 @@ export class Dice3D {
   }
 
   startSpinning(): void {
-    if (!this.root.visible) return;
+    if (!this.root.visible || this.mode === 'spinning') return;
     this.mode = 'spinning';
     this.units.forEach((u, i) => {
       u.spinAxis.set(0.82 + i * 0.22, 1.0, 0.42 - i * 0.18).normalize();
@@ -313,6 +320,12 @@ export class Dice3D {
     onComplete?: () => void,
     durationMs = 740,
   ): void {
+    if ((this.mode === 'stopping' || this.mode === 'revealed') &&
+        this.targetValues[0] === (values[0] ?? 1) &&
+        (values.length < 2 || this.targetValues[1] === values[1])) {
+      if (this.mode === 'revealed') onComplete?.();
+      return;
+    }
     this.camPos.copy(camPos);
     this.camUp.copy(camUp);
     this.targetValues = [
@@ -341,6 +354,7 @@ export class Dice3D {
     camUp: THREE.Vector3,
     onComplete?: () => void,
   ): void {
+    this.mode = 'hidden'; this.root.visible = false;
     this.showReady(anchorPos, values.length, camPos, camUp);
     this.stopAndReveal(values, camPos, camUp, onComplete, 840);
   }

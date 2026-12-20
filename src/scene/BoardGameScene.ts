@@ -1353,7 +1353,14 @@ export class BoardGameScene {
     this.dice.startSpinning();
   }
 
-  stopInteractiveDiceRoll(values: number[], onDone: () => void): void {
+  stopInteractiveDiceRoll(values: number[], onDone: () => void, playerId?: string): void {
+    // Guest/AI: die may never have been shown (or anchored to a previous
+    // player) — anchor it above the rolling player before revealing.
+    if (playerId) {
+      const anchor = this.getDiceAnchor(playerId);
+      if (!this.dice.root.visible) this.dice.showReady(anchor, values.length, this.camera.position, this.camera.up);
+      this.focusedPlayerId = playerId;
+    }
     const focused = this.focusedPlayerId ? this.actors.get(this.focusedPlayerId) : null;
     if (focused) {
       AnimationManager.triggerContextAnimation(focused.animator, 'roll-dice', { oneShot: true });
@@ -1785,6 +1792,11 @@ export class BoardGameScene {
   }
 
   setCameraMode(mode: BoardCameraMode, focusPlayerId: string | null = null): void {
+    // Lineup/podium/duel own the camera; stray event/turn camera calls
+    // (guest FX mirroring especially) must not yank it away mid-ceremony.
+    if (this.turnOrderLineupActive && mode !== 'turn-order-lineup') return;
+    if (this.podiumActive && !mode.startsWith('podium')) return;
+    if (this.duelActive && mode !== 'duel-focus') return;
     const playerChanged = focusPlayerId !== null && focusPlayerId !== this.focusedPlayerId;
     this.cameraMode = mode;
     this.focusedPlayerId = focusPlayerId;
